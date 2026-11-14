@@ -20,3 +20,4 @@ export { IPRepository } from './ip.repository.js';
 export { ConfigRepository, type GeoLookupConfig, type GeoLookupProvider } from './config.repository.js';
 export { TrafficWriterRepository, type TrafficUpdate } from './traffic-writer.repository.js';
 export { HealthRepository, type HealthLogRow, type HealthStatus } from './health.repository.js';
+export { GatewayLogRepository, type GatewayLogFilters, type GatewayLogPage } from './gateway-log.repository.js';

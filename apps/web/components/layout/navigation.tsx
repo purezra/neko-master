@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { LOGO_URL } from "@/lib/project-info";
@@ -8,20 +7,15 @@ import {
   LayoutDashboard,
   GitCompareArrows,
   Globe,
-  MapPin,
-  Server,
   Route,
   Download,
   Settings,
   Info,
   Smartphone,
-  ShieldAlert,
   HeartPulse,
-  Activity,
+  ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { AboutDialog } from "@/components/common/about-dialog";
-import { BackendConfigDialog } from "@/components/features/backend";
 import {
   Tooltip,
   TooltipContent,
@@ -35,7 +29,9 @@ import { useAuthState } from "@/lib/auth-queries"; // Added
 interface NavigationProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  onBackendChange?: () => void;
+  /** Dialogs are owned by the dashboard page — only one mount per app. */
+  onOpenSettings: () => void;
+  onOpenAbout: () => void;
   backendStatus?: "healthy" | "unhealthy" | "unknown";
 }
 
@@ -43,25 +39,21 @@ const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "0.0.0";
 
 const NAV_ITEMS = [
   { id: "overview", icon: LayoutDashboard },
-  { id: "diagnostics", icon: Activity },
   { id: "comparison", icon: GitCompareArrows },
-  { id: "rules", icon: Route },
-  { id: "domains", icon: Globe },
-  { id: "countries", icon: MapPin },
-  { id: "proxies", icon: Server },
+  { id: "flow", icon: Globe },
   { id: "devices", icon: Smartphone },
+  { id: "routing", icon: Route },
+  { id: "gateway", icon: HeartPulse },
   { id: "export", icon: Download },
-  { id: "health", icon: HeartPulse },
 ];
 
 export function Navigation({
   activeTab,
   onTabChange,
-  onBackendChange,
+  onOpenSettings,
+  onOpenAbout,
   backendStatus = "unknown",
 }: NavigationProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
   const t = useTranslations("nav");
 
   const { data: authState } = useAuthState(); // Added
@@ -250,7 +242,7 @@ export function Navigation({
         {/* Bottom Actions */}
         <div className="p-4 border-t border-border/40 space-y-1">
           <button
-            onClick={() => setAboutOpen(true)}
+            onClick={onOpenAbout}
             className={cn(
               "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all relative",
               "text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -268,7 +260,7 @@ export function Navigation({
             )}
           </button>
           <button
-            onClick={() => setSettingsOpen(true)}
+            onClick={onOpenSettings}
             className={cn(
               "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all",
               "text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -281,8 +273,8 @@ export function Navigation({
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/40 bg-background/80 backdrop-blur-md">
-        <div className="h-16 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex items-center h-full min-w-full px-1">
+        <div className="h-16">
+          <div className="flex items-center h-full w-full px-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -291,27 +283,19 @@ export function Navigation({
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
                   className={cn(
-                    "min-w-[20%] shrink-0 flex flex-col items-center justify-center gap-1 px-2 py-2 rounded-lg transition-all",
+                    "flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-lg transition-all",
                     isActive ? "text-primary" : "text-muted-foreground",
                   )}>
-                  <Icon className="w-5 h-5" />
-                  <span className="text-[10px]">{t(item.id)}</span>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="max-w-full truncate text-[10px]">
+                    {t(item.id)}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
       </nav>
-
-      {/* Settings Dialog */}
-      <BackendConfigDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        isFirstTime={false}
-        onBackendChange={onBackendChange}
-      />
-
-      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     </>
   );
 }

@@ -1,40 +1,37 @@
 "use client";
 
-import { useState, memo } from "react";
+import { memo } from "react";
 import { useTranslations } from "next-intl";
-import {
-  useQuery,
-} from "@tanstack/react-query";
-import { BarChart3, Link2 } from "lucide-react";
-import { StatsCards, TopDomainsChart } from "@/components/features/stats";
+import { useQuery } from "@tanstack/react-query";
+import { StatsCards } from "@/components/features/stats";
 import { OverviewTab } from "@/components/overview";
-import { InteractiveProxyStats } from "@/components/features/proxies";
-import { ConnectionDiagnostics } from "@/components/features/diagnostics/connection-diagnostics";
+import { TrafficFlowView } from "@/components/features/flow";
+import { RoutingAnalysisView } from "@/components/features/routing";
+import { GatewayStatusView } from "@/components/features/gateway";
 import { DeviceView } from "@/components/features/devices";
-import { InteractiveRuleStats } from "@/components/features/rules";
-import { HealthContent } from "@/components/features/health";
 import { ExportContent } from "@/components/features/export";
 import { ComparisonContent } from "@/components/features/stats/comparison-content";
-import { WorldTrafficMap, CountryTrafficList } from "@/components/features/countries";
-import { DomainsTable, IPsTable } from "@/components/features/stats/table";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent } from "@/components/ui/card";
 import { InsightThreePanelSkeleton } from "@/components/ui/insight-skeleton";
 import { api, DEVICE_LIST_MAX, type TimeRange } from "@/lib/api";
 import { getDevicesQueryKey } from "@/lib/stats-query-keys";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useTransferRate } from "@/lib/transfer-rate";
-import { cn } from "@/lib/utils";
-import type { BackendStatus, TabId, TimePreset } from "@/lib/types/dashboard";
+import type {
+  BackendStatus,
+  FlowView,
+  GatewayView,
+  RoutingView,
+  TabId,
+  TimePreset,
+} from "@/lib/types/dashboard";
 import type {
   StatsSummary,
   CountryStats,
   DeviceStats,
-  ProxyStats,
 } from "@neko-master/shared";
-import type { PageSize } from "@/lib/stats-utils";
 
 interface ContentProps {
   activeTab: TabId;
@@ -51,6 +48,12 @@ interface ContentProps {
   onTimeRangeChange?: (range: TimeRange, preset: TimePreset) => void;
   isLoading?: boolean;
   isTransitioning?: boolean;
+  flowView: FlowView;
+  onFlowViewChange: (view: FlowView) => void;
+  routingView: RoutingView;
+  onRoutingViewChange: (view: RoutingView) => void;
+  gatewayView: GatewayView;
+  onGatewayViewChange: (view: GatewayView) => void;
 }
 
 // Overview Content Component
@@ -89,11 +92,11 @@ const OverviewContent = memo(function OverviewContent({
 
   return (
     <div className="space-y-6">
-      <StatsCards 
-        data={data} 
-        error={error} 
-        backendStatus={backendStatus} 
-        isLoading={isLoading} 
+      <StatsCards
+        data={data}
+        error={error}
+        backendStatus={backendStatus}
+        isLoading={isLoading}
         rate={isLiveWindow ? rate : undefined}
       />
       <OverviewTab
@@ -107,164 +110,6 @@ const OverviewContent = memo(function OverviewContent({
         onNavigate={onNavigate}
         backendStatus={backendStatus}
         isLoading={isLoading}
-      />
-    </div>
-  );
-});
-
-// Domains Content Component
-const DomainsContent = memo(function DomainsContent({
-  activeBackendId,
-  timeRange,
-  autoRefresh,
-}: {
-  activeBackendId?: number;
-  timeRange: TimeRange;
-  autoRefresh: boolean;
-}) {
-  const t = useTranslations("domains");
-  const [sharedPageSize, setSharedPageSize] = useState<PageSize>(10);
-
-  return (
-    <div className="space-y-6">
-      <TopDomainsChart
-        activeBackendId={activeBackendId}
-        timeRange={timeRange}
-      />
-      <Tabs defaultValue="domains" className="w-full">
-        <TabsList className="glass">
-          <TabsTrigger value="domains">{t("domainList")}</TabsTrigger>
-          <TabsTrigger value="ips">{t("ipList")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="domains" className="overflow-hidden">
-          <DomainsTable
-            activeBackendId={activeBackendId}
-            timeRange={timeRange}
-            autoRefresh={autoRefresh}
-            pageSize={sharedPageSize}
-            onPageSizeChange={setSharedPageSize}
-          />
-        </TabsContent>
-        <TabsContent value="ips" className="overflow-hidden">
-          <IPsTable
-            activeBackendId={activeBackendId}
-            timeRange={timeRange}
-            autoRefresh={autoRefresh}
-            pageSize={sharedPageSize}
-            onPageSizeChange={setSharedPageSize}
-          />
-        </TabsContent>
-      </Tabs>
-    </div>
-  );
-});
-
-// Countries Content Component
-const CountriesContent = memo(function CountriesContent({
-  countryData,
-}: {
-  countryData: CountryStats[];
-}) {
-  const t = useTranslations("countries");
-  const [sortBy, setSortBy] = useState<"traffic" | "connections">("traffic");
-
-  return (
-    <div className="space-y-6">
-      <WorldTrafficMap data={countryData} />
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-lg font-semibold">
-              {t("details")}
-            </CardTitle>
-            <div className="flex items-center gap-0.5 bg-muted/50 rounded-lg p-0.5">
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "h-7 w-7 rounded-md transition-all",
-                  sortBy === "traffic"
-                    ? "bg-background shadow-sm text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setSortBy("traffic")}
-                title={t("sortByTraffic")}
-                aria-label={t("sortByTraffic")}
-              >
-                <BarChart3 className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "h-7 w-7 rounded-md transition-all",
-                  sortBy === "connections"
-                    ? "bg-background shadow-sm text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setSortBy("connections")}
-                title={t("sortByConnections")}
-                aria-label={t("sortByConnections")}
-              >
-                <Link2 className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <CountryTrafficList data={countryData} sortBy={sortBy} />
-        </CardContent>
-      </Card>
-    </div>
-  );
-});
-
-// Proxies Content Component
-const ProxiesContent = memo(function ProxiesContent({
-  data,
-  activeBackendId,
-  timeRange,
-  backendStatus,
-  autoRefresh,
-}: {
-  data?: ProxyStats[];
-  activeBackendId?: number;
-  timeRange: TimeRange;
-  backendStatus: BackendStatus;
-  autoRefresh: boolean;
-}) {
-  return (
-    <div className="space-y-6">
-      <InteractiveProxyStats
-        data={data}
-        activeBackendId={activeBackendId}
-        timeRange={timeRange}
-        backendStatus={backendStatus}
-        autoRefresh={autoRefresh}
-      />
-    </div>
-  );
-});
-
-// Rules Content Component
-const RulesContent = memo(function RulesContent({
-  activeBackendId,
-  timeRange,
-  backendStatus,
-  autoRefresh,
-}: {
-  activeBackendId?: number;
-  timeRange: TimeRange;
-  backendStatus: BackendStatus;
-  autoRefresh: boolean;
-}) {
-  return (
-    <div className="space-y-6">
-      <InteractiveRuleStats
-        activeBackendId={activeBackendId}
-        timeRange={timeRange}
-        backendStatus={backendStatus}
-        autoRefresh={autoRefresh}
       />
     </div>
   );
@@ -328,20 +173,6 @@ const DevicesContent = memo(function DevicesContent({
   );
 });
 
-// Network Content Component
-const NetworkContent = memo(function NetworkContent() {
-  const t = useTranslations("network");
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const _typeCheck: TabId = "overview"; // Ensure TabId type is imported
-  return (
-    <div className="space-y-6">
-      <div className="p-12 text-center text-muted-foreground border rounded-xl">
-        <p>{t("comingSoon")}</p>
-      </div>
-    </div>
-  );
-});
-
 export function Content({
   activeTab,
   data,
@@ -355,11 +186,15 @@ export function Content({
   backendStatus,
   onNavigate,
   onTimeRangeChange,
+  flowView,
+  onFlowViewChange,
+  routingView,
+  onRoutingViewChange,
+  gatewayView,
+  onGatewayViewChange,
 }: ContentProps) {
   const renderContent = () => {
     switch (activeTab) {
-      case "diagnostics":
-        return <ConnectionDiagnostics key={activeBackendId} backendId={activeBackendId} autoRefresh={autoRefresh} />;
       case "overview":
         return (
           <OverviewContent
@@ -374,32 +209,16 @@ export function Content({
             backendStatus={backendStatus}
           />
         );
-      case "domains":
+      case "comparison":
+        return <ComparisonContent key={activeBackendId} activeBackendId={activeBackendId} timeRange={timeRange} autoRefresh={autoRefresh} />;
+      case "flow":
         return (
-          <DomainsContent
+          <TrafficFlowView
+            view={flowView}
+            onViewChange={onFlowViewChange}
+            countryData={countryData}
             activeBackendId={activeBackendId}
             timeRange={timeRange}
-            autoRefresh={autoRefresh}
-          />
-        );
-      case "countries":
-        return <CountriesContent countryData={countryData} />;
-      case "proxies":
-        return (
-          <ProxiesContent
-            data={data?.proxyStats}
-            activeBackendId={activeBackendId}
-            timeRange={timeRange}
-            backendStatus={backendStatus}
-            autoRefresh={autoRefresh}
-          />
-        );
-      case "rules":
-        return (
-          <RulesContent
-            activeBackendId={activeBackendId}
-            timeRange={timeRange}
-            backendStatus={backendStatus}
             autoRefresh={autoRefresh}
           />
         );
@@ -413,6 +232,28 @@ export function Content({
             autoRefresh={autoRefresh}
           />
         );
+      case "routing":
+        return (
+          <RoutingAnalysisView
+            view={routingView}
+            onViewChange={onRoutingViewChange}
+            proxyStats={data?.proxyStats}
+            activeBackendId={activeBackendId}
+            timeRange={timeRange}
+            backendStatus={backendStatus}
+            autoRefresh={autoRefresh}
+          />
+        );
+      case "gateway":
+        return (
+          <GatewayStatusView
+            view={gatewayView}
+            onViewChange={onGatewayViewChange}
+            timeRange={timeRange}
+            activeBackendId={activeBackendId}
+            autoRefresh={autoRefresh}
+          />
+        );
       case "export":
         return (
           <ExportContent
@@ -423,12 +264,6 @@ export function Content({
             backendStatus={backendStatus}
           />
         );
-      case "comparison":
-        return <ComparisonContent key={activeBackendId} activeBackendId={activeBackendId} timeRange={timeRange} autoRefresh={autoRefresh} />;
-      case "network":
-        return <NetworkContent />;
-      case "health":
-        return <HealthContent timeRange={timeRange} />;
       default:
         return (
           <OverviewContent

@@ -25,6 +25,9 @@ import { AuthService, authController } from '../auth/index.js';
 import { configController } from '../config/index.js';
 import { gatewayFetch } from '../../shared/utils/gateway-fetch.js';
 import { diagnosticsController } from '../diagnostics/diagnostics.controller.js';
+import { airportUsageController } from '../stats/airport-usage.controller.js';
+import { gatewayLogController } from '../stats/gateway-log.controller.js';
+import { GatewayLogCollectorManager } from '../collector/gateway-log.collector.js';
 
 // Extend Fastify instance to include services
 declare module 'fastify' {
@@ -1362,6 +1365,13 @@ export async function createApp(options: AppOptions) {
     }
   });
 
+  // Gateway failure logs stream from the mihomo /logs WebSocket. Reconciled in
+  // the background so enable/url/token changes apply without a restart.
+  const gatewayLogCollectors = new GatewayLogCollectorManager(db);
+  app.addHook('onClose', async () => {
+    gatewayLogCollectors.stop();
+  });
+
   // On server close: stop health checks, flush all pending agent buffers.
   app.addHook('onClose', async () => {
     backendService.stopHealthChecks();
@@ -1378,6 +1388,8 @@ export async function createApp(options: AppOptions) {
   // Register controllers
   await app.register(backendController, { prefix: '/api/backends' });
   await app.register(statsController, { prefix: '/api/stats' });
+  await app.register(airportUsageController, { prefix: '/api/stats/airports', sampleInBackground: autoListen });
+  await app.register(gatewayLogController, { prefix: '/api/stats/logs' });
   await app.register(authController, { prefix: '/api/auth' });
   await app.register(configController, { prefix: '/api/db' });
   await app.register(diagnosticsController, { prefix: '/api/gateway/diagnostics' });
@@ -1389,6 +1401,10 @@ export async function createApp(options: AppOptions) {
 
     // Start automatic health checks for upstream gateways
     backendService.startHealthChecks();
+
+    // Only subscribe to gateway log streams when the real server runs; test
+    // apps created with autoListen:false stay free of background sockets.
+    gatewayLogCollectors.start();
   }
 
   return app;

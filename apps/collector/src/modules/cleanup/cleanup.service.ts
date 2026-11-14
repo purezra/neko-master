@@ -5,6 +5,7 @@ export interface CleanupOverrides {
   cleanupInterval?: number;
   connectionLogsDays?: number;
   hourlyStatsDays?: number;
+  gatewayLogDays?: number;
   healthLogDays?: number;
   autoCleanup?: boolean;
 }
@@ -15,6 +16,7 @@ export interface CleanupOverrides {
  * Implements tiered data retention:
  * - Minute-level stats: Short term (configurable, default 7 days)
  * - Hourly stats: Medium term (configurable, default 30 days)
+ * - Gateway failure logs: Short term (configurable, default 7 days)
  * - Backend health logs: Medium term (defaults to hourlyStatsDays, independently overridable)
  * - Daily/domain stats: Long term (permanent, continuously updated)
  */
@@ -42,6 +44,7 @@ export class CleanupService {
     };
     if (this.overrides.connectionLogsDays !== undefined) merged.connectionLogsDays = this.overrides.connectionLogsDays;
     if (this.overrides.hourlyStatsDays !== undefined) merged.hourlyStatsDays = this.overrides.hourlyStatsDays;
+    if (this.overrides.gatewayLogDays !== undefined) merged.gatewayLogDays = this.overrides.gatewayLogDays;
     if (this.overrides.autoCleanup !== undefined) merged.autoCleanup = this.overrides.autoCleanup;
     return {
       ...merged,
@@ -66,6 +69,7 @@ export class CleanupService {
       autoCleanup: config.autoCleanup,
       minuteStats: `${config.connectionLogsDays} days`,
       hourlyStats: `${config.hourlyStatsDays} days`,
+      gatewayLogs: `${config.gatewayLogDays} days`,
       healthLogs: `${config.healthLogDays} days`,
       interval: `${config.cleanupInterval} hours`,
     });
@@ -117,15 +121,18 @@ export class CleanupService {
       // Clean up old health logs (independently overridable, defaults to hourlyStatsDays)
       this.cleanupHealthLogs();
 
+      // Clean up old gateway failure logs (ts is an ISO UTC string, plain comparison)
+      const gatewayDeleted = this.cleanupGatewayLogs();
+
       // Vacuum database to reclaim space (only if significant data deleted)
-      const totalDeleted = logsDeleted + hourlyDeleted;
+      const totalDeleted = logsDeleted + hourlyDeleted + gatewayDeleted;
       if (totalDeleted > 10000) {
         console.info(`[Cleanup] Deleted ${totalDeleted} records, vacuuming database...`);
         this.db.vacuum();
       }
 
       const duration = Date.now() - startTime;
-      console.info(`[Cleanup] Completed in ${duration}ms: ${logsDeleted} logs, ${hourlyDeleted} hourly records deleted`);
+      console.info(`[Cleanup] Completed in ${duration}ms: ${logsDeleted} logs, ${hourlyDeleted} hourly records, ${gatewayDeleted} gateway logs deleted`);
     } catch (err) {
       console.error('[Cleanup] Failed:', err);
     } finally {
@@ -151,6 +158,16 @@ export class CleanupService {
   private cleanupHealthLogs(): void {
     const config = this.getConfig();
     this.db.repos.health.pruneOldLogs(config.healthLogDays);
+  }
+
+  /**
+   * Clean up old gateway failure logs
+   */
+  private cleanupGatewayLogs(): number {
+    const config = this.getConfig();
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - config.gatewayLogDays);
+    return this.db.repos.gatewayLog.deleteBefore(cutoffDate.toISOString());
   }
 
   /**
@@ -185,6 +202,7 @@ export class CleanupService {
     this.db.updateRetentionConfig({
       connectionLogsDays: config.connectionLogsDays,
       hourlyStatsDays: config.hourlyStatsDays,
+      gatewayLogDays: config.gatewayLogDays,
       autoCleanup: config.autoCleanup,
     });
 

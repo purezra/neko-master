@@ -73,6 +73,35 @@ export type ClickHouseSummary = {
 };
 
 export class ClickHouseReader {
+  async getAirportUsage(backendId: number, nodes: string[], start: string, end: string): Promise<Array<{ domain: string; sourceIP: string; bytes: number; totalBytes: number }> | null> {
+    if (!nodes.length) return [];
+    // Node names travel inline, so they are chunked like the inline IP filter: a
+    // subscription can carry thousands of names, which would blow max_query_size.
+    const base = `SELECT if(domain != '', domain, ip) AS domain, source_ip AS sourceIP,
+      SUM(upload + download) AS bytes
+      FROM ${this.config.database}.traffic_detail_buffer WHERE backend_id = ${backendId}
+      AND minute >= toDateTime('${this.toDateTime(start)}') AND minute < toDateTime('${this.toDateTime(end)}')`;
+    const merged = new Map<string, { domain: string; sourceIP: string; bytes: number }>();
+    for (let index = 0; index < nodes.length; index += INLINE_IP_LIMIT) {
+      const chunk = nodes.slice(index, index + INLINE_IP_LIMIT);
+      // Positional GROUP BY avoids the alias/column ambiguity of `AS domain`.
+      const rows = await this.query<Record<string, unknown>>(`${base}
+        AND trimBoth(arrayElement(splitByString(' > ', chain), 1)) IN (${chunk.map(node => `'${this.esc(node)}'`).join(',')})
+        GROUP BY 1, source_ip HAVING SUM(upload + download) > 0`);
+      if (rows === null) return null;
+      for (const row of rows) {
+        const domain = String(row.domain), sourceIP = String(row.sourceIP), bytes = Number(row.bytes);
+        const key = `${domain}\u0000${sourceIP}`;
+        const entry = merged.get(key) ?? { domain, sourceIP, bytes: 0 };
+        entry.bytes += bytes;
+        merged.set(key, entry);
+      }
+    }
+    const all = [...merged.values()];
+    const totalBytes = all.reduce((sum, row) => sum + row.bytes, 0);
+    return all.sort((a, b) => b.bytes - a.bytes || a.domain.localeCompare(b.domain) || a.sourceIP.localeCompare(b.sourceIP))
+      .slice(0, 50).map(row => ({ ...row, totalBytes }));
+  }
   private usageBounds(start: string, end: string): { start: string; end: string } {
     const hourly = Date.parse(end) - Date.parse(start) > 6 * 3600000;
     const bucket = (value: string) => new Date(value).toISOString().slice(0, hourly ? 13 : 16) + (hourly ? ':00:00Z' : ':00Z');

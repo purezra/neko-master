@@ -255,6 +255,7 @@ const configController: FastifyPluginAsync = async (fastify: FastifyInstance): P
     const body = request.body as {
       connectionLogsDays?: number;
       hourlyStatsDays?: number;
+      gatewayLogDays?: number;
       autoCleanup?: boolean;
     };
 
@@ -272,9 +273,17 @@ const configController: FastifyPluginAsync = async (fastify: FastifyInstance): P
       return reply.status(400).send({ error: "hourlyStatsDays must be between 7 and 365" });
     }
 
+    if (
+      body.gatewayLogDays !== undefined &&
+      (body.gatewayLogDays < 1 || body.gatewayLogDays > 30)
+    ) {
+      return reply.status(400).send({ error: "gatewayLogDays must be between 1 and 30" });
+    }
+
     const config = fastify.db.updateRetentionConfig({
       connectionLogsDays: body.connectionLogsDays,
       hourlyStatsDays: body.hourlyStatsDays,
+      gatewayLogDays: body.gatewayLogDays,
       autoCleanup: body.autoCleanup,
     });
 

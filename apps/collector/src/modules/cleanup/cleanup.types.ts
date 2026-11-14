@@ -14,6 +14,9 @@ export interface RetentionConfig {
   
   // Hourly stats retention (for traffic trend charts)
   hourlyStatsDays: number;
+
+  // Gateway failure log retention (1-30 days; forensic aid, not traffic facts)
+  gatewayLogDays: number;
   
   // Auto-cleanup enabled
   autoCleanup: boolean;
@@ -25,6 +28,7 @@ export interface RetentionConfig {
 export const DEFAULT_RETENTION: RetentionConfig = {
   connectionLogsDays: 7,      // Keep 7 days of raw logs
   hourlyStatsDays: 30,        // Keep 30 days of hourly data
+  gatewayLogDays: 7,          // Keep 7 days of gateway failure logs
   autoCleanup: true,
   cleanupInterval: 24,        // Run cleanup every 24 hours
 };

@@ -6,21 +6,24 @@ import type { BackendStatus } from "@/lib/types/dashboard";
 interface SidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  onBackendChange: () => Promise<void>;
+  onOpenSettings: () => void;
+  onOpenAbout: () => void;
   backendStatus: BackendStatus;
 }
 
 export function Sidebar({
   activeTab,
   onTabChange,
-  onBackendChange,
+  onOpenSettings,
+  onOpenAbout,
   backendStatus,
 }: SidebarProps) {
   return (
     <Navigation
       activeTab={activeTab}
       onTabChange={onTabChange}
-      onBackendChange={onBackendChange}
+      onOpenSettings={onOpenSettings}
+      onOpenAbout={onOpenAbout}
       backendStatus={backendStatus}
     />
   );

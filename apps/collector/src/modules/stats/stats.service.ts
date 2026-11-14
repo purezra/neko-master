@@ -22,7 +22,7 @@ import type {
 } from './stats.types.js';
 import { ClickHouseReader } from '../clickhouse/clickhouse.reader.js';
 import { resolveComparisonRanges } from './comparison-range.js';
-import type { DeviceTrafficFilters, DomainUsageRow, EntityUsageRow } from '@neko-master/shared';
+import type { AirportUsageDetail, DeviceTrafficFilters, DomainUsageRow, EntityUsageRow } from '@neko-master/shared';
 import type { ResolvedDeviceTrafficFilters } from './device-traffic-filter.js';
 import type { DeviceDomainComparisonOptions, DeviceDomainComparison } from '@neko-master/shared';
 import type { ComparisonRange, DeviceProfile, TrafficComparison, TrafficComparisonRow, TrafficEntityDimension, EntityDailyTrend, DeviceTrafficDetailPage } from '@neko-master/shared';
@@ -40,6 +40,17 @@ interface PaginatedStatsOptions {
 type RoutedSource = 'clickhouse' | 'sqlite';
 
 export class StatsService {
+  async getAirportUsageWithRouting(backendId: number, nodes: string[], start: string, end: string): Promise<Pick<AirportUsageDetail, 'totalBytes' | 'rows'>> {
+    let rows = this.clickHouseReader.shouldUseForRange(start, end)
+      ? await this.clickHouseReader.getAirportUsage(backendId, nodes, start, end) : null;
+    if (rows === null) {
+      this.failIfStrictFallback('airports.usage');
+      this.recordRoute('airports.usage', 'sqlite');
+      rows = this.db.repos.airport.usage(backendId, nodes, start, end);
+    } else this.recordRoute('airports.usage', 'clickhouse');
+    const profiles = new Map(this.db.repos.device.getProfiles(backendId).map(profile => [profile.sourceIP, profile]));
+    return { totalBytes: rows[0]?.totalBytes ?? 0, rows: rows.map(({ totalBytes: _total, ...row }) => ({ ...row, ...profiles.get(row.sourceIP) })) };
+  }
   async getEntityUsageWithRouting(backendId: number, dimension: 'proxy' | 'country', value: string, start: string, end: string, metric: 'traffic' | 'connections'): Promise<EntityUsageRow[]> {
     // Only the ClickHouse path needs the IP set; SQLite joins geoip_cache itself.
     const useCH = this.clickHouseReader.shouldUseForRange(start, end);

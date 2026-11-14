@@ -450,3 +450,54 @@ export interface EntityDailyTrend {
     points: EntityDailyTrend['points'];
   }>;
 }
+
+/** Subscription counters are gateway metadata, kept in SQLite even in CH-only mode. */
+export interface AirportUsageSnapshot {
+  observedAt: string;
+  used: number | null;
+  total: number | null;
+  expire: number | null;
+  /** Only uniquely owned exit node names; shared names cannot be attributed safely. */
+  nodes: string[];
+  ambiguousNodes: number;
+}
+export interface AirportUsageHistory {
+  providers: Array<{ name: string; snapshots: AirportUsageSnapshot[] }>;
+  refreshFailed: boolean;
+  supported: boolean;
+}
+export interface AirportUsageDetail {
+  start: string;
+  end: string;
+  totalBytes: number;
+  excludedNodes: number;
+  rows: Array<{ domain: string; sourceIP: string; displayName?: string; groupName?: string; bytes: number }>;
+}
+
+// Gateway failure log (mihomo / Clash `/logs?level=warning` stream, collected by the collector).
+export interface GatewayLogEntry {
+  ts: string;
+  level: string;
+  groupName: string | null;
+  matchRule: string | null;
+  deviceIp: string | null;
+  target: string | null;
+  errorKind: string | null;
+  errorOwner: string | null;
+  message: string;
+}
+
+export interface GatewayLogSummary {
+  byGroup: Array<{ name: string; count: number }>;
+  byKind: Array<{ kind: string; count: number }>;
+  byOwner: Array<{ owner: string; count: number }>;
+  byDevice: Array<{ ip: string; count: number }>;
+  first: string | null;
+  last: string | null;
+}
+
+export interface GatewayLogQueryResult {
+  total: number;
+  entries: GatewayLogEntry[];
+  summary: GatewayLogSummary;
+}

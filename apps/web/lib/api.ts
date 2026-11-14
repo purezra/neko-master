@@ -1,4 +1,6 @@
 import type {
+  AirportUsageHistory,
+  AirportUsageDetail,
   DiagnosticServiceId,
   DiagnosticConnectionsPage,
   DiagnosticProxies,
@@ -23,8 +25,10 @@ import type {
   DeviceTrafficFilters,
   DeviceDomainComparison,
   DeviceDomainComparisonOptions,
+  GatewayLogQueryResult,
 } from "@neko-master/shared";
 import { getAuthHeaders } from "./auth-queries";
+import { fallbackGatewayLogFilename, parseContentDispositionFilename } from "./gateway-errors";
 
 type RuntimeConfig = {
   API_URL?: string;
@@ -128,6 +132,37 @@ export interface TimeRange {
   persistedOnly?: boolean;
 }
 
+export type GatewayLogFormat = "json" | "md";
+
+/** Filters shared by the log list and export endpoints. */
+export interface GatewayLogFilters {
+  level?: string;
+  group?: string;
+  kind?: string;
+  q?: string;
+}
+
+export interface GatewayLogQueryParams extends GatewayLogFilters {
+  backendId: number;
+  start: string;
+  end: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface GatewayLogExportParams extends GatewayLogFilters {
+  backendId: number;
+  start: string;
+  end: string;
+  format: GatewayLogFormat;
+  limit?: number;
+}
+
+export interface GatewayLogExportResult {
+  blob: Blob;
+  filename: string;
+}
+
 export interface BackendHealth {
   status: 'healthy' | 'unhealthy' | 'unknown';
   lastChecked: number;
@@ -226,6 +261,7 @@ const DEFAULT_DB_STATS = {
 const DEFAULT_RETENTION_CONFIG = {
   connectionLogsDays: 7,
   hourlyStatsDays: 30,
+  gatewayLogDays: 7,
   autoCleanup: true,
 } as const;
 
@@ -238,6 +274,53 @@ const DEFAULT_GEO_LOOKUP_CONFIG: GeoLookupConfig = {
   localMmdbReady: false,
   missingMmdbFiles: [],
 };
+
+export async function fetchGatewayLogs(
+  params: GatewayLogQueryParams,
+): Promise<GatewayLogQueryResult> {
+  return fetchJson<GatewayLogQueryResult>(
+    buildUrl(`${API_BASE}/stats/logs`, {
+      backendId: params.backendId,
+      start: params.start,
+      end: params.end,
+      level: params.level,
+      group: params.group,
+      kind: params.kind,
+      q: params.q,
+      limit: params.limit,
+      offset: params.offset,
+    }),
+  );
+}
+
+/** Export responses are file blobs, so this bypasses fetchJson's JSON parsing. */
+export async function exportGatewayLogs(
+  params: GatewayLogExportParams,
+): Promise<GatewayLogExportResult> {
+  const url = buildUrl(`${API_BASE}/stats/logs/export`, {
+    backendId: params.backendId,
+    start: params.start,
+    end: params.end,
+    level: params.level,
+    group: params.group,
+    kind: params.kind,
+    q: params.q,
+    format: params.format,
+    limit: params.limit ?? 2000,
+    offset: 0,
+  });
+  const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("api:unauthorized"));
+    }
+    throw new ApiError(`API Error ${res.status}: ${url}`, res.status, { url });
+  }
+  const filename =
+    parseContentDispositionFilename(res.headers.get("Content-Disposition")) ??
+    fallbackGatewayLogFilename({ start: params.start, end: params.end }, params.format);
+  return { blob: await res.blob(), filename };
+}
 
 function buildUrl(base: string, params: Record<string, string | number | boolean | undefined>): string {
   // Use simple URL construction for client-side relative URLs
@@ -252,6 +335,10 @@ function buildUrl(base: string, params: Record<string, string | number | boolean
 }
 
 export const api = {
+  getAirportUsageHistory: (backendId: number, range: TimeRange) =>
+    fetchJson<AirportUsageHistory>(buildUrl(`${API_BASE}/stats/airports/history`, { backendId, ...range })),
+  getAirportUsageDetail: (backendId: number, provider: string, range: TimeRange) =>
+    fetchJson<AirportUsageDetail>(buildUrl(`${API_BASE}/stats/airports/usage`, { backendId, provider, ...range })),
   getEntityUsage: (backendId: number, dimension: "proxy" | "country", value: string, range: TimeRange, metric: "traffic" | "connections") =>
     fetchJson<EntityUsageRow[]>(buildUrl(`${API_BASE}/stats/usage`, { backendId, dimension, value, start: range.start, end: range.end, metric })),
   getDomainUsage: (backendId: number, domain: string, range: TimeRange) =>
@@ -646,9 +733,12 @@ export const api = {
 
   getRetentionConfig: async () => {
     try {
-      return await fetchJson<{ connectionLogsDays: number; hourlyStatsDays: number; autoCleanup: boolean }>(
-        `${API_BASE}/db/retention`
-      );
+      return await fetchJson<{
+        connectionLogsDays: number;
+        hourlyStatsDays: number;
+        gatewayLogDays: number;
+        autoCleanup: boolean;
+      }>(`${API_BASE}/db/retention`);
     } catch (error) {
       if (isApiStatus(error, 404)) {
         return { ...DEFAULT_RETENTION_CONFIG };
@@ -657,8 +747,12 @@ export const api = {
     }
   },
 
-  updateRetentionConfig: (config: { connectionLogsDays: number; hourlyStatsDays: number; autoCleanup?: boolean }) =>
-    fetchJson<{ message: string }>(`${API_BASE}/db/retention`, 'PUT', config),
+  updateRetentionConfig: (config: {
+    connectionLogsDays?: number;
+    hourlyStatsDays?: number;
+    gatewayLogDays?: number;
+    autoCleanup?: boolean;
+  }) => fetchJson<{ message: string }>(`${API_BASE}/db/retention`, 'PUT', config),
 
   getGeoLookupConfig: async () => {
     try {

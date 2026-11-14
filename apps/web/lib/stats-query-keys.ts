@@ -1,5 +1,84 @@
-import type { TimeRange } from "@/lib/api";
+import type { GatewayLogFilters, TimeRange } from "@/lib/api";
+
+export const airportKeys = {
+  history: (backendId: number | undefined, range: TimeRange) => ["stats", "airport-history", { backendId: backendId ?? null, ...range }] as const,
+  usage: (backendId: number, provider: string, range: TimeRange) => ["stats", "airport-usage", { backendId, provider, ...range }] as const,
+};
 import type { ComparisonRange, TrafficEntityDimension, DeviceDomainComparisonOptions, DeviceTrafficFilters, DiagnosticServiceId } from "@neko-master/shared";
+
+export function getBackendsQueryKey() {
+  return ["backends"] as const;
+}
+
+/** Error-log list + facet summary share a prefix so one invalidate refreshes both. */
+export const gatewayLogKeys = {
+  all: ["stats", "gateway-logs"] as const,
+  list: (
+    backendId: number | undefined,
+    range: TimeRange,
+    filters: GatewayLogFilters,
+    limit: number,
+    offset: number,
+  ) =>
+    [
+      "stats",
+      "gateway-logs",
+      "list",
+      {
+        backendId: backendId ?? null,
+        start: range.start,
+        end: range.end,
+        level: filters.level ?? "",
+        group: filters.group ?? "",
+        kind: filters.kind ?? "",
+        q: filters.q ?? "",
+        limit,
+        offset,
+      },
+    ] as const,
+  summary: (
+    backendId: number | undefined,
+    range: TimeRange,
+    filters: Omit<GatewayLogFilters, "group">,
+  ) =>
+    [
+      "stats",
+      "gateway-logs",
+      "summary",
+      {
+        backendId: backendId ?? null,
+        start: range.start,
+        end: range.end,
+        level: filters.level ?? "",
+        kind: filters.kind ?? "",
+        q: filters.q ?? "",
+      },
+    ] as const,
+  /**
+   * Offset-independent match count for the *exact* filter set. The summary query
+   * above deliberately ignores `group` (it also feeds the group facets), so its
+   * total is only an upper bound and would let the pager sit on an empty page.
+   */
+  total: (
+    backendId: number | undefined,
+    range: TimeRange,
+    filters: GatewayLogFilters,
+  ) =>
+    [
+      "stats",
+      "gateway-logs",
+      "total",
+      {
+        backendId: backendId ?? null,
+        start: range.start,
+        end: range.end,
+        level: filters.level ?? "",
+        group: filters.group ?? "",
+        kind: filters.kind ?? "",
+        q: filters.q ?? "",
+      },
+    ] as const,
+};
 
 export const diagnosticKeys = {
   health: (backendId: number) => ["gateway-diagnostics", "health", { backendId }] as const,

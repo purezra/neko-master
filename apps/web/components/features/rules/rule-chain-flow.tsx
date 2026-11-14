@@ -1673,6 +1673,3 @@ export const UnifiedRuleChainFlow = memo(
     prev.timeRange?.end === next.timeRange?.end &&
     prev.visibleRuleNames === next.visibleRuleNames,
 );
-
-// Backward-compatible alias
-export { UnifiedRuleChainFlow as RuleChainFlow };

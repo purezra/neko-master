@@ -83,10 +83,6 @@ export function InteractiveDeviceStats({
     () => chartData.reduce((sum, item) => sum + item.value, 0),
     [chartData],
   );
-  const topDevices = useMemo(
-    () => [...chartData].sort((a, b) => b.value - a.value).slice(0, 4),
-    [chartData],
-  );
   const maxTotal = useMemo(
     () => (chartData.length ? Math.max(...chartData.map((d) => d.value)) : 1),
     [chartData],
@@ -264,44 +260,6 @@ export function InteractiveDeviceStats({
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            {topDevices.length > 0 && (
-              <div className="mt-2">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider text-center">
-                  Top 4
-                </p>
-                <div className="mt-1 space-y-1.5">
-                  {topDevices.map((item, idx) => {
-                    const rankBadgeClass =
-                      idx === 0
-                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-                        : idx === 1
-                          ? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          : idx === 2
-                            ? "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300"
-                            : "bg-muted text-muted-foreground";
-                    return (
-                      <div
-                        key={item.rawName}
-                        title={item.name}
-                        className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={cn(
-                            "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
-                            rankBadgeClass,
-                          )}>
-                          {idx + 1}
-                        </span>
-                        <div
-                          className="px-1.5 py-0.5 rounded-md text-[10px] font-medium text-white/90 truncate min-w-0 max-w-[140px] flex items-center gap-1"
-                          style={{ backgroundColor: item.color }}>
-                          <span className="truncate">{item.name}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
 

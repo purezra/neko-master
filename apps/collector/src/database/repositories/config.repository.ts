@@ -12,8 +12,12 @@ import { BaseRepository } from './base.repository.js';
 interface DatabaseRetentionConfig {
   connectionLogsDays: number;
   hourlyStatsDays: number;
+  gatewayLogDays: number;
   autoCleanup: boolean;
 }
+
+/** Gateway failure logs are a forensic aid, not traffic facts: keep the window short. */
+export const GATEWAY_LOG_RETENTION_DAYS = { min: 1, max: 30, defaultValue: 7 } as const;
 
 export type GeoLookupProvider = 'online' | 'local';
 
@@ -56,6 +60,10 @@ export class ConfigRepository extends BaseRepository {
       `SELECT value FROM app_config WHERE key = 'retention.hourly_stats_days'`,
     ).get() as { value: string } | undefined;
 
+    const gatewayLogDays = this.db.prepare(
+      `SELECT value FROM app_config WHERE key = 'retention.gateway_log_days'`,
+    ).get() as { value: string } | undefined;
+
     const autoCleanup = this.db.prepare(
       `SELECT value FROM app_config WHERE key = 'retention.auto_cleanup'`,
     ).get() as { value: string } | undefined;
@@ -63,6 +71,7 @@ export class ConfigRepository extends BaseRepository {
     return {
       connectionLogsDays: parseInt(connectionLogsDays?.value || '7', 10),
       hourlyStatsDays: parseInt(hourlyStatsDays?.value || '30', 10),
+      gatewayLogDays: this.clampGatewayLogDays(parseInt(gatewayLogDays?.value || '', 10)),
       // Default ON when no row exists; an explicit '0' disables it.
       autoCleanup: autoCleanup ? autoCleanup.value !== '0' : true,
     };
@@ -71,6 +80,7 @@ export class ConfigRepository extends BaseRepository {
   updateRetentionConfig(updates: {
     connectionLogsDays?: number;
     hourlyStatsDays?: number;
+    gatewayLogDays?: number;
     autoCleanup?: boolean;
   }): DatabaseRetentionConfig {
     if (updates.connectionLogsDays !== undefined) {
@@ -78,6 +88,12 @@ export class ConfigRepository extends BaseRepository {
         INSERT INTO app_config (key, value) VALUES ('retention.connection_logs_days', ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
       `).run(updates.connectionLogsDays.toString());
+    }
+    if (updates.gatewayLogDays !== undefined) {
+      this.db.prepare(`
+        INSERT INTO app_config (key, value) VALUES ('retention.gateway_log_days', ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+      `).run(this.clampGatewayLogDays(updates.gatewayLogDays).toString());
     }
     if (updates.hourlyStatsDays !== undefined) {
       this.db.prepare(`
@@ -199,6 +215,24 @@ export class ConfigRepository extends BaseRepository {
     return this.getGeoLookupConfig();
   }
 
+  private clampGatewayLogDays(value: number): number {
+    if (!Number.isFinite(value)) return GATEWAY_LOG_RETENTION_DAYS.defaultValue;
+    return Math.min(GATEWAY_LOG_RETENTION_DAYS.max, Math.max(GATEWAY_LOG_RETENTION_DAYS.min, Math.trunc(value)));
+  }
+
+  /**
+   * Single place that removes airport snapshots for a cleanup window.
+   * `hour` is `YYYY-MM-DDTHH:00:00` (not toISOString()), so the cutoff must use the
+   * same shape: a full ISO string would compare as a prefix and delete the wrong rows.
+   * backendId = null means every backend; cutoffHour = null means wipe everything.
+   */
+  private deleteAirportSnapshots(backendId: number | null, cutoffHour: string | null): number {
+    if (backendId === null && cutoffHour === null) return this.db.prepare(`DELETE FROM airport_usage_snapshots`).run().changes;
+    if (backendId === null) return this.db.prepare(`DELETE FROM airport_usage_snapshots WHERE hour < ?`).run(cutoffHour).changes;
+    if (cutoffHour === null) return this.db.prepare(`DELETE FROM airport_usage_snapshots WHERE backend_id = ?`).run(backendId).changes;
+    return this.db.prepare(`DELETE FROM airport_usage_snapshots WHERE backend_id = ? AND hour < ?`).run(backendId, cutoffHour).changes;
+  }
+
   // Data cleanup
   cleanupOldData(backendId: number | null, days: number): {
     deletedConnections: number; deletedLogs: number; deletedDomains: number;
@@ -239,6 +273,10 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM device_ip_stats WHERE backend_id = ?`).run(backendId);
         this.db.prepare(`DELETE FROM hourly_stats WHERE backend_id = ?`).run(backendId);
         this.db.prepare(`DELETE FROM backend_health_logs WHERE backend_id = ?`).run(backendId);
+        this.db.prepare(`DELETE FROM gateway_logs WHERE backend_id = ?`).run(backendId);
+        // Airport snapshots are subscription metadata keyed by hour, not traffic facts,
+        // so they were missed here before: clearing data must clear them too.
+        this.deleteAirportSnapshots(backendId, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         const minuteCutoff = cutoff.toISOString().slice(0, 16) + ':00';
@@ -253,6 +291,8 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM hourly_country_stats WHERE backend_id = ? AND hour < ?`).run(backendId, hourCutoff);
         this.db.prepare(`DELETE FROM connection_logs WHERE backend_id = ? AND timestamp < ?`).run(backendId, cutoff.toISOString());
         this.db.prepare(`DELETE FROM backend_health_logs WHERE backend_id = ? AND minute < ?`).run(backendId, healthCutoff);
+        this.db.prepare(`DELETE FROM gateway_logs WHERE backend_id = ? AND ts < ?`).run(backendId, cutoff.toISOString());
+        this.deleteAirportSnapshots(backendId, hourCutoff);
       }
     } else {
       if (days === 0) {
@@ -282,6 +322,8 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM device_ip_stats`).run();
         this.db.prepare(`DELETE FROM hourly_stats`).run();
         this.db.prepare(`DELETE FROM backend_health_logs`).run();
+        this.db.prepare(`DELETE FROM gateway_logs`).run();
+        this.deleteAirportSnapshots(null, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         const minuteCutoff = cutoff.toISOString().slice(0, 16) + ':00';
@@ -296,6 +338,8 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM hourly_country_stats WHERE hour < ?`).run(hourCutoff);
         this.db.prepare(`DELETE FROM connection_logs WHERE timestamp < ?`).run(cutoff.toISOString());
         this.db.prepare(`DELETE FROM backend_health_logs WHERE minute < ?`).run(healthCutoff);
+        this.db.prepare(`DELETE FROM gateway_logs WHERE ts < ?`).run(cutoff.toISOString());
+        this.deleteAirportSnapshots(null, hourCutoff);
       }
     }
 
@@ -344,6 +388,7 @@ export class ConfigRepository extends BaseRepository {
   }
 
   deleteOldHourlyStats(cutoff: string): number {
+    this.deleteAirportSnapshots(null, cutoff);
     // hourly_dim/hourly_country back all >6h range queries (resolveFactTable),
     // so they must follow the hourly retention window, not the minute one.
     this.db.prepare(`DELETE FROM hourly_dim_stats WHERE hour < ?`).run(cutoff);

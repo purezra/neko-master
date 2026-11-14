@@ -26,7 +26,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { TimeRangePicker } from "@/components/common";
 import { cn } from "@/lib/utils";
 import type { TimeRange } from "@/lib/api";
 import type { BackendStatus, TimePreset } from "@/lib/types/dashboard";
@@ -251,13 +250,8 @@ export function ExportContent({
                 </p>
                 {hourlyAlignment && <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">{t("hourAlignmentHint")}</p>}
                 <p className="text-xs text-muted-foreground/80">{t("timeZoneHint")}</p>
+                <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">{t("rangeHint")}</p>
               </div>
-            </div>
-            <div className="flex max-w-full flex-col items-start gap-2 sm:items-end lg:max-w-sm">
-              <TimeRangePicker value={timeRange} onChange={onTimeRangeChange} />
-              <span className="text-xs text-muted-foreground">
-                {t("rangeHint")}
-              </span>
             </div>
           </div>
 

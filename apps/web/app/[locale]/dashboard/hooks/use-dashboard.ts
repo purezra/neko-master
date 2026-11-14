@@ -12,9 +12,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { api, getPresetTimeRange, type TimeRange } from "@/lib/api";
 import type {
   BackendStatus,
+  FlowView,
+  GatewayView,
+  RoutingView,
   TabId,
   TimePreset,
 } from "@/lib/types/dashboard";
+import {
+  TAB_QUERY_PARAM,
+  VIEW_QUERY_PARAM,
+  buildTabQuery,
+  resolveSubView,
+  resolveTab,
+} from "@/lib/tab-routing";
 import {
   getCountriesQueryKey,
   getDevicesQueryKey,
@@ -42,6 +52,9 @@ function isRollingTimePreset(preset: TimePreset): preset is RollingTimePreset {
 export interface UseDashboardReturn {
   // State
   activeTab: TabId;
+  flowView: FlowView;
+  routingView: RoutingView;
+  gatewayView: GatewayView;
   timeRange: TimeRange;
   timePreset: TimePreset;
   autoRefresh: boolean;
@@ -68,6 +81,11 @@ export interface UseDashboardReturn {
 
   // Actions
   setActiveTab: (tab: TabId) => void;
+  /** Navigate by (possibly legacy) tab id, e.g. overview cross-links. */
+  navigateTo: (tab: string) => void;
+  setFlowView: (view: FlowView) => void;
+  setRoutingView: (view: RoutingView) => void;
+  setGatewayView: (view: GatewayView) => void;
   setAutoRefresh: (value: boolean | ((prev: boolean) => boolean)) => void;
   setShowBackendDialog: (value: boolean) => void;
   setShowAboutDialog: (value: boolean) => void;
@@ -105,7 +123,11 @@ export function useDashboard(): UseDashboardReturn {
   const locale = useLocale();
 
   // UI State
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [activeTab, setActiveTabState] = useState<TabId>("overview");
+  const [flowView, setFlowView] = useState<FlowView>("domains");
+  const [routingView, setRoutingView] = useState<RoutingView>("rules");
+  const [gatewayView, setGatewayView] = useState<GatewayView>("health");
+  const [tabRestored, setTabRestored] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>(() => getPresetTimeRange("today"));
   const [timePreset, setTimePreset] = useState<TimePreset>("today");
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
@@ -117,24 +139,14 @@ export function useDashboard(): UseDashboardReturn {
   const stableTimeRange = useStableTimeRange(timeRange, {
     roundToMinute: isRollingTimePreset(timePreset),
   });
-  const isWsSummaryTab =
-    activeTab === "overview" ||
-    activeTab === "countries" ||
-    activeTab === "proxies" ||
-    activeTab === "rules" ||
-    activeTab === "devices" ||
-    activeTab === "export";
-
   const wsSummaryFields = useMemo<SummaryField[] | undefined>(() => {
     switch (activeTab) {
       case "overview":
         return ["totals", "topDomains", "proxyStats", "countryStats"];
-      case "countries":
-        return ["countryStats"];
-      case "proxies":
-        return ["proxyStats"];
-      case "rules":
-        return ["totals"];
+      case "flow":
+        return flowView === "regions" ? ["countryStats"] : undefined;
+      case "routing":
+        return routingView === "proxies" ? ["proxyStats"] : ["totals"];
       case "devices":
         return ["deviceStats"];
       case "export":
@@ -142,7 +154,9 @@ export function useDashboard(): UseDashboardReturn {
       default:
         return undefined;
     }
-  }, [activeTab]);
+  }, [activeTab, flowView, routingView]);
+
+  const isWsSummaryTab = wsSummaryFields !== undefined;
 
   const wsSummaryFieldSet = useMemo(() => {
     return new Set<SummaryField>(wsSummaryFields ?? []);
@@ -254,18 +268,18 @@ export function useDashboard(): UseDashboardReturn {
     !wsEnabled || wsStatus === "disconnected" || wsStatus === "error" || wsStatus === "connecting";
   const fallbackRefetchInterval =
     autoRefresh && isWsSummaryTab && shouldUseHttpFallback ? 5000 : false;
+  const showsCountries =
+    activeTab === "overview" ||
+    (activeTab === "flow" && flowView === "regions");
   const hasWsCountries =
-    wsRealtimeActive &&
-    !!wsSummary?.countryStats &&
-    (activeTab === "overview" || activeTab === "countries");
+    wsRealtimeActive && !!wsSummary?.countryStats && showsCountries;
 
   const needsSummaryData =
     activeTab === "overview" ||
-    activeTab === "proxies" ||
-    activeTab === "rules" ||
+    activeTab === "routing" ||
     activeTab === "devices" ||
     activeTab === "export";
-  const needsCountries = activeTab === "overview" || activeTab === "countries";
+  const needsCountries = showsCountries;
 
   // Stats Queries
   const summaryQuery = useQuery({
@@ -400,13 +414,56 @@ export function useDashboard(): UseDashboardReturn {
   useEffect(() => {
     if (!autoRefresh || !isRollingTimePreset(timePreset)) return;
     const intervalMs =
-      activeTab === "rules" ? 30000 : shouldReducePolling ? 30000 : 5000;
+      activeTab === "routing" && routingView === "rules"
+        ? 30000
+        : shouldReducePolling
+          ? 30000
+          : 5000;
     const interval = setInterval(() => {
       setAutoRefreshTick((tick) => (tick + 1) % 3600);
       setTimeRange(getPresetTimeRange(timePreset));
     }, intervalMs);
     return () => clearInterval(interval);
-  }, [activeTab, autoRefresh, shouldReducePolling, timePreset]);
+  }, [activeTab, routingView, autoRefresh, shouldReducePolling, timePreset]);
+
+  // Restore the selected tab from the URL (legacy ids are mapped forward).
+  // The URL is external state read once on mount; without this a bookmarked
+  // ?tab= link would silently fall back to the overview tab.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const target = resolveSubView(
+      resolveTab(params.get(TAB_QUERY_PARAM)),
+      params.get(VIEW_QUERY_PARAM),
+    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setActiveTabState(target.tab);
+    if (target.flow) setFlowView(target.flow);
+    if (target.routing) setRoutingView(target.routing);
+    if (target.gateway) setGatewayView(target.gateway);
+    setTabRestored(true);
+  }, []);
+
+  // Keep the URL in sync so tabs and sub-views stay shareable/bookmarkable.
+  useEffect(() => {
+    if (!tabRestored) return;
+    const query = buildTabQuery({
+      tab: activeTab,
+      flow: activeTab === "flow" ? flowView : undefined,
+      routing: activeTab === "routing" ? routingView : undefined,
+      gateway: activeTab === "gateway" ? gatewayView : undefined,
+    });
+    if (window.location.search.replace(/^\?/, "") !== query) {
+      window.history.replaceState(null, "", `${pathname}?${query}`);
+    }
+  }, [activeTab, flowView, routingView, gatewayView, tabRestored, pathname]);
+
+  const navigateTo = useCallback((id: string) => {
+    const target = resolveTab(id);
+    setActiveTabState(target.tab);
+    if (target.flow) setFlowView(target.flow);
+    if (target.routing) setRoutingView(target.routing);
+    if (target.gateway) setGatewayView(target.gateway);
+  }, []);
 
   // Fixed presets: keep HTTP polling only when WS realtime is not active
   useEffect(() => {
@@ -423,6 +480,9 @@ export function useDashboard(): UseDashboardReturn {
   return {
     // State
     activeTab,
+    flowView,
+    routingView,
+    gatewayView,
     timeRange,
     timePreset,
     autoRefresh,
@@ -448,7 +508,11 @@ export function useDashboard(): UseDashboardReturn {
     isTransitioning: (isSummaryTransitioning || isManualRefreshing) && !queryError,
 
     // Actions
-    setActiveTab,
+    setActiveTab: navigateTo,
+    navigateTo,
+    setFlowView,
+    setRoutingView,
+    setGatewayView,
     setAutoRefresh,
     setShowBackendDialog: (open: boolean) => {
       setShowBackendDialog(open);

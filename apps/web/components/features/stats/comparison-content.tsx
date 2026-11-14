@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Favicon } from "@/components/common";
 import { DeviceDomainComparisonDialog, type DeviceComparisonSelection } from "./device-domain-comparison-dialog";
+import { AirportUsageTrend } from "./airport-usage-trend";
 
 function growthWidth(row: TrafficComparisonRow, rows: TrafficComparisonRow[]): string {
   const max = Math.max(1, ...rows.map(item => item.currentBytes - item.baselineBytes));
@@ -103,6 +104,12 @@ export function ComparisonContent({ activeBackendId, timeRange, autoRefresh }: {
             </CardContent></Card>)}
           </div>
         </section>
+
+      </>}
+
+    {activeBackendId && <AirportUsageTrend key={activeBackendId} backendId={activeBackendId} anchor={timeRange.end} autoRefresh={autoRefresh} />}
+
+    {activeBackendId && windows && data && !query.isError && <>
 
         <section className="space-y-3" aria-labelledby="comparison-devices-title">
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="comparison-devices-title" className="flex items-center gap-2 text-base font-semibold"><Laptop className="h-4 w-4 text-muted-foreground" />{t("deviceGrowth")}</h3><span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{t("deviceCount", { count: data.devices.length })}</span></div>

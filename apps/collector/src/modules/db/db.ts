@@ -6,6 +6,7 @@ import { normalizeGeoIP, type Connection, type DomainStats, type IPStats, type H
 import { getAllSchemaStatements } from '../../database/schema.js';
 import { migrateMatchedRuleFacts } from '../../database/matched-rule-migration.js';
 import { cleanupMisattributedRuleNames } from '../../database/rule-name-cleanup.js';
+import { AirportRepository } from '../../database/repositories/airport.repository.js';
 import {
   AuthRepository,
   SurgeRepository,
@@ -23,6 +24,7 @@ import {
   DomainRepository,
   BackendRepository,
   HealthRepository,
+  GatewayLogRepository,
 } from '../../database/repositories/index.js';
 
 export interface TrafficUpdate {
@@ -91,6 +93,7 @@ export class StatsDatabase {
   private rangeQueryCache = new Map<string, { value: unknown; expiresAt: number }>();
 
   public readonly repos: {
+    airport: AirportRepository;
     auth: AuthRepository;
     surge: SurgeRepository;
     timeseries: TimeseriesRepository;
@@ -105,6 +108,7 @@ export class StatsDatabase {
     domain: DomainRepository;
     backend: BackendRepository;
     health: HealthRepository;
+    gatewayLog: GatewayLogRepository;
   };
 
   constructor(dbPath = 'stats.db') {
@@ -113,6 +117,7 @@ export class StatsDatabase {
     this.init();
 
     this.repos = {
+      airport: new AirportRepository(this.db),
       auth: new AuthRepository(this.db),
       surge: new SurgeRepository(this.db),
       timeseries: new TimeseriesRepository(this.db),
@@ -127,6 +132,7 @@ export class StatsDatabase {
       domain: new DomainRepository(this.db),
       backend: new BackendRepository(this.db),
       health: new HealthRepository(this.db),
+      gatewayLog: new GatewayLogRepository(this.db),
     };
   }
 
@@ -1017,7 +1023,7 @@ export class StatsDatabase {
   getConnectionLogsCount(backendId: number) { return this.repos.config.getConnectionLogsCount(backendId); }
   getTotalConnectionLogsCount() { return this.repos.config.getTotalConnectionLogsCount(); }
   getRetentionConfig() { return this.repos.config.getRetentionConfig(); }
-  updateRetentionConfig(updates: { connectionLogsDays?: number; hourlyStatsDays?: number; autoCleanup?: boolean }) { return this.repos.config.updateRetentionConfig(updates); }
+  updateRetentionConfig(updates: { connectionLogsDays?: number; hourlyStatsDays?: number; gatewayLogDays?: number; autoCleanup?: boolean }) { return this.repos.config.updateRetentionConfig(updates); }
   getGeoLookupConfig(): GeoLookupConfig { return this.repos.config.getGeoLookupConfig(); }
   updateGeoLookupConfig(updates: { provider?: GeoLookupProvider; onlineApiUrl?: string }): GeoLookupConfig {
     return this.repos.config.updateGeoLookupConfig(updates);

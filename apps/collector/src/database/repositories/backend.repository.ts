@@ -187,6 +187,8 @@ export class BackendRepository {
   deleteBackendData(id: number, includeProfiles = false): void {
     this.db.exec('BEGIN TRANSACTION');
     try {
+      this.db.prepare('DELETE FROM airport_usage_snapshots WHERE backend_id = ?').run(id);
+      this.db.prepare('DELETE FROM gateway_logs WHERE backend_id = ?').run(id);
       // Device labels are configuration: keep them when clearing traffic,
       // explicitly remove them when deleting the backend (foreign keys are off).
       if (includeProfiles) this.db.prepare('DELETE FROM device_profiles WHERE backend_id = ?').run(id);

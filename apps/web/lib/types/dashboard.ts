@@ -12,15 +12,35 @@ export type TimePreset =
 
 export type BackendStatus = "healthy" | "unhealthy" | "unknown";
 
+/**
+ * Top-level navigation entries. Former single-purpose tabs were merged into
+ * three composite tabs (flow / routing / gateway) — see `lib/tab-routing.ts`
+ * for the legacy tab-id mapping.
+ */
 export type TabId =
-  | "diagnostics"
   | "overview"
   | "comparison"
-  | "domains"
-  | "countries"
+  | "flow"
   | "devices"
-  | "proxies"
-  | "rules"
-  | "export"
-  | "network"
-  | "health";
+  | "routing"
+  | "gateway"
+  | "export";
+
+/** Sub-view of the "flow" tab: domains / IPs / regions. */
+export type FlowView = "domains" | "ip" | "regions";
+
+/** Sub-view of the "routing" tab: rules (policy groups) / proxies (chains). */
+export type RoutingView = "rules" | "proxies";
+
+/** Sub-view of the "gateway" tab. `errors` is reserved for the error log. */
+export type GatewayView = "health" | "diagnostics" | "errors";
+
+export const TAB_IDS: readonly TabId[] = [
+  "overview",
+  "comparison",
+  "flow",
+  "devices",
+  "routing",
+  "gateway",
+  "export",
+];

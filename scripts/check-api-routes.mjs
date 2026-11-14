@@ -7,6 +7,8 @@ const ROOT = process.cwd();
 
 const FRONTEND_API_FILE = path.join(ROOT, 'apps/web/lib/api.ts');
 const BACKEND_SOURCES = [
+  { file: 'apps/collector/src/modules/stats/airport-usage.controller.ts', prefix: '/api/stats/airports' },
+  { file: 'apps/collector/src/modules/stats/gateway-log.controller.ts', prefix: '/api/stats/logs' },
   { file: 'apps/collector/src/modules/diagnostics/diagnostics.controller.ts', prefix: '/api/gateway/diagnostics' },
   { file: 'apps/collector/src/modules/app/app.ts', prefix: '' },
   { file: 'apps/collector/src/modules/config/config.controller.ts', prefix: '/api/db' },

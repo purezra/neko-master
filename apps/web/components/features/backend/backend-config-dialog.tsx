@@ -311,6 +311,7 @@ type PresetKey = (typeof RETENTION_PRESETS)[number]["key"];
 interface RetentionConfig {
   connectionLogsDays: number;
   hourlyStatsDays: number;
+  gatewayLogDays: number;
   autoCleanup: boolean;
 }
 
@@ -687,6 +688,7 @@ export function BackendConfigDialog({
   const [retentionConfig, setRetentionConfig] = useState<RetentionConfig>({
     connectionLogsDays: 7,
     hourlyStatsDays: 30,
+    gatewayLogDays: 7,
     autoCleanup: true,
   });
   const [updatingRetention, setUpdatingRetention] = useState(false);
@@ -877,6 +879,7 @@ export function BackendConfigDialog({
       const newConfig = {
         connectionLogsDays: preset.days,
         hourlyStatsDays: Math.min(preset.days * 4, 90), // Hourly stats = 4x detail days, max 90
+        gatewayLogDays: retentionConfig.gatewayLogDays ?? 7,
         autoCleanup: true,
       };
       await api.updateRetentionConfig(newConfig);
@@ -897,12 +900,32 @@ export function BackendConfigDialog({
       const newConfig = {
         connectionLogsDays: validDays,
         hourlyStatsDays: Math.min(validDays * 4, 90),
+        gatewayLogDays: retentionConfig.gatewayLogDays ?? 7,
         autoCleanup: true,
       };
       await api.updateRetentionConfig(newConfig);
       setRetentionConfig(newConfig);
       toast.success(t("retentionUpdated"));
     } catch (error: unknown) {
+      toast.error((error instanceof Error && error.message) || t("retentionUpdateFailed"));
+    } finally {
+      setUpdatingRetention(false);
+    }
+  };
+
+  // Apply gateway error-log retention (1-30 days)
+  const applyGatewayLogDays = async (days: number, input?: HTMLInputElement) => {
+    const validDays = Math.max(1, Math.min(30, days));
+    try {
+      setUpdatingRetention(true);
+      const newConfig = { ...retentionConfig, gatewayLogDays: validDays };
+      await api.updateRetentionConfig(newConfig);
+      setRetentionConfig(newConfig);
+      toast.success(t("retentionUpdated"));
+    } catch (error: unknown) {
+      // The input is uncontrolled, so a rejected save would otherwise keep showing
+      // a retention the server never accepted.
+      if (input) input.value = String(retentionConfig.gatewayLogDays ?? 7);
       toast.error((error instanceof Error && error.message) || t("retentionUpdateFailed"));
     } finally {
       setUpdatingRetention(false);
@@ -2373,6 +2396,52 @@ export function BackendConfigDialog({
                         }}
                         disabled={updatingRetention || isShowcase}
                         className="w-14 h-6 text-sm text-center p-0 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
+                      />
+                      <span className="text-xs text-muted-foreground">
+                        {commonT("days")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                    <div>
+                      <p className="text-xs font-medium">
+                        {t("gatewayLogRetention")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("gatewayLogRetentionDescription")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={30}
+                        // Uncontrolled on purpose: committing on every keystroke turns
+                        // "30" into a saved "3" (and an empty box into "1"), which can
+                        // silently delete log history. Commit on blur / Enter only.
+                        key={`gateway-log-days-${retentionConfig.gatewayLogDays ?? 7}`}
+                        defaultValue={retentionConfig.gatewayLogDays ?? 7}
+                        onBlur={(e) => {
+                          const input = e.currentTarget;
+                          const parsed = parseInt(input.value, 10);
+                          const days = Number.isFinite(parsed)
+                            ? Math.max(1, Math.min(30, parsed))
+                            : retentionConfig.gatewayLogDays ?? 7;
+                          input.value = String(days);
+                          if (days !== retentionConfig.gatewayLogDays) {
+                            void applyGatewayLogDays(days, input);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        disabled={updatingRetention || isShowcase}
+                        aria-label={t("gatewayLogRetention")}
+                        className="w-16 h-7 text-sm text-center"
                       />
                       <span className="text-xs text-muted-foreground">
                         {commonT("days")}

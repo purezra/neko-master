@@ -2,7 +2,7 @@
 
 import { BackendConfigDialog } from "@/components/features/backend";
 import { AboutDialog } from "@/components/common";
-import { useDashboard, type TabId } from "./hooks/use-dashboard";
+import { useDashboard } from "./hooks/use-dashboard";
 import { Header } from "./components/header";
 import { Sidebar } from "./components/sidebar";
 import { Content } from "./components/content";
@@ -11,6 +11,9 @@ export default function DashboardPage() {
   const {
     // State
     activeTab,
+    flowView,
+    routingView,
+    gatewayView,
     timeRange,
     timePreset,
     autoRefresh,
@@ -34,7 +37,10 @@ export default function DashboardPage() {
     isTransitioning,
 
     // Actions
-    setActiveTab,
+    navigateTo,
+    setFlowView,
+    setRoutingView,
+    setGatewayView,
     setAutoRefresh,
     setShowBackendDialog,
     setShowAboutDialog,
@@ -61,8 +67,9 @@ export default function DashboardPage() {
     <div className="flex min-h-screen bg-background">
       <Sidebar
         activeTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab as TabId)}
-        onBackendChange={handleBackendChange}
+        onTabChange={(tab) => navigateTo(tab)}
+        onOpenSettings={() => setShowBackendDialog(true)}
+        onOpenAbout={() => setShowAboutDialog(true)}
         backendStatus={backendStatus}
       />
 
@@ -108,8 +115,14 @@ export default function DashboardPage() {
             activeBackendId={activeBackendId}
             activeBackendName={activeBackend?.name ?? ""}
             backendStatus={backendStatus}
-            onNavigate={(tab) => setActiveTab(tab as TabId)}
+            onNavigate={navigateTo}
             onTimeRangeChange={handleTimeRangeChange}
+            flowView={flowView}
+            onFlowViewChange={setFlowView}
+            routingView={routingView}
+            onRoutingViewChange={setRoutingView}
+            gatewayView={gatewayView}
+            onGatewayViewChange={setGatewayView}
           />
         </div>
       </main>

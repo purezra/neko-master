@@ -6,6 +6,21 @@
  */
 
 export const SCHEMA = {
+  // Core subscription metadata, not traffic facts. One latest sample per UTC hour.
+  AIRPORT_USAGE_SNAPSHOTS: `
+    CREATE TABLE IF NOT EXISTS airport_usage_snapshots (
+      backend_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      hour TEXT NOT NULL,
+      observed_at TEXT NOT NULL,
+      used REAL,
+      total REAL,
+      expire REAL,
+      nodes TEXT NOT NULL,
+      ambiguous_nodes INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (backend_id, provider, hour)
+    );
+  `,
   // User metadata, retained independently of traffic retention. Never written by probes.
   DEVICE_PROFILES: `
     CREATE TABLE IF NOT EXISTS device_profiles (
@@ -443,6 +458,26 @@ export const SCHEMA = {
     );
   `,
 
+  // Gateway failure log - one row per warning line from the gateway /logs stream.
+  // Survives the router's 1MB /tmp/openclash.log rotation, which is why it exists.
+  // PK doubles as the dedupe key: the same ts+message replayed after a reconnect is ignored.
+  GATEWAY_LOGS: `
+    CREATE TABLE IF NOT EXISTS gateway_logs (
+      backend_id INTEGER NOT NULL,
+      ts TEXT NOT NULL,            -- UTC ISO
+      level TEXT NOT NULL,
+      group_name TEXT,
+      match_rule TEXT,
+      device_ip TEXT,
+      target TEXT,
+      error_kind TEXT,
+      error_owner TEXT,
+      message TEXT NOT NULL,
+      PRIMARY KEY (backend_id, ts, message),
+      FOREIGN KEY (backend_id) REFERENCES backend_configs(id) ON DELETE CASCADE
+    );
+  `,
+
   // Backend health check log - one row per minute per backend
   BACKEND_HEALTH_LOGS: `
     CREATE TABLE IF NOT EXISTS backend_health_logs (
@@ -525,6 +560,10 @@ export const INDEXES = [
   // Surge policy cache indexes
   `CREATE INDEX IF NOT EXISTS idx_surge_policy_backend ON surge_policy_cache(backend_id);`,
   `CREATE INDEX IF NOT EXISTS idx_surge_policy_updated ON surge_policy_cache(updated_at);`,
+
+  // Gateway failure log indexes
+  `CREATE INDEX IF NOT EXISTS idx_gateway_logs_backend_ts ON gateway_logs(backend_id, ts);`,
+  `CREATE INDEX IF NOT EXISTS idx_gateway_logs_backend_group ON gateway_logs(backend_id, group_name);`,
 ] as const;
 
 // Default app config values
@@ -532,6 +571,7 @@ export const DEFAULT_APP_CONFIG = `
   INSERT OR IGNORE INTO app_config (key, value) VALUES 
     ('retention.connection_logs_days', '7'),
     ('retention.hourly_stats_days', '30'),
+    ('retention.gateway_log_days', '7'),
     ('retention.auto_cleanup', '1'),
     ('geoip.lookup_provider', 'online'),
     ('geoip.online_api_url', 'https://api.ipinfo.es/ipinfo');
@@ -547,6 +587,7 @@ export const DEFAULT_AUTH_CONFIG = `
 // Get all schema creation statements in order
 export function getAllSchemaStatements(): string[] {
   return [
+    SCHEMA.AIRPORT_USAGE_SNAPSHOTS,
     SCHEMA.DOMAIN_STATS,
     SCHEMA.IP_STATS,
     SCHEMA.PROXY_STATS,
@@ -575,6 +616,7 @@ export function getAllSchemaStatements(): string[] {
     SCHEMA.AGENT_HEARTBEATS,
     SCHEMA.AGENT_SNAPSHOTS,
     SCHEMA.BACKEND_HEALTH_LOGS,
+    SCHEMA.GATEWAY_LOGS,
     SCHEMA.APP_CONFIG,
     SCHEMA.SURGE_POLICY_CACHE,
     SCHEMA.AUTH_CONFIG,
