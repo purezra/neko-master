@@ -131,9 +131,104 @@ const SPEC = {
     chart: ["sky", "mauve", "green", "peach", "pink"],
     comment: "Dracula — base #282a36, accent pink #ff79c6",
   },
+  "one-light": {
+    card: "rgba(255, 255, 255, 0.9)",
+    popover: "#ffffff",
+    secondary: "rgba(64, 120, 242, 0.1)",
+    ambient: [
+      "rgba(64, 120, 242, 0.07)",
+      "rgba(166, 38, 164, 0.05)",
+      "rgba(9, 151, 179, 0.05)",
+    ],
+    glass: "rgba(255, 255, 255, 0.8)",
+    glassBorder: "rgba(56, 58, 66, 0.08)",
+    glassInset: "rgba(255, 255, 255, 0.85)",
+    grad: ["blue", "mauve", "teal"],
+    glow: [
+      "rgba(64, 120, 242, 0.22)",
+      "rgba(64, 120, 242, 0.4)",
+      "rgba(166, 38, 164, 0.22)",
+    ],
+    scroll: ["rgba(139, 141, 148, 0.3)", "rgba(139, 141, 148, 0.5)"],
+    chart: ["blue", "mauve", "teal", "green", "peach"],
+    primary: "#3a6ce0",
+    comment: "Atom One Light — base #fafafa, accent blue #4078f2",
+  },
+  "solarized-light": {
+    card: "rgba(255, 252, 242, 0.9)",
+    popover: "#fffaf0",
+    secondary: "rgba(38, 139, 210, 0.1)",
+    ambient: [
+      "rgba(38, 139, 210, 0.07)",
+      "rgba(181, 137, 0, 0.05)",
+      "rgba(42, 161, 152, 0.05)",
+    ],
+    glass: "rgba(255, 252, 242, 0.8)",
+    glassBorder: "rgba(88, 110, 117, 0.1)",
+    glassInset: "rgba(255, 253, 245, 0.85)",
+    grad: ["blue", "teal", "yellow"],
+    glow: [
+      "rgba(38, 139, 210, 0.22)",
+      "rgba(38, 139, 210, 0.4)",
+      "rgba(42, 161, 152, 0.22)",
+    ],
+    scroll: ["rgba(147, 161, 161, 0.35)", "rgba(147, 161, 161, 0.55)"],
+    chart: ["blue", "teal", "yellow", "green", "red"],
+    primary: "#2176b8",
+    comment: "Solarized Light — base #fdf6e3, accent blue #268bd2",
+  },
+  "rose-pine-dawn": {
+    card: "rgba(255, 250, 243, 0.9)",
+    popover: "#fffaf3",
+    secondary: "rgba(144, 122, 169, 0.12)",
+    ambient: [
+      "rgba(40, 105, 131, 0.07)",
+      "rgba(144, 122, 169, 0.06)",
+      "rgba(234, 157, 52, 0.04)",
+    ],
+    glass: "rgba(255, 250, 243, 0.8)",
+    glassBorder: "rgba(87, 82, 121, 0.08)",
+    glassInset: "rgba(255, 252, 247, 0.85)",
+    grad: ["blue", "mauve", "teal"],
+    glow: [
+      "rgba(40, 105, 131, 0.22)",
+      "rgba(40, 105, 131, 0.4)",
+      "rgba(144, 122, 169, 0.22)",
+    ],
+    scroll: ["rgba(152, 147, 165, 0.3)", "rgba(152, 147, 165, 0.5)"],
+    chart: ["blue", "mauve", "teal", "peach", "red"],
+    comment: "Rosé Pine Dawn — base #faf4ed, accent pine #286983",
+  },
 };
 
 const byId = Object.fromEntries(data.palettes.map((p) => [p.id, p]));
+
+/** WCAG relative luminance of a `#rrggbb` color. */
+function relativeLuminance(hexColor) {
+  const channels = [1, 3, 5].map((start) => {
+    const value = parseInt(hexColor.slice(start, start + 2), 16) / 255;
+    return value <= 0.03928
+      ? value / 12.92
+      : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(a, b) {
+  const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort(
+    (x, y) => y - x,
+  );
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Pick the candidate that reads best on `background`. */
+function bestInk(background, ...candidates) {
+  return candidates.reduce((best, candidate) =>
+    contrastRatio(candidate, background) > contrastRatio(best, background)
+      ? candidate
+      : best,
+  );
+}
 
 /** Semantic tokens for one palette. */
 function tokens(palette) {
@@ -141,7 +236,11 @@ function tokens(palette) {
   if (!spec) throw new Error(`no spec for palette ${palette.id}`);
   const c = palette.colors;
   const isDark = palette.mode === "dark";
-  const onAccent = isDark ? c.crust : "#ffffff";
+  // `primary` lets a palette keep its vivid display accent for charts while
+  // using a slightly darker shade for filled buttons, so white labels stay
+  // legible (WCAG AA needs 4.5:1).
+  const accentColor = spec.primary ?? c[palette.accent];
+  const onAccent = bestInk(accentColor, "#ffffff", isDark ? c.crust : c.text);
   return [
     `  --background: ${c.base};`,
     `  --foreground: ${c.text};`,
@@ -149,7 +248,7 @@ function tokens(palette) {
     `  --card-foreground: ${c.text};`,
     `  --popover: ${spec.popover};`,
     `  --popover-foreground: ${c.text};`,
-    `  --primary: ${c[palette.accent]};`,
+    `  --primary: ${accentColor};`,
     `  --primary-foreground: ${onAccent};`,
     `  --secondary: ${spec.secondary};`,
     `  --secondary-foreground: ${c.text};`,
@@ -160,16 +259,16 @@ function tokens(palette) {
     `  --destructive: ${c.red};`,
     `  --border: ${c.surface0};`,
     `  --input: ${c.surface0};`,
-    `  --ring: ${c[palette.accent]};`,
+    `  --ring: ${accentColor};`,
     ...spec.chart.map((slot, i) => `  --chart-${i + 1}: ${c[slot]};`),
     `  --sidebar: ${c.mantle};`,
     `  --sidebar-foreground: ${c.text};`,
-    `  --sidebar-primary: ${c[palette.accent]};`,
+    `  --sidebar-primary: ${accentColor};`,
     `  --sidebar-primary-foreground: ${onAccent};`,
     `  --sidebar-accent: ${c.surface0};`,
     `  --sidebar-accent-foreground: ${c.text};`,
     `  --sidebar-border: ${c.surface0};`,
-    `  --sidebar-ring: ${c[palette.accent]};`,
+    `  --sidebar-ring: ${accentColor};`,
   ];
 }
 
@@ -210,6 +309,20 @@ function replaceBlock(source, selector, bodyLines) {
   );
 }
 
+/**
+ * The script is idempotent: when the palette section is already in the file,
+ * steps 1–3 (which transform the original globals.css) are skipped and only
+ * the `[data-theme]` blocks are regenerated, so adding a palette to
+ * `lib/theme-palettes.json` never requires the pre-theme file as input.
+ */
+const PALETTE_SECTION_MARKER = "Palette blocks (id matches";
+const markerIndex = css.indexOf(PALETTE_SECTION_MARKER);
+const alreadyApplied = markerIndex >= 0;
+const existingSectionStart = alreadyApplied
+  ? css.lastIndexOf("/* ---", markerIndex)
+  : -1;
+
+if (!alreadyApplied) {
 // 1. Root tokens keep the existing UniFi light theme, plus decorative defaults.
 css = replaceBlock(css, ":root", [
   "  --radius: 0.75rem;",
@@ -323,6 +436,7 @@ for (const [pattern, replacement] of replacements) {
   if (!pattern.test(css)) throw new Error(`pattern not found: ${pattern}`);
   css = css.replace(pattern, replacement);
 }
+}
 
 // 4. Append palette blocks before @layer base so utilities still win.
 const layerIndex = css.indexOf("@layer base {");
@@ -351,7 +465,9 @@ const section = `/* ------------------------------------------------------------
 
 ${blocks.join("\n")}`;
 
-css = css.slice(0, layerIndex) + section + "\n" + css.slice(layerIndex);
+const sectionStart = alreadyApplied ? existingSectionStart : layerIndex;
+if (sectionStart < 0) throw new Error("palette section start not found");
+css = css.slice(0, sectionStart) + section + "\n" + css.slice(layerIndex);
 
 fs.writeFileSync(cssPath, css);
 console.log(

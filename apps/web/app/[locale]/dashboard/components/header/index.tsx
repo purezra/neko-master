@@ -38,7 +38,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { TimeRangePicker, LanguageSwitcher, ThemeToggle, ClientOnly } from "@/components/common";
 import { cn } from "@/lib/utils";
-import { THEME_PALETTES } from "@/lib/theme-palettes";
+import {
+  getThemePaletteLabelKey,
+  THEME_PALETTES,
+} from "@/lib/theme-palettes";
 import { LOGO_URL } from "@/lib/project-info";
 import type { TimeRange } from "@/lib/api";
 import type { BackendStatus, TabId, TimePreset } from "@/lib/types/dashboard";
@@ -540,7 +543,7 @@ export function Header({
                         style={{ backgroundColor: item.colors[item.accent] }}
                       />
                     </span>
-                    {themeT(`palettes.${item.id}`)}
+                    {themeT(getThemePaletteLabelKey(item.id))}
                     <span className="ml-auto text-[10px] uppercase text-muted-foreground">
                       {item.mode === "dark"
                         ? themeT("modeDark")

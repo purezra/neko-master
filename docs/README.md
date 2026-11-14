@@ -8,6 +8,11 @@
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — development workflow, PR requirements ([中文](../CONTRIBUTING.zh.md))
 - [Skills](../.claude/skills/) — task-specific workflow guides: `verify-changes`, `add-stats-dimension`, `release`, `ui-conventions`, `db-conventions`, `agent-probe-dev`
 
+## Features
+
+- [Airport usage trend](./features/airport-usage.md) — sampling model, UTC-hour buckets, how a slice is attributed to domains and devices, why curves break (Chinese)
+- [Gateway error logs](./features/gateway-logs.md) — mihomo `/logs` frame format, aggregation, retention and the JSON / Markdown report (Chinese)
+
 ## Architecture
 
 - [System Architecture](./architecture.en.md) — end-to-end architecture, data flow, module design, ClickHouse integration

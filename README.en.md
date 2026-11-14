@@ -62,9 +62,19 @@
 FlowLens is maintained by purezra and builds on [Neko Master](https://github.com/foru17/neko-master).
 It is a lightweight analytics dashboard designed for modern gateway environments.
 
+## 🆕 What's new in 1.5.0
+
+- **Airport usage trend** — *Compare → Airport usage*: remaining / used curves for every subscription, a 7- or 30-day window, one-click switching between the two, and clickable segments between adjacent days that show which domains and devices consumed that slice.
+- **Gateway error logs** — *Gateway → Error logs*: the collector subscribes to the mihomo `/logs` stream itself, so history survives the router's 1 MB `/tmp/openclash.log` rotation. Filter by group / error kind / owner / device, then export a JSON or Markdown report in one click.
+- **Navigation 10 → 7** — Domains / IP / Regions merged into **Flow**, Rules / Proxies into **Routing**, Health / Diagnostics into **Gateway**. Old `?tab=` links are mapped automatically.
+- **Three more light palettes** — Atom One Light, Solarized Light and Rosé Pine Dawn, listed with the existing light themes above the dark ones, each audited for contrast on the new airport and error-log surfaces.
+- **Cleanup + accuracy fixes** — ~1.5k lines of unreferenced components removed, plus fixes for airport snapshot retention, sampler cooldown, latest-hour attribution and ClickHouse chunking. Details in [CHANGELOG.md](./CHANGELOG.md).
+
 ## 📋 Table of Contents
 
 - [✨ Features](#-features)
+- [🧭 Interface Tour](#-interface-tour)
+- [📚 Deep Dives](#-deep-dives)
 - [🚀 Quick Start](#-quick-start)
 - [🤖 Agent Deployment](#-agent-deployment)
 - [📖 First Use](#-first-use)
@@ -82,23 +92,49 @@ It is a lightweight analytics dashboard designed for modern gateway environments
 
 ## ✨ Features
 
-| Feature                     | Description                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| 📊 **Real-time Monitoring** | WebSocket real-time collection with millisecond latency       |
-| 📈 **Trend Analysis**       | Multi-dimensional traffic trends: 30min / 1h / 24h            |
-| 🌐 **Domain Analysis**      | View traffic, associated IPs, and connection count per domain |
-| 🗺️ **IP Analysis**          | ASN, geo-location, and associated domain display              |
-| 🚀 **Proxy Statistics**     | Traffic distribution and connection count per proxy node      |
-| 📱 **PWA Support**          | Install as desktop app for native experience                  |
-| 🌙 **Dark Mode**            | Light / Dark / System theme support                           |
-| 🌍 **i18n Support**         | English / Chinese seamless switching                          |
-| 🔄 **Multi-Backend**        | Monitor multiple OpenClash backend instances simultaneously   |
+Everything below shares one backend selector and one time range, so switching views never
+re-scopes what you are looking at.
+
+| Area                      | What it does                                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 📊 **Overview**           | Real-time up/down throughput with live speed, the traffic trend chart, and Top domains / proxies / regions — each row expands into its own detail view                                           |
+| 🔍 **Compare**            | Any two time ranges side by side, plus the airport usage trend with per-segment domain × device attribution                                                                                      |
+| 🌐 **Flow**               | Traffic by domain (with associated IPs), by IP (ASN + geo) and by region on a world map; the three views keep the same scope                                                                     |
+| 📱 **Devices**            | Per-device totals, editable names and groups, device ⇄ domain ⇄ rule drilldowns, and a daily trend per device                                                                                    |
+| 🛣️ **Routing**            | Rule-side aggregation by top-level policy group (multi-hop chains collapse into the last hop) and proxy-side aggregation by full `proxy.chain`, plus the interactive rule-chain DAG                |
+| ❤️ **Gateway**            | Health trend across all backends, connection-level diagnostics for the current backend, and the error log with JSON / Markdown export                                                            |
+| 💾 **Export**             | JSON / CSV / XLSX for every entity, with scope selection, paging, per-device sheets and export history                                                                                            |
+| 🗄️ **Storage**            | SQLite by default; optional ClickHouse for long retention, with dual-write and automatic read routing                                                                                            |
+| 🤖 **Agent**              | Go probe for Clash / mihomo / Surge gateways that cannot expose their controller to the dashboard directly                                                                                      |
+| 🔐 **Access**             | Token authentication, per-backend data isolation and a read-only showcase mode                                                                                                                  |
+| 🌙 **Everyday**           | PWA install, 8 color palettes (4 light / 4 dark) plus system-follow, Chinese + English UI                                                                                                       |
+
+## 🧭 Interface Tour
+
+Seven entries in the sidebar:
+
+| Entry                | Sub-views                                   | Notes                                                                                                  |
+| -------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Overview 概览**    | —                                           | Realtime cards, trend, Top lists                                                                       |
+| **Compare 时段对比** | Ranges · Airport usage                      | Baseline comparison and the subscription curves                                                        |
+| **Flow 流向**        | Domains · IP · Regions                      | Regions keeps the map visible at all times                                                             |
+| **Devices 设备**     | —                                           | Device list, profiles, drilldowns                                                                      |
+| **Routing 路由分析** | Rules · Proxies                             | Rule and proxy numbers are two different aggregations and are never summed                             |
+| **Gateway 网关状态** | Health · Diagnostics · Error logs           | Health spans all backends; diagnostics and error logs cover the selected backend                        |
+| **Export 导出数据**  | —                                           | Reuses the query scope of the other views                                                              |
+
+## 📚 Deep Dives
+
+- [Airport usage trend](./docs/features/airport-usage.md) — sampling model, attribution rules, why curves break (Chinese)
+- [Gateway error logs](./docs/features/gateway-logs.md) — log format, aggregation, export report (Chinese)
+- [Architecture](./docs/architecture.en.md) — collection, aggregation, ClickHouse, realtime push
+- [Docs index](./docs/README.md) — every document in this repo
 
 ## 🚀 Quick Start
 
 ### Option 1: Docker Compose (Recommended)
 
-> The repository's built-in `docker-compose.yml` maps `3000/3001/3002` by default.  
+> The repository's built-in `docker-compose.yml` maps `3000/3001/3002` by default.
 > Scenarios A/B below are minimal templates for common deployments.
 
 #### Scenario A: Minimal deployment (only expose 3000)
@@ -121,10 +157,10 @@ services:
       - COOKIE_SECRET=${COOKIE_SECRET}
 ```
 
-> Recommended in `.env` (same directory as `docker-compose.yml`):  
+> Recommended in `.env` (same directory as `docker-compose.yml`):
 > `COOKIE_SECRET=<at least 32-byte random string>` (generate with `openssl rand -hex 32`)
 
-> This mode is fully upgrade-compatible and works out of the box.  
+> This mode is fully upgrade-compatible and works out of the box.
 > If WS is not routed, the app falls back to HTTP polling automatically.
 
 #### Scenario B: Real-time WebSocket (recommended with reverse proxy)
@@ -188,10 +224,10 @@ docker run -d \
 
 Open <http://localhost:3000> to get started.
 
-> The frontend uses same-origin `/api` by default, so port 3001 is usually not required externally.  
+> The frontend uses same-origin `/api` by default, so port 3001 is usually not required externally.
 > For real-time WS, your reverse proxy/tunnel must be able to reach port `3002`. If not, the app falls back to ~5s HTTP polling.
 
-> For `docker run`, change external ports using `-p` mappings directly.  
+> For `docker run`, change external ports using `-p` mappings directly.
 > Only if you use direct WS access (no reverse proxy) and external WS port is not `3002`, also pass `-e WS_EXTERNAL_PORT=<external-ws-port>`.
 >
 > Local MMDB lookup mode (optional): mount `-v $(pwd)/geoip:/app/data/geoip:ro`,
@@ -235,8 +271,8 @@ pnpm dev
 
 Open <http://localhost:3000> to configure.
 
-> In source mode: collector listens on `3001/3002`, web listens on `3000` by default.  
-> If you changed `API_PORT` (not 3001), set `API_URL` accordingly (for example `API_URL=http://localhost:4001`) so web `/api` rewrite targets the correct API.  
+> In source mode: collector listens on `3001/3002`, web listens on `3000` by default.
+> If you changed `API_PORT` (not 3001), set `API_URL` accordingly (for example `API_URL=http://localhost:4001`) so web `/api` rewrite targets the correct API.
 > `apps/collector/.env.local` takes precedence over `apps/collector/.env`.
 
 ## 🤖 Agent Deployment
@@ -615,7 +651,7 @@ docker compose --profile clickhouse up -d
 
 ### Migration Guide for Existing Users
 
-> Upgrading from a SQLite-only version? **Your data is safe.**  
+> Upgrading from a SQLite-only version? **Your data is safe.**
 > The SQLite file (`./data/stats.db`) is fully preserved. Here is the recommended gradual migration path:
 
 #### Phase 1: Dual-write (observation period, recommended starting point)
@@ -850,8 +886,8 @@ If you forgot the token, temporarily set `FORCE_ACCESS_CONTROL_OFF=true` to ente
 
 ### Q: Can I run normally with only `3000:3000` exposed?
 
-**A:** Yes. Core features still work.  
-If WS is not routed, the app automatically falls back to HTTP polling.  
+**A:** Yes. Core features still work.
+If WS is not routed, the app automatically falls back to HTTP polling.
 For full realtime experience, route `/_cm_ws` to `3002`.
 
 ### Q: Port conflict or inaccessible after port changes?
@@ -886,7 +922,7 @@ docker compose up -d
 2. `GeoLite2-ASN.mmdb` (required)
 3. `GeoLite2-Country.mmdb` (optional)
 
-Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>.  
+Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>.
 Inside the container, the fixed lookup path is `/app/data/geoip`, so keep:
 `./geoip:/app/data/geoip:ro`. To update later, just replace files in host `./geoip`.
 
@@ -944,7 +980,7 @@ Please include at least:
 ## 📁 Project Structure
 
 ```
-neko-master/
+flowlens/
 ├── docker-compose.yml      # Docker Compose config
 ├── Dockerfile              # Docker image build
 ├── setup.sh                # One-click setup script
@@ -956,6 +992,7 @@ neko-master/
 │   ├── README.en.md        # Documentation index (English mirror)
 │   ├── architecture.md     # System architecture (Chinese)
 │   ├── architecture.en.md  # System architecture (English)
+│   ├── features/           # Feature deep dives (airport usage, gateway logs)
 │   ├── release-checklist.md
 │   ├── agent/              # Agent docs (bilingual)
 │   │   ├── overview.md / overview.en.md
@@ -969,8 +1006,16 @@ neko-master/
 ├── assets/                 # Screenshots and icons
 ├── apps/
 │   ├── collector/          # Data collection service (Node.js + WebSocket)
+│   │   └── src/
+│   │       ├── database/schema.ts          # Single source of truth for table DDL
+│   │       ├── database/repositories/      # traffic-writer, rule, backend, gateway-log ...
+│   │       └── modules/                    # collector, realtime, stats, clickhouse, cleanup
 │   ├── agent/              # Agent daemon (Go)
 │   └── web/                # Next.js frontend app
+│       ├── app/[locale]/dashboard/         # Dashboard routes
+│       ├── components/features/            # overview, compare, flow, devices, routing, gateway, export
+│       ├── lib/                            # api client, query keys, tab routing
+│       └── messages/{zh,en}.json           # i18n strings
 └── packages/
     └── shared/             # Shared types and utilities
 ```
@@ -978,11 +1023,13 @@ neko-master/
 ## 🛠️ Tech Stack
 
 - **Frontend**: [Next.js 16](https://nextjs.org/) + [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)
-- **Charts**: [Recharts](https://recharts.org/)
-- **i18n**: [next-intl](https://next-intl-docs.vercel.app/)
+- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)
+- **Charts**: [Recharts](https://recharts.org/) and hand-rolled SVG (airport curves, rule-chain DAG)
+- **Data fetching**: [React Query](https://tanstack.com/query) over the REST API, plus a dashboard WebSocket for realtime pushes
+- **i18n**: [next-intl](https://next-intl-docs.vercel.app/) (Chinese default, English mirror)
 - **Backend**: [Node.js](https://nodejs.org/) + [Fastify](https://www.fastify.io/) + WebSocket
 - **Database**: [SQLite](https://www.sqlite.org/) ([better-sqlite3](https://github.com/WiseLibs/better-sqlite3)) + [ClickHouse](https://clickhouse.com/) (optional)
+- **Agent**: [Go](https://go.dev/) (single static binary)
 - **Build**: [pnpm](https://pnpm.io/) + [Turborepo](https://turbo.build/)
 
 ## 🤝 Contributing
@@ -992,6 +1039,10 @@ Contributions are welcome!
 - 🐛 [Submit Bug](https://github.com/foru17/neko-master/issues/new)
 - 💡 [Request Feature](https://github.com/foru17/neko-master/issues/new)
 - 🔧 [Contribute Code](https://github.com/foru17/neko-master/pulls)
+
+Before opening a PR, read [CONTRIBUTING.md](./CONTRIBUTING.md) (workflow, checks, i18n/dark-mode requirements).
+
+**Developing with an AI coding tool?** (Claude Code, Copilot, Cursor, Codex, ...) Point it at [AGENTS.md](./AGENTS.md) — conventions, key contracts, and the project map — plus the task-specific workflow guides in [`.claude/skills/`](./.claude/skills/). Claude Code picks both up automatically.
 
 ## 📄 License
 

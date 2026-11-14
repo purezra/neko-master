@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-11-14
+
+This release adds two "after the fact" surfaces: airport subscription usage trends, and gateway error logs you can keep and export. The main navigation shrinks from 10 entries to 7.
+
+### Added
+
+- **Airport usage trend** (Compare → Airport usage)
+  - Remaining / used curves for each subscription (`airport1`, `airport2`, ...), a one-click toggle between the two and a 7- or 30-day window, so a heavy day stands out immediately
+  - Clicking the segment between two adjacent days shows the top 50 domain × device rows for that slice and their share of the full window; device names and groups come from the Devices page
+  - The collector reads `subscriptionInfo` every 5 minutes and keeps the last sample of every UTC hour, so history accumulates even with the page closed. Curves break instead of guessing when a subscription resets, the total or expiry changes, or sampling pauses for more than 3 hours
+- **Three more light palettes** (top right → Color theme)
+  - Atom One Light, Solarized Light and Rosé Pine Dawn join Catppuccin Latte for four light themes; the menu now groups light palettes first, then dark ones
+  - Palettes are tuned for a monitoring panel: light card surfaces, low-contrast-but-legible borders, primary button text and fill always ≥4.5:1, and all 14 chart colors checked against each light background
+  - Palettes still come from a single `apps/web/lib/theme-palettes.json`, `gen-theme-css.mjs` is re-runnable, and a new `theme-palettes.test.ts` guards contrast, slot completeness and both locales
+- **Gateway error logs** (Gateway → Error logs)
+  - The collector subscribes to the mihomo `/logs?level=warning` stream itself and aggregates by proxy group, error kind, responsible side and device, so the router's 1 MB `/tmp/openclash.log` rotation no longer erases history
+  - Entries can be filtered by range, level, error kind, proxy group and keyword; each row expands into the full log line (local time, UTC on hover)
+  - One-click **JSON** and **Markdown** export: the report contains per-group failure counts and a conclusion, error-kind and responsible-side tables, a device ranking, the raw lines and a note on how they are interpreted
+  - Retention gains "error log days" (default 7, 1–30)
+
+### Changed
+
+- **Main navigation 10 → 7**: Domains / Regions merged into **Flow** (Domains · IP · Regions, with the map always visible); Rules / Proxies merged into **Routing** (Rules · Proxies, keeping the chain graph and the separate aggregation semantics); Health / Diagnostics merged into **Gateway** (Health · Diagnostics · Error logs) with each sub-view labelled as cross-backend or current-backend. Old `?tab=` links are mapped automatically
+- Theme menu groups palettes by mode, light first; palette names use explicit message keys so ids like `one-light` cannot produce an invalid translation key
+- Removed 1,478 lines of unreferenced components, 8 uncalled stats service forwarders, 2 unused gateway hooks, the `RuleChainFlow` compatibility alias, and the unreachable `network` placeholder page
+- Removed the duplicated "Top 4" blocks from the Devices / Proxies / Rules pages, and the second time picker inside the Export page
+- The backend config dialog is no longer mounted twice (it rendered once from the overview page and once from the mobile navigation)
+
+### Fixed
+
+- **Clearing data kept airport snapshots** 🐛: the airport trend still showed the full history after "clear data". All four clear paths (per-backend and global, day and full) now delete sampling snapshots too
+- **Airport sampling was skipped by its cooldown** 🐛: a 5-minute cooldown against a 5-minute poll meant every backend but the first sampled every 10 minutes; a failed poll also produced an unhandled rejection that terminated the collector on Node 22
+- **Attribution at the newest hour returned 400** 🐛: the range end was not floored to the hour, so the first or last snapshot could not be found
+- **Airport queries on ClickHouse** 🐛: node ids are queried in chunks of 500 to stay under `max_query_size`, and the cyclic alias in the aggregation is fixed
+- **Adjacent airport segments counted the boundary hour twice** 🐛: the traffic window is now `[floor(start), floor(end))`, so a shared sampling hour belongs to the earlier segment only; granularity is 1 hour
+- **Gateway logs were parsed against the wrong frame format** 🐛: mihomo's `/logs` carries the level in `type` (`warning`, `error`, ...) rather than `log`, so the previous implementation dropped every real frame. Both shapes are accepted now, and `[IPv6]:port` device addresses parse
+- **The error log panel lost its state on refresh** 🐛: auto-refresh no longer remounts the panel, so filters, paging and expanded rows survive; the page offset is clamped against the current filter's match count and cannot land on an empty page
+- **Markdown reports omitted the raw line** 🐛: exports keep the full log line (node address and nested error chain) instead of parsed columns only
+
 ## [1.4.3] - 2026-10-09
 
 This release adds a few small features that users have asked for repeatedly.

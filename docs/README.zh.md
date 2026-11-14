@@ -8,6 +8,11 @@
 - [CONTRIBUTING.zh.md](../CONTRIBUTING.zh.md) — 开发流程与 PR 要求（[English](../CONTRIBUTING.md)）
 - [Skills](../.claude/skills/) — 任务级流程指南：`verify-changes`、`add-stats-dimension`、`release`、`ui-conventions`、`db-conventions`、`agent-probe-dev`
 
+## 功能深入阅读
+
+- [机场套餐用量趋势](./features/airport-usage.md) — 采样模型、UTC 小时桶、区间如何归属到域名与设备、曲线为何断开
+- [网关错误日志](./features/gateway-logs.md) — mihomo `/logs` 帧格式、聚合口径、保留策略与 JSON / Markdown 报告
+
 ## 架构
 
 - [系统架构](./architecture.md) — 端到端架构、数据流、模块设计、ClickHouse 集成

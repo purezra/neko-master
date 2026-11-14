@@ -518,6 +518,9 @@
       "macchiato": "Catppuccin Macchiato",
       "frappe": "Catppuccin Frappé",
       "latte": "Catppuccin Latte",
+      "oneLight": "Atom One Light",
+      "solarizedLight": "Solarized Light",
+      "rosePineDawn": "Rosé Pine Dawn",
       "dracula": "Dracula"
     },
     "modeDark": "深色",

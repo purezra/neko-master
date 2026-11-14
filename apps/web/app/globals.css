@@ -175,6 +175,322 @@
  * next-themes sets both the mode class (light/dark) and data-theme (palette).
  * ------------------------------------------------------------------------- */
 
+/* Catppuccin Latte — base #eff1f5, accent mauve #8839ef */
+[data-theme="latte"] {
+  --background: #eff1f5;
+  --foreground: #4c4f69;
+  --card: rgba(255, 255, 255, 0.85);
+  --card-foreground: #4c4f69;
+  --popover: #ffffff;
+  --popover-foreground: #4c4f69;
+  --primary: #8839ef;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(136, 57, 239, 0.1);
+  --secondary-foreground: #4c4f69;
+  --muted: #ccd0da;
+  --muted-foreground: #6c6f85;
+  --accent: rgba(136, 57, 239, 0.1);
+  --accent-foreground: #4c4f69;
+  --destructive: #d20f39;
+  --border: #ccd0da;
+  --input: #ccd0da;
+  --ring: #8839ef;
+  --chart-1: #1e66f5;
+  --chart-2: #8839ef;
+  --chart-3: #04a5e5;
+  --chart-4: #40a02b;
+  --chart-5: #fe640b;
+  --sidebar: #e6e9ef;
+  --sidebar-foreground: #4c4f69;
+  --sidebar-primary: #8839ef;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ccd0da;
+  --sidebar-accent-foreground: #4c4f69;
+  --sidebar-border: #ccd0da;
+  --sidebar-ring: #8839ef;
+
+  /* Decorative tokens */
+  --ambient-1: rgba(30, 102, 245, 0.08);
+  --ambient-2: rgba(136, 57, 239, 0.05);
+  --ambient-3: rgba(4, 165, 229, 0.05);
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(76, 79, 105, 0.08);
+  --glass-inset: rgba(255, 255, 255, 0.8);
+  --gradient-from: #1e66f5;
+  --gradient-via: #8839ef;
+  --gradient-to: #04a5e5;
+  --glow-primary: rgba(30, 102, 245, 0.25);
+  --glow-primary-strong: rgba(30, 102, 245, 0.45);
+  --glow-secondary: rgba(136, 57, 239, 0.25);
+  --scrollbar-thumb: rgba(124, 127, 147, 0.3);
+  --scrollbar-thumb-hover: rgba(124, 127, 147, 0.5);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #dc8a78;
+  --flamingo: #dd7878;
+  --pink: #ea76cb;
+  --mauve: #8839ef;
+  --red: #d20f39;
+  --maroon: #e64553;
+  --peach: #fe640b;
+  --yellow: #df8e1d;
+  --green: #40a02b;
+  --teal: #179299;
+  --sky: #04a5e5;
+  --sapphire: #209fb5;
+  --blue: #1e66f5;
+  --lavender: #7287fd;
+  --text: #4c4f69;
+  --subtext1: #5c5f77;
+  --subtext0: #6c6f85;
+  --overlay2: #7c7f93;
+  --overlay1: #8c8fa1;
+  --overlay0: #9ca0b0;
+  --surface2: #acb0be;
+  --surface1: #bcc0cc;
+  --surface0: #ccd0da;
+  --base: #eff1f5;
+  --mantle: #e6e9ef;
+  --crust: #dce0e8;
+}
+
+/* Atom One Light — base #fafafa, accent blue #4078f2 */
+[data-theme="one-light"] {
+  --background: #fafafa;
+  --foreground: #383a42;
+  --card: rgba(255, 255, 255, 0.9);
+  --card-foreground: #383a42;
+  --popover: #ffffff;
+  --popover-foreground: #383a42;
+  --primary: #3a6ce0;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(64, 120, 242, 0.1);
+  --secondary-foreground: #383a42;
+  --muted: #eaeaeb;
+  --muted-foreground: #696c77;
+  --accent: rgba(64, 120, 242, 0.1);
+  --accent-foreground: #383a42;
+  --destructive: #e45649;
+  --border: #eaeaeb;
+  --input: #eaeaeb;
+  --ring: #3a6ce0;
+  --chart-1: #4078f2;
+  --chart-2: #a626a4;
+  --chart-3: #0997b3;
+  --chart-4: #50a14f;
+  --chart-5: #d75f00;
+  --sidebar: #f4f4f5;
+  --sidebar-foreground: #383a42;
+  --sidebar-primary: #3a6ce0;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eaeaeb;
+  --sidebar-accent-foreground: #383a42;
+  --sidebar-border: #eaeaeb;
+  --sidebar-ring: #3a6ce0;
+
+  /* Decorative tokens */
+  --ambient-1: rgba(64, 120, 242, 0.07);
+  --ambient-2: rgba(166, 38, 164, 0.05);
+  --ambient-3: rgba(9, 151, 179, 0.05);
+  --glass-bg: rgba(255, 255, 255, 0.8);
+  --glass-border: rgba(56, 58, 66, 0.08);
+  --glass-inset: rgba(255, 255, 255, 0.85);
+  --gradient-from: #4078f2;
+  --gradient-via: #a626a4;
+  --gradient-to: #0997b3;
+  --glow-primary: rgba(64, 120, 242, 0.22);
+  --glow-primary-strong: rgba(64, 120, 242, 0.4);
+  --glow-secondary: rgba(166, 38, 164, 0.22);
+  --scrollbar-thumb: rgba(139, 141, 148, 0.3);
+  --scrollbar-thumb-hover: rgba(139, 141, 148, 0.5);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #d98d94;
+  --flamingo: #d4707c;
+  --pink: #c678dd;
+  --mauve: #a626a4;
+  --red: #e45649;
+  --maroon: #ca1243;
+  --peach: #d75f00;
+  --yellow: #c18401;
+  --green: #50a14f;
+  --teal: #0997b3;
+  --sky: #56b6c2;
+  --sapphire: #2f6fd0;
+  --blue: #4078f2;
+  --lavender: #8e7bd8;
+  --text: #383a42;
+  --subtext1: #4f525e;
+  --subtext0: #696c77;
+  --overlay2: #8b8d94;
+  --overlay1: #a0a1a7;
+  --overlay0: #b8b9be;
+  --surface2: #d9dade;
+  --surface1: #e3e4e7;
+  --surface0: #eaeaeb;
+  --base: #fafafa;
+  --mantle: #f4f4f5;
+  --crust: #ededee;
+}
+
+/* Solarized Light — base #fdf6e3, accent blue #268bd2 */
+[data-theme="solarized-light"] {
+  --background: #fdf6e3;
+  --foreground: #4d636a;
+  --card: rgba(255, 252, 242, 0.9);
+  --card-foreground: #4d636a;
+  --popover: #fffaf0;
+  --popover-foreground: #4d636a;
+  --primary: #2176b8;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(38, 139, 210, 0.1);
+  --secondary-foreground: #4d636a;
+  --muted: #e6dfc9;
+  --muted-foreground: #657b83;
+  --accent: rgba(38, 139, 210, 0.1);
+  --accent-foreground: #4d636a;
+  --destructive: #dc322f;
+  --border: #e6dfc9;
+  --input: #e6dfc9;
+  --ring: #2176b8;
+  --chart-1: #268bd2;
+  --chart-2: #2aa198;
+  --chart-3: #b58900;
+  --chart-4: #859900;
+  --chart-5: #dc322f;
+  --sidebar: #f7f1de;
+  --sidebar-foreground: #4d636a;
+  --sidebar-primary: #2176b8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e6dfc9;
+  --sidebar-accent-foreground: #4d636a;
+  --sidebar-border: #e6dfc9;
+  --sidebar-ring: #2176b8;
+
+  /* Decorative tokens */
+  --ambient-1: rgba(38, 139, 210, 0.07);
+  --ambient-2: rgba(181, 137, 0, 0.05);
+  --ambient-3: rgba(42, 161, 152, 0.05);
+  --glass-bg: rgba(255, 252, 242, 0.8);
+  --glass-border: rgba(88, 110, 117, 0.1);
+  --glass-inset: rgba(255, 253, 245, 0.85);
+  --gradient-from: #268bd2;
+  --gradient-via: #2aa198;
+  --gradient-to: #b58900;
+  --glow-primary: rgba(38, 139, 210, 0.22);
+  --glow-primary-strong: rgba(38, 139, 210, 0.4);
+  --glow-secondary: rgba(42, 161, 152, 0.22);
+  --scrollbar-thumb: rgba(147, 161, 161, 0.35);
+  --scrollbar-thumb-hover: rgba(147, 161, 161, 0.55);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #cb4b16;
+  --flamingo: #d33682;
+  --pink: #d33682;
+  --mauve: #6c71c4;
+  --red: #dc322f;
+  --maroon: #cb4b16;
+  --peach: #cb4b16;
+  --yellow: #b58900;
+  --green: #859900;
+  --teal: #2aa198;
+  --sky: #2aa198;
+  --sapphire: #268bd2;
+  --blue: #268bd2;
+  --lavender: #6c71c4;
+  --text: #4d636a;
+  --subtext1: #586e75;
+  --subtext0: #657b83;
+  --overlay2: #93a1a1;
+  --overlay1: #a9b4b3;
+  --overlay0: #c5cdcb;
+  --surface2: #cfc8b3;
+  --surface1: #ded7c3;
+  --surface0: #e6dfc9;
+  --base: #fdf6e3;
+  --mantle: #f7f1de;
+  --crust: #efe9d6;
+}
+
+/* Rosé Pine Dawn — base #faf4ed, accent pine #286983 */
+[data-theme="rose-pine-dawn"] {
+  --background: #faf4ed;
+  --foreground: #575279;
+  --card: rgba(255, 250, 243, 0.9);
+  --card-foreground: #575279;
+  --popover: #fffaf3;
+  --popover-foreground: #575279;
+  --primary: #286983;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(144, 122, 169, 0.12);
+  --secondary-foreground: #575279;
+  --muted: #f2e9e1;
+  --muted-foreground: #797593;
+  --accent: rgba(144, 122, 169, 0.12);
+  --accent-foreground: #575279;
+  --destructive: #b4637a;
+  --border: #f2e9e1;
+  --input: #f2e9e1;
+  --ring: #286983;
+  --chart-1: #286983;
+  --chart-2: #907aa9;
+  --chart-3: #56949f;
+  --chart-4: #b87c24;
+  --chart-5: #b4637a;
+  --sidebar: #fffaf3;
+  --sidebar-foreground: #575279;
+  --sidebar-primary: #286983;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f2e9e1;
+  --sidebar-accent-foreground: #575279;
+  --sidebar-border: #f2e9e1;
+  --sidebar-ring: #286983;
+
+  /* Decorative tokens */
+  --ambient-1: rgba(40, 105, 131, 0.07);
+  --ambient-2: rgba(144, 122, 169, 0.06);
+  --ambient-3: rgba(234, 157, 52, 0.04);
+  --glass-bg: rgba(255, 250, 243, 0.8);
+  --glass-border: rgba(87, 82, 121, 0.08);
+  --glass-inset: rgba(255, 252, 247, 0.85);
+  --gradient-from: #286983;
+  --gradient-via: #907aa9;
+  --gradient-to: #56949f;
+  --glow-primary: rgba(40, 105, 131, 0.22);
+  --glow-primary-strong: rgba(40, 105, 131, 0.4);
+  --glow-secondary: rgba(144, 122, 169, 0.22);
+  --scrollbar-thumb: rgba(152, 147, 165, 0.3);
+  --scrollbar-thumb-hover: rgba(152, 147, 165, 0.5);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #c9a9a7;
+  --flamingo: #d7827e;
+  --pink: #c26e8a;
+  --mauve: #907aa9;
+  --red: #b4637a;
+  --maroon: #9d5b6f;
+  --peach: #b87c24;
+  --yellow: #a3721f;
+  --green: #5d8a66;
+  --teal: #56949f;
+  --sky: #6fa8b8;
+  --sapphire: #3f7d99;
+  --blue: #286983;
+  --lavender: #907aa9;
+  --text: #575279;
+  --subtext1: #6b6689;
+  --subtext0: #797593;
+  --overlay2: #9893a5;
+  --overlay1: #b0acbd;
+  --overlay0: #cdc9d6;
+  --surface2: #e0d6cc;
+  --surface1: #ebe2da;
+  --surface0: #f2e9e1;
+  --base: #faf4ed;
+  --mantle: #fffaf3;
+  --crust: #f2e9e1;
+}
+
 /* Catppuccin Mocha — base #1e1e2e, accent mauve #cba6f7 */
 [data-theme="mocha"] {
   --background: #1e1e2e;
@@ -410,85 +726,6 @@
   --base: #303446;
   --mantle: #292c3c;
   --crust: #232634;
-}
-
-/* Catppuccin Latte — base #eff1f5, accent mauve #8839ef */
-[data-theme="latte"] {
-  --background: #eff1f5;
-  --foreground: #4c4f69;
-  --card: rgba(255, 255, 255, 0.85);
-  --card-foreground: #4c4f69;
-  --popover: #ffffff;
-  --popover-foreground: #4c4f69;
-  --primary: #8839ef;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(136, 57, 239, 0.1);
-  --secondary-foreground: #4c4f69;
-  --muted: #ccd0da;
-  --muted-foreground: #6c6f85;
-  --accent: rgba(136, 57, 239, 0.1);
-  --accent-foreground: #4c4f69;
-  --destructive: #d20f39;
-  --border: #ccd0da;
-  --input: #ccd0da;
-  --ring: #8839ef;
-  --chart-1: #1e66f5;
-  --chart-2: #8839ef;
-  --chart-3: #04a5e5;
-  --chart-4: #40a02b;
-  --chart-5: #fe640b;
-  --sidebar: #e6e9ef;
-  --sidebar-foreground: #4c4f69;
-  --sidebar-primary: #8839ef;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ccd0da;
-  --sidebar-accent-foreground: #4c4f69;
-  --sidebar-border: #ccd0da;
-  --sidebar-ring: #8839ef;
-
-  /* Decorative tokens */
-  --ambient-1: rgba(30, 102, 245, 0.08);
-  --ambient-2: rgba(136, 57, 239, 0.05);
-  --ambient-3: rgba(4, 165, 229, 0.05);
-  --glass-bg: rgba(255, 255, 255, 0.75);
-  --glass-border: rgba(76, 79, 105, 0.08);
-  --glass-inset: rgba(255, 255, 255, 0.8);
-  --gradient-from: #1e66f5;
-  --gradient-via: #8839ef;
-  --gradient-to: #04a5e5;
-  --glow-primary: rgba(30, 102, 245, 0.25);
-  --glow-primary-strong: rgba(30, 102, 245, 0.45);
-  --glow-secondary: rgba(136, 57, 239, 0.25);
-  --scrollbar-thumb: rgba(124, 127, 147, 0.3);
-  --scrollbar-thumb-hover: rgba(124, 127, 147, 0.5);
-
-  /* Full 26-slot palette — accents first, then Text → Crust */
-  --rosewater: #dc8a78;
-  --flamingo: #dd7878;
-  --pink: #ea76cb;
-  --mauve: #8839ef;
-  --red: #d20f39;
-  --maroon: #e64553;
-  --peach: #fe640b;
-  --yellow: #df8e1d;
-  --green: #40a02b;
-  --teal: #179299;
-  --sky: #04a5e5;
-  --sapphire: #209fb5;
-  --blue: #1e66f5;
-  --lavender: #7287fd;
-  --text: #4c4f69;
-  --subtext1: #5c5f77;
-  --subtext0: #6c6f85;
-  --overlay2: #7c7f93;
-  --overlay1: #8c8fa1;
-  --overlay0: #9ca0b0;
-  --surface2: #acb0be;
-  --surface1: #bcc0cc;
-  --surface0: #ccd0da;
-  --base: #eff1f5;
-  --mantle: #e6e9ef;
-  --crust: #dce0e8;
 }
 
 /* Dracula — base #282a36, accent pink #ff79c6 */

@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="./assets/icon-neko-master.png" width="200" alt="Neko Master Logo" style="margin-bottom: 16px;">
+  <img src="./apps/web/public/logo.png" width="200" alt="FlowLens Logo" style="margin-bottom: 16px;">
   <br>
-  <b style="font-size: 32px;">Neko Master</b>
+  <b style="font-size: 32px;">观流 · FlowLens</b>
 </p>
 
 <p align="center">
@@ -63,14 +63,30 @@
 
 ## 关于名称
 
-**Neko**（ねこ）在日语中意为“猫”，
-发音为 **/ˈneɪkoʊ/**（NEH-ko）。
+**FlowLens（观流）** 把网络流量、连接路径与代理健康放进同一个视图里。
 
-如同猫一般安静而敏锐，
-Neko Master 专注于对网络流量进行轻量、精确的分析与可视化。
+FlowLens 由 purezra 维护，基于 [Neko Master](https://github.com/foru17/neko-master) 演进，
+是一个面向现代网关环境的轻量分析面板。
+
+## 🆕 1.5.0 新增了什么
+
+- **机场用量趋势**——*时段对比 → 机场用量*：每条订阅的剩余量 / 已用量曲线，7 天或 30 天窗口，一键切换；
+  点击相邻两天之间的线段，可以看到那一段时间到底是哪些域名、哪些设备消耗掉的。
+- **网关错误日志**——*网关状态 → 错误日志*：采集器自己订阅 mihomo 的 `/logs` 流，路由器上
+  `/tmp/openclash.log` 被 1MB 截断清空也不影响历史；按代理组 / 错误类型 / 责任方 / 设备筛选，
+  一键导出 JSON 或 Markdown 报告。
+- **主导航 10 → 7**——域名 / IP / 地区合并为 **流向**，规则 / 代理合并为 **路由分析**，
+  健康 / 诊断合并为 **网关状态**；旧的 `?tab=` 链接会自动映射。
+- **新增 3 套浅色配色**——Atom One Light、Solarized Light、Rosé Pine Dawn，主题菜单按「浅色 / 深色」
+  分组，浅色在前；新增配色与原有机场趋势、错误日志面板逐项校验对比度。
+- **清理与准确性修复**——删除约 1.5k 行零引用组件，并修复机场快照清理、采样冷却、最新小时归属
+  与 ClickHouse 分块查询。详见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 📋 目录
 
+- [✨ 功能](#-功能)
+- [🧭 界面导览](#-界面导览)
+- [📚 深入阅读](#-深入阅读)
 - [🚀 快速开始](#-快速开始)
 - [🤖 Agent 部署](#-agent-部署)
 - [📖 首次使用](#-首次使用)
@@ -86,6 +102,45 @@ Neko Master 专注于对网络流量进行轻量、精确的分析与可视化�
 - [🛠️ 技术栈](#-技术栈)
 - [📝 更新日志](./CHANGELOG.md)
 - [📄 许可证](#-许可证)
+
+## ✨ 功能
+
+所有视图共用顶部的后端选择器与时间范围，切换视图不会改变你正在看的范围。
+
+| 区域           | 作用                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| 📊 **概览**    | 实时上/下行与当前网速、流量趋势图，以及域名 / 代理 / 地区 Top 榜，点开任意一行即可下钻到该对象的明细       |
+| 🔍 **时段对比** | 任意两个时间范围并排对比，外加机场用量趋势与按区间拆分的域名 × 设备归属                                 |
+| 🌐 **流向**    | 按域名（含关联 IP）、按 IP（ASN + 地理位置）、按地区在世界地图上查看，三个视图口径一致                     |
+| 📱 **设备**    | 每个设备的总量、可改的备注与分组、设备 ⇄ 域名 ⇄ 规则下钻，以及单设备的按天趋势                             |
+| 🛣️ **路由分析** | 规则侧按顶层策略组聚合（多跳链路归并到最后一跳），代理侧按完整 `proxy.chain` 聚合，另有可交互的规则链路图  |
+| ❤️ **网关状态** | 跨全部后端的健康趋势、当前后端的连接级诊断，以及可导出 JSON / Markdown 的错误日志                         |
+| 💾 **导出数据** | 任意对象导出 JSON / CSV / XLSX，支持选择范围、分页、按设备拆 Sheet 与导出历史                              |
+| 🗄️ **存储**    | 默认 SQLite；可选 ClickHouse 做长周期留存，支持双写与自动读路由                                            |
+| 🤖 **Agent**   | 用 Go 探针接住那些无法把控制器直接暴露给面板的 Clash / mihomo / Surge 网关                                |
+| 🔐 **访问控制** | Token 鉴权、按后端隔离数据、只读的演示模式                                                                |
+| 🌙 **日常体验** | PWA 安装、8 套配色（4 浅色 / 4 深色）+ 跟随系统、中英文界面                                                |
+
+## 🧭 界面导览
+
+侧边栏七个入口：
+
+| 入口               | 子页                         | 说明                                                         |
+| ------------------ | ---------------------------- | ------------------------------------------------------------ |
+| **概览**           | —                            | 实时卡片、趋势图、Top 榜                                     |
+| **时段对比**       | 区间对比 · 机场用量          | 与基线的差异对比，以及订阅曲线                               |
+| **流向**           | 域名 · IP · 地区             | 地区视图始终展示地图                                         |
+| **设备**           | —                            | 设备列表、备注、下钻                                         |
+| **路由分析**       | 规则 · 代理                  | 规则与代理是两种独立口径，不做相加                           |
+| **网关状态**       | 健康 · 连接诊断 · 错误日志   | 健康是跨后端口径，诊断与错误日志针对当前后端                 |
+| **导出数据**       | —                            | 复用其它页面的查询范围                                       |
+
+## 📚 深入阅读
+
+- [机场用量趋势](./docs/features/airport-usage.md)——采样模型、归属规则、曲线为什么会断开
+- [网关错误日志](./docs/features/gateway-logs.md)——日志形态、聚合口径、导出报告
+- [系统架构](./docs/architecture.md)——采集、聚合、ClickHouse、实时推送
+- [文档索引](./docs/README.zh.md)——本仓库全部文档
 
 ## 🚀 快速开始
 
@@ -934,18 +989,19 @@ docker compose up -d
 ## 📁 项目结构
 
 ```
-neko-master/
+flowlens/
 ├── docker-compose.yml      # Docker Compose 配置
 ├── Dockerfile              # Docker 镜像构建
 ├── setup.sh                # 一键配置脚本
 ├── docker-start.sh         # Docker 容器启动脚本
 ├── start.sh                # 源码开发启动脚本
-├── docs/                   # 文档（见 docs/README.zh.md）
+├── docs/                   # 文档（见 docs/README.md）
 │   ├── README.md           # 文档总索引（英文默认）
 │   ├── README.zh.md        # 文档总索引（中文）
 │   ├── README.en.md        # 文档总索引（英文镜像）
 │   ├── architecture.md     # 系统架构（中文）
 │   ├── architecture.en.md  # 系统架构（英文）
+│   ├── features/           # 功能深入阅读（机场用量、网关日志）
 │   ├── release-checklist.md
 │   ├── agent/              # Agent 模式文档（中英文双语）
 │   │   ├── overview.md / overview.en.md
@@ -959,20 +1015,31 @@ neko-master/
 ├── assets/                 # 预览图和图标
 ├── apps/
 │   ├── collector/          # 数据收集服务（Node.js + WebSocket）
+│   │   └── src/
+│   │       ├── database/schema.ts          # 所有建表 DDL 的唯一来源
+│   │       ├── database/repositories/      # 流量写入、规则、后端、网关日志等仓储
+│   │       └── modules/                    # collector、realtime、stats、clickhouse、cleanup
 │   ├── agent/              # Agent 守护进程（Go）
 │   └── web/                # Next.js 前端应用
+│       ├── app/[locale]/dashboard/         # 面板路由
+│       ├── components/features/            # 概览、时段对比、流向、设备、路由分析、网关状态、导出
+│       ├── lib/                            # API 客户端、查询键、标签路由
+│       └── messages/{zh,en}.json           # 中英文案
 └── packages/
     └── shared/             # 共享类型定义和工具
 ```
 
 ## 🛠️ 技术栈
 
-- **前端**: Next.js 16 + React 19 + TypeScript + Tailwind CSS
-- **UI 组件**: shadcn/ui
-- **数据收集**: Node.js + Fastify + WebSocket + SQLite（+ ClickHouse 可选）
-- **可视化**: Recharts + D3.js
-- **国际化**: next-intl（中/英）
-- **部署**: Docker + Docker Compose
+- **前端**: [Next.js 16](https://nextjs.org/) + [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
+- **样式**: [Tailwind CSS v4](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)
+- **图表**: [Recharts](https://recharts.org/) 与手写 SVG（机场曲线、规则链路图）
+- **数据获取**: [React Query](https://tanstack.com/query) 请求 REST 接口，配合面板 WebSocket 实时推送
+- **国际化**: [next-intl](https://next-intl-docs.vercel.app/)（中文默认，英文镜像）
+- **后端**: [Node.js](https://nodejs.org/) + [Fastify](https://www.fastify.io/) + WebSocket
+- **数据库**: [SQLite](https://www.sqlite.org/)（[better-sqlite3](https://github.com/WiseLibs/better-sqlite3)）+ [ClickHouse](https://clickhouse.com/)（可选）
+- **Agent**: [Go](https://go.dev/)（单一静态二进制）
+- **构建**: [pnpm](https://pnpm.io/) + [Turborepo](https://turbo.build/)
 
 ## 🤝 参与贡献
 

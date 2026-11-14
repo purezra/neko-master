@@ -13,17 +13,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTranslations } from "next-intl";
 import { useThemePalette } from "@/lib/hooks/use-theme-palette";
-import { THEME_PALETTES } from "@/lib/theme-palettes";
+import {
+  getThemePaletteLabelKey,
+  THEME_PALETTES,
+} from "@/lib/theme-palettes";
 import { cn } from "@/lib/utils";
 
-/** Localized display name per palette id (falls back to the English name). */
-const PALETTE_LABEL_KEYS: Record<string, string> = {
-  mocha: "palettes.mocha",
-  macchiato: "palettes.macchiato",
-  frappe: "palettes.frappe",
-  latte: "palettes.latte",
-  dracula: "palettes.dracula",
-};
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -85,7 +80,7 @@ export function ThemeToggle() {
                 />
               </span>
               <span className="min-w-0 flex-1 truncate">
-                {t(PALETTE_LABEL_KEYS[item.id] ?? item.id)}
+                {t(getThemePaletteLabelKey(item.id))}
               </span>
               {active ? (
                 <Check className="h-4 w-4 shrink-0" />

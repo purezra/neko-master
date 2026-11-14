@@ -3,17 +3,21 @@ import rawPalettes from "./theme-palettes.json";
 /**
  * Color themes.
  *
- * The four Catppuccin flavors ship their full 26-slot semantic palette
- * (14 accents + Text/Subtext/Overlay/Surface/Base/Mantle/Crust); Dracula uses
- * the same slot names so every theme maps to the app's semantic tokens the
- * same way. `app/globals.css` holds the matching `[data-theme="..."]` blocks —
- * keep the two in sync.
+ * Every palette ships the full 26-slot semantic palette (14 accents +
+ * Text/Subtext/Overlay/Surface/Base/Mantle/Crust) so each theme maps to the
+ * app's semantic tokens the same way. Four palettes are light and four are
+ * dark — a monitoring panel is easier on the eyes with a light option that is
+ * not stark white. `app/globals.css` holds the matching `[data-theme="..."]`
+ * blocks — regenerate them with `node scripts/gen-theme-css.mjs`.
  */
 export type ThemePaletteId =
+  | "latte"
+  | "one-light"
+  | "solarized-light"
+  | "rose-pine-dawn"
   | "mocha"
   | "macchiato"
   | "frappe"
-  | "latte"
   | "dracula";
 
 export type ThemeMode = "light" | "dark";
@@ -30,6 +34,26 @@ export interface ThemePalette {
 export const THEME_PALETTES = rawPalettes.palettes as ThemePalette[];
 
 export const THEME_PALETTE_IDS = THEME_PALETTES.map((p) => p.id);
+
+/**
+ * i18n key under the `theme` namespace for each palette. Palette ids are not
+ * valid next-intl paths (`one-light` would resolve to `palettes.one.light`), so
+ * both theme menus look the key up here instead of interpolating the id.
+ */
+const PALETTE_LABEL_KEYS: Record<ThemePaletteId, string> = {
+  latte: "palettes.latte",
+  "one-light": "palettes.oneLight",
+  "solarized-light": "palettes.solarizedLight",
+  "rose-pine-dawn": "palettes.rosePineDawn",
+  mocha: "palettes.mocha",
+  macchiato: "palettes.macchiato",
+  frappe: "palettes.frappe",
+  dracula: "palettes.dracula",
+};
+
+export function getThemePaletteLabelKey(id: string): string {
+  return PALETTE_LABEL_KEYS[id as ThemePaletteId] ?? id;
+}
 
 export const DEFAULT_DARK_THEME: ThemePaletteId = "mocha";
 
