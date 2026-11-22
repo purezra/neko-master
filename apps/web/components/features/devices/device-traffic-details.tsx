@@ -46,7 +46,9 @@ function DeviceTrafficDetailsContent({ backendId, range }: { backendId?: number;
     enabled: !!backendId && !!queryRange, staleTime: 30_000,
   });
   const apply = () => { setApplied(draft); setOffset(0); };
+  const reset = () => { setDraft(INITIAL); setApplied(INITIAL); setOffset(0); };
   const rows = query.data?.rows ?? [];
+  const isSingleDeviceOnly = !!filters.sourceIP && !fields.domain.trim() && !fields.rule.trim() && !fields.policyGroup.trim();
   return <Card className="min-w-0">
     <CardHeader><CardTitle role="heading" aria-level={3} className="flex items-center gap-2 text-base"><Search className="h-4 w-4" />{t("title")}</CardTitle><p className="text-xs leading-relaxed text-muted-foreground">{t("description")}</p>
       {window && <p className="text-xs text-muted-foreground">{t("actualRange", { start: new Date(window.range.start).toLocaleString(), end: new Date(window.range.end).toLocaleString() })}</p>}
@@ -59,12 +61,15 @@ function DeviceTrafficDetailsContent({ backendId, range }: { backendId?: number;
           <SelectTrigger aria-label={t("sort")} className="w-full"><SelectValue /></SelectTrigger><SelectContent>{(["totalTraffic", "totalDownload", "totalUpload", "totalConnections", "lastSeen", "device", "domain"] as const).map(value => <SelectItem key={value} value={value}>{t(`sortOptions.${value}`)}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2"><Label>{t("sortOrder")}</Label><Select value={draft.sortOrder} onValueChange={value => setDraft(previous => ({ ...previous, sortOrder: value as "asc" | "desc" }))}>
           <SelectTrigger aria-label={t("sortOrder")} className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="desc">{t("descending")}</SelectItem><SelectItem value="asc">{t("ascending")}</SelectItem></SelectContent></Select></div>
-        <div className="flex flex-wrap items-end gap-2 sm:col-span-2"><Button type="submit"><ArrowDownWideNarrow className="mr-2 h-4 w-4" />{t("apply")}</Button><Button type="button" variant="outline" onClick={() => { setDraft(INITIAL); setApplied(INITIAL); setOffset(0); }}>{t("reset")}</Button></div>
+        <div className="flex flex-wrap items-end gap-2 sm:col-span-2"><Button type="submit"><ArrowDownWideNarrow className="mr-2 h-4 w-4" />{t("apply")}</Button><Button type="button" variant="outline" onClick={reset}>{t("reset")}</Button></div>
       </form>
       {!backendId || !queryRange ? <p className="py-8 text-center text-sm text-muted-foreground">{t("noRange")}</p>
         : query.isError ? <div role="alert" className="space-y-3 rounded-lg border border-border p-4"><p className="text-sm text-destructive">{t("error")}</p><Button variant="outline" onClick={() => void query.refetch()}>{t("retry")}</Button></div>
         : query.isPending ? <div className="h-48 animate-pulse rounded-lg bg-muted" aria-busy="true" aria-label={t("loading")} />
-        : !rows.length ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        : !rows.length ? <div className="space-y-2 py-8 text-center">
+          <p role="status" className="text-sm text-muted-foreground">{t(isSingleDeviceOnly && offset === 0 ? "emptyDevice" : "empty")}</p>
+          {scope !== "all" && <Button type="button" variant="outline" size="sm" onClick={reset}>{t("showAllDevices")}</Button>}
+        </div>
         : <Table className="min-w-[1344px] table-fixed text-[11px] leading-5">
           <colgroup>{[120, 160, 152, 128, 120, 224, 80, 80, 88, 64, 128].map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
           <TableHeader><TableRow>{["device", "domain", "matchedRule", "rule", "policyGroup", "chain", "download", "upload", "total", "connections", "lastSeen"].map((key, index) => <TableHead key={key} className={`whitespace-normal leading-4 ${index >= 6 && index <= 9 ? "text-right" : ""}`}>{t(key)}</TableHead>)}</TableRow></TableHeader>

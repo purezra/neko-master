@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api, DEVICE_LIST_MAX, type TimeRange } from "@/lib/api";
 import { getDevicesQueryKey, getDeviceProfilesQueryKey } from "@/lib/stats-query-keys";
+import { buildDeviceCatalog } from "@/lib/device-traffic";
 import { Select, SelectContent, SelectItem, SelectLabel, SelectGroup, SelectTrigger, SelectValue, SelectSeparator } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 
@@ -12,10 +13,8 @@ export function useDeviceCatalog(backendId?: number, range?: TimeRange, enabled 
     queryFn: () => api.getDevices(backendId, DEVICE_LIST_MAX, range), enabled: !!backendId && enabled, staleTime: 60_000 });
   const profiles = useQuery({ queryKey: getDeviceProfilesQueryKey(backendId),
     queryFn: () => api.getDeviceProfiles(backendId!), enabled: !!backendId && enabled, staleTime: 60_000 });
-  const catalog = new Map(devices.data?.map(device => [device.sourceIP, { sourceIP: device.sourceIP, displayName: device.displayName ?? "", groupName: device.groupName ?? "" }]));
-  for (const profile of profiles.data ?? []) catalog.set(profile.sourceIP, profile);
-  return { devices: [...catalog.values()].sort((a, b) => a.sourceIP.localeCompare(b.sourceIP)),
-    isLoading: devices.isPending || profiles.isPending, isError: devices.isError || profiles.isError,
+  return { devices: buildDeviceCatalog(devices.data ?? [], profiles.data ?? []),
+    hasTrafficList: !!range && devices.isSuccess, isError: devices.isError || profiles.isError,
     refetch: () => Promise.all([devices.refetch(), profiles.refetch()]) };
 }
 
@@ -25,6 +24,12 @@ export function DeviceScopeSelect({ backendId, range, value, onChange, devicesOn
   const t = useTranslations("deviceDetails");
   const catalog = useDeviceCatalog(backendId, range);
   const groups = [...new Set(catalog.devices.map(device => device.groupName).filter(Boolean))].sort();
+  const deviceGroups = catalog.hasTrafficList
+    ? [
+      { label: "devicesWithTraffic", devices: catalog.devices.filter(device => device.hasTraffic) },
+      { label: "otherSavedDevices", devices: catalog.devices.filter(device => !device.hasTraffic) },
+    ] as const
+    : [{ label: "devices", devices: catalog.devices }] as const;
   const known = value === "all" || value === "ungrouped" || value === "ip:" || catalog.devices.some(device => `ip:${device.sourceIP}` === value) || groups.some(group => `group:${group}` === value);
   return <div className="min-w-0 space-y-2">
     <Select value={value} onValueChange={onChange}>
@@ -35,9 +40,14 @@ export function DeviceScopeSelect({ backendId, range, value, onChange, devicesOn
         {!known && <SelectItem value={value}>{value.startsWith("ip:") ? value.slice(3) : value.startsWith("group:") ? value.slice(6) : value}</SelectItem>}
         {!devicesOnly && <><SelectItem value="ungrouped">{t("ungrouped")}</SelectItem><SelectSeparator />
           <SelectGroup><SelectLabel>{t("groups")}</SelectLabel>{groups.map(group => <SelectItem key={group} value={`group:${group}`}>{group}</SelectItem>)}</SelectGroup><SelectSeparator /></>}
-        <SelectGroup><SelectLabel>{t("devices")}</SelectLabel>{catalog.devices.map(device => <SelectItem key={device.sourceIP} value={`ip:${device.sourceIP}`}>
-          {device.displayName ? `${device.displayName} (${device.sourceIP})` : device.sourceIP}
-        </SelectItem>)}</SelectGroup>
+        {deviceGroups.filter(group => group.devices.length).map(group => (
+          <SelectGroup key={group.label}>
+            <SelectLabel>{t(group.label)}</SelectLabel>
+            {group.devices.map(device => <SelectItem key={device.sourceIP} value={`ip:${device.sourceIP}`}>
+              {device.displayName ? `${device.displayName} (${device.sourceIP})` : device.sourceIP}
+            </SelectItem>)}
+          </SelectGroup>
+        ))}
       </SelectContent>
     </Select>
     {catalog.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">{t("catalogError")}<Button size="sm" variant="outline" onClick={() => void catalog.refetch()}>{t("retry")}</Button></div>}

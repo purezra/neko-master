@@ -1,9 +1,22 @@
-import type { DeviceTrafficDetail, DeviceStats, DeviceTrafficFilters } from "@neko-master/shared";
+import type { DeviceProfile, DeviceTrafficDetail, DeviceStats, DeviceTrafficFilters } from "@neko-master/shared";
 
 export function deviceScopeFilters(scope: string): DeviceTrafficFilters {
   if (scope.startsWith("ip:")) return { sourceIP: scope.slice(3) };
   if (scope.startsWith("group:")) return { groupName: scope.slice(6) };
   return scope === "ungrouped" ? { ungrouped: true } : {};
+}
+
+export function buildDeviceCatalog(devices: DeviceStats[], profiles: DeviceProfile[]) {
+  const byIP = new Map(devices.map(device => [device.sourceIP, {
+    sourceIP: device.sourceIP,
+    displayName: device.displayName ?? "",
+    groupName: device.groupName ?? "",
+    hasTraffic: true,
+  }]));
+  for (const profile of profiles) {
+    byIP.set(profile.sourceIP, { ...profile, hasTraffic: byIP.get(profile.sourceIP)?.hasTraffic ?? false });
+  }
+  return [...byIP.values()].sort((a, b) => a.sourceIP.localeCompare(b.sourceIP));
 }
 
 export function summarizeDeviceDetails(rows: DeviceTrafficDetail[]): DeviceStats[] {
