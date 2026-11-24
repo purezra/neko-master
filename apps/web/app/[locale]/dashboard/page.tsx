@@ -34,6 +34,7 @@ export default function DashboardPage() {
     backendStatusHint,
     queryError,
     isLoading,
+    countriesLoading,
     isTransitioning,
 
     // Actions
@@ -67,6 +68,9 @@ export default function DashboardPage() {
     <div className="flex min-h-screen bg-background">
       <Sidebar
         activeTab={activeTab}
+        flowView={flowView}
+        routingView={routingView}
+        gatewayView={gatewayView}
         onTabChange={(tab) => navigateTo(tab)}
         onOpenSettings={() => setShowBackendDialog(true)}
         onOpenAbout={() => setShowAboutDialog(true)}
@@ -110,6 +114,7 @@ export default function DashboardPage() {
             timeRange={timeRange}
             timePreset={timePreset}
             isLoading={isLoading}
+            countriesLoading={countriesLoading}
             isTransitioning={isTransitioning}
             autoRefresh={autoRefresh}
             activeBackendId={activeBackendId}

@@ -1,21 +1,15 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { LOGO_URL } from "@/lib/project-info";
-import {
-  LayoutDashboard,
-  GitCompareArrows,
-  Globe,
-  Route,
-  Download,
-  Settings,
-  Info,
-  Smartphone,
-  HeartPulse,
-  ShieldAlert,
-} from "lucide-react";
+import { Info, Menu, Settings, ShieldAlert, Smartphone, Globe, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { NavTree } from "./nav-tree";
+import { NavSearchDialog } from "./nav-search-dialog";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import type { FlowView, GatewayView, RoutingView, TabId } from "@/lib/types/dashboard";
 import {
   Tooltip,
   TooltipContent,
@@ -27,7 +21,10 @@ import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { useAuthState } from "@/lib/auth-queries"; // Added
 
 interface NavigationProps {
-  activeTab: string;
+  activeTab: TabId;
+  flowView?: FlowView;
+  routingView?: RoutingView;
+  gatewayView?: GatewayView;
   onTabChange: (tab: string) => void;
   /** Dialogs are owned by the dashboard page — only one mount per app. */
   onOpenSettings: () => void;
@@ -37,18 +34,17 @@ interface NavigationProps {
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "0.0.0";
 
-const NAV_ITEMS = [
+const MOBILE_PINS = [
   { id: "overview", icon: LayoutDashboard },
-  { id: "comparison", icon: GitCompareArrows },
-  { id: "flow", icon: Globe },
+  { id: "domains", icon: Globe },
   { id: "devices", icon: Smartphone },
-  { id: "routing", icon: Route },
-  { id: "gateway", icon: HeartPulse },
-  { id: "export", icon: Download },
-];
+] as const;
 
 export function Navigation({
   activeTab,
+  flowView,
+  routingView,
+  gatewayView,
   onTabChange,
   onOpenSettings,
   onOpenAbout,
@@ -67,6 +63,23 @@ export function Navigation({
     useVersionCheck(APP_VERSION);
   const { canInstall, promptInstall } = usePWAInstall();
   const pwaT = useTranslations("pwa");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const active = useMemo(
+    () => ({ tab: activeTab, flow: flowView, routing: routingView, gateway: gatewayView }),
+    [activeTab, flowView, routingView, gatewayView],
+  );
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const statusClass =
     backendStatus === "healthy"
@@ -173,25 +186,12 @@ export function Navigation({
         )}
 
         {/* Nav Items */}
-        <nav className="flex-1 p-4 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onTabChange(item.id)}
-                className={cn(
-                  "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all",
-                  isActive
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                )}>
-                <Icon className="w-5 h-5" />
-                {t(item.id)}
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-4">
+          <NavTree
+            active={active}
+            onNavigate={onTabChange}
+            onSearch={() => setSearchOpen(true)}
+          />
         </nav>
 
         {/* PWA Install Prompt */}
@@ -275,9 +275,13 @@ export function Navigation({
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/40 bg-background/80 backdrop-blur-md">
         <div className="h-16">
           <div className="flex items-center h-full w-full px-1">
-            {NAV_ITEMS.map((item) => {
+            {MOBILE_PINS.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = item.id === "overview"
+                ? activeTab === "overview"
+                : item.id === "domains"
+                  ? activeTab === "flow" && flowView === "domains"
+                  : activeTab === "devices";
               return (
                 <button
                   key={item.id}
@@ -288,14 +292,48 @@ export function Navigation({
                   )}>
                   <Icon className="w-5 h-5 shrink-0" />
                   <span className="max-w-full truncate text-[10px]">
-                    {t(item.id)}
+                    {t(`leaves.${item.id}`)}
                   </span>
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-lg text-muted-foreground">
+              <Menu className="w-5 h-5 shrink-0" />
+              <span className="max-w-full truncate text-[10px]">{t("more")}</span>
+            </button>
           </div>
         </div>
       </nav>
+
+      <Drawer open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <DrawerContent className="max-h-[80vh]">
+          <DrawerHeader>
+            <DrawerTitle>{t("more")}</DrawerTitle>
+          </DrawerHeader>
+          <div className="overflow-y-auto px-3 pb-6">
+            <NavTree
+              active={active}
+              onNavigate={(id) => {
+                setMobileMenuOpen(false);
+                onTabChange(id);
+              }}
+              onSearch={() => {
+                setMobileMenuOpen(false);
+                setSearchOpen(true);
+              }}
+            />
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      <NavSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        onNavigate={onTabChange}
+      />
     </>
   );
 }

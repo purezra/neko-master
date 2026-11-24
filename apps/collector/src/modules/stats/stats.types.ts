@@ -69,6 +69,17 @@ export interface ConnectionsQuery {
   limit?: string;
 }
 
+/** Overview first paint: totals, rule count, and the top domains. */
+export interface GlanceResponse {
+  totalConnections: number;
+  totalUpload: number;
+  totalDownload: number;
+  totalDomains: number;
+  totalIPs: number;
+  totalRules: number;
+  topDomains: DomainStats[];
+}
+
 export interface SummaryResponse {
   backend: {
     id: number;

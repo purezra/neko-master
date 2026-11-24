@@ -13,7 +13,38 @@
     "gateway": "网关状态",
     "export": "导出数据",
     "settings": "设置",
-    "showcaseMode": "演示模式"
+    "showcaseMode": "演示模式",
+    "more": "更多",
+    "groups": {
+      "pinned": "常用",
+      "traffic": "流量",
+      "routing": "路由",
+      "gateway": "网关",
+      "more": "其他"
+    },
+    "leaves": {
+      "overview": "概览",
+      "domains": "域名",
+      "devices": "设备",
+      "rules": "规则",
+      "errors": "错误日志",
+      "ip": "IP",
+      "regions": "地区",
+      "comparison": "时段对比",
+      "proxies": "代理",
+      "health": "健康",
+      "diagnostics": "连接诊断",
+      "export": "导出数据"
+    },
+    "search": {
+      "shortcut": "搜索页面",
+      "title": "搜索页面",
+      "description": "跳到常用视图。最近搜过的页面会留在这里，下次一点就到。",
+      "placeholder": "例如：域名、错误日志、代理",
+      "recent": "最近搜索",
+      "empty": "没有匹配的页面",
+      "noHistory": "还没有搜索记录"
+    }
   },
   "tabs": {
     "flow": {

@@ -159,6 +159,7 @@ export class StatsWebSocketServer {
   private broadcastThrottleMs = 1000; // minimum interval between broadcasts
   // Cache for expensive full-summary queries: avoids re-querying all 8 base tables
   // when multiple broadcasts fire within a short window.
+  private summaryInflight = new Map<string, Promise<void>>();
   private baseSummaryCache = new Map<string, {
     summary?: {
       totalConnections: number;
@@ -276,9 +277,8 @@ export class StatsWebSocketServer {
       };
       this.clients.set(ws, clientInfo);
 
-      // Push an initial snapshot immediately.
-      this.sendStatsToClient(ws);
-
+      // Wait for subscribe. A push here has no backend or field mask yet,
+      // so it computes a full summary the client throws away.
       ws.on('message', (data) => {
         try {
           const msg = JSON.parse(data.toString()) as WebSocketMessage;
@@ -998,6 +998,10 @@ export class StatsWebSocketServer {
       const fetchDevice = summaryFields.deviceStats && (!baseCacheValid || baseCached?.deviceStats === undefined);
 
       if (fetchCore || fetchCountry || fetchDevice) {
+        const flightKey = `${baseCacheKey}|${fetchCore ? 1 : 0}${fetchCountry ? 1 : 0}${fetchDevice ? 1 : 0}`;
+        let flight = this.summaryInflight.get(flightKey);
+        if (!flight) {
+          flight = (async () => {
         const [summaryRes, countryStatsRes, deviceStatsRes] = await Promise.all([
           fetchCore
             ? this.statsService.getSummaryWithRouting(resolvedBackendId, timeRange)
@@ -1077,6 +1081,16 @@ export class StatsWebSocketServer {
             }
           }
         }
+          })();
+          this.summaryInflight.set(flightKey, flight);
+          void flight.finally(() => {
+            if (this.summaryInflight.get(flightKey) === flight) {
+              this.summaryInflight.delete(flightKey);
+            }
+          });
+        }
+        await flight;
+        baseCached = this.baseSummaryCache.get(baseCacheKey);
       }
     }
 

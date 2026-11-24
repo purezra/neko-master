@@ -7,6 +7,7 @@ import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { getIPsQueryKey } from "@/lib/stats-query-keys";
+import { QUERY_CONFIG } from "@/lib/query-config";
 import {
   type IPSortKey,
   type PageSize,
@@ -158,6 +159,7 @@ export function IPsTable({
       !!activeBackendId &&
       (!wsPageEnabled || wsPageStatus !== "connected" || !wsIPsPageMatchesCurrent),
     placeholderData: keepPreviousData,
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 
   const hasWsIPsPage =

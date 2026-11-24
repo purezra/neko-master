@@ -1,10 +1,13 @@
 "use client";
 
 import { Navigation } from "@/components/layout";
-import type { BackendStatus } from "@/lib/types/dashboard";
+import type { BackendStatus, FlowView, GatewayView, RoutingView, TabId } from "@/lib/types/dashboard";
 
 interface SidebarProps {
-  activeTab: string;
+  activeTab: TabId;
+  flowView: FlowView;
+  routingView: RoutingView;
+  gatewayView: GatewayView;
   onTabChange: (tab: string) => void;
   onOpenSettings: () => void;
   onOpenAbout: () => void;
@@ -13,6 +16,9 @@ interface SidebarProps {
 
 export function Sidebar({
   activeTab,
+  flowView,
+  routingView,
+  gatewayView,
   onTabChange,
   onOpenSettings,
   onOpenAbout,
@@ -21,6 +27,9 @@ export function Sidebar({
   return (
     <Navigation
       activeTab={activeTab}
+      flowView={flowView}
+      routingView={routingView}
+      gatewayView={gatewayView}
       onTabChange={onTabChange}
       onOpenSettings={onOpenSettings}
       onOpenAbout={onOpenAbout}

@@ -30,6 +30,16 @@ import type {
 import { getAuthHeaders } from "./auth-queries";
 import { fallbackGatewayLogFilename, parseContentDispositionFilename } from "./gateway-errors";
 
+export interface GlanceStats {
+  totalConnections: number;
+  totalUpload: number;
+  totalDownload: number;
+  totalDomains: number;
+  totalIPs: number;
+  totalRules: number;
+  topDomains: DomainStats[];
+}
+
 type RuntimeConfig = {
   API_URL?: string;
 };
@@ -357,6 +367,16 @@ export const api = {
   getSummary: (backendId?: number, range?: TimeRange) => 
     fetchJson<StatsSummary & { backend: { id: number; name: string; isActive: boolean; listening: boolean } }>(
       buildUrl(`${API_BASE}/stats/summary`, {
+        backendId,
+        start: range?.start,
+        end: range?.end,
+        persistedOnly: range?.persistedOnly,
+      })
+    ),
+
+  getGlance: (backendId?: number, range?: TimeRange) =>
+    fetchJson<GlanceStats>(
+      buildUrl(`${API_BASE}/stats/glance`, {
         backendId,
         start: range?.start,
         end: range?.end,

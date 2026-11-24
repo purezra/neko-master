@@ -26,7 +26,7 @@ export function useProxies({
     queryFn: () => api.getProxies(activeBackendId, limit, range),
     enabled: !!activeBackendId && enabled,
     placeholderData: keepPreviousData,
-    staleTime: QUERY_CONFIG.STALE_TIME.REALTIME,
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 }
 

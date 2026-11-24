@@ -39,6 +39,8 @@ interface OverviewTabProps {
   onNavigate?: (tab: string) => void;
   backendStatus?: "healthy" | "unhealthy" | "unknown";
   isLoading?: boolean;
+  proxiesLoading?: boolean;
+  countriesLoading?: boolean;
 }
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
@@ -115,6 +117,8 @@ export function OverviewTab({
   onNavigate,
   backendStatus = "unknown",
   isLoading,
+  proxiesLoading,
+  countriesLoading,
 }: OverviewTabProps) {
   const dashboardT = useTranslations("dashboard");
   const queryClient = useQueryClient();
@@ -290,7 +294,7 @@ export function OverviewTab({
         timeRange={canUseTrendSelector ? trendTimeRange : undefined}
         timeRangeOptions={trendTimeOptions}
         onTimeRangeChange={canUseTrendSelector ? handleTimeRangeChange : undefined}
-        isLoading={isLoading || trendLoading || (trendFetching && (!trendData || trendData.length === 0))}
+        isLoading={trendLoading || (trendFetching && (!trendData || trendData.length === 0))}
         emptyHint={backendStatus === "unhealthy" ? dashboardT("backendUnavailableHint") : undefined}
       />
       
@@ -312,7 +316,7 @@ export function OverviewTab({
           onSortChange={setProxySort}
           onViewAll={() => onNavigate?.("proxies")}
           onSelect={activeBackendId ? value => setSelectedUsage({ dimension: "proxy", value, backendId: activeBackendId }) : undefined}
-          isLoading={isLoading}
+          isLoading={proxiesLoading ?? isLoading}
         />
         
         {/* Top Countries */}
@@ -322,7 +326,7 @@ export function OverviewTab({
           onSortChange={setCountrySort}
           onViewAll={() => onNavigate?.("countries")}
           onSelect={activeBackendId ? value => setSelectedUsage({ dimension: "country", value, backendId: activeBackendId }) : undefined}
-          isLoading={isLoading}
+          isLoading={countriesLoading ?? isLoading}
         />
       </div>
       {selectedDomain && selectedDomain.backendId === activeBackendId && <DomainUsageDialog

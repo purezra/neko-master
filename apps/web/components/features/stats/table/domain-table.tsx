@@ -7,6 +7,7 @@ import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { getDomainsQueryKey } from "@/lib/stats-query-keys";
+import { QUERY_CONFIG } from "@/lib/query-config";
 import {
   type DomainSortKey,
   type PageSize,
@@ -160,6 +161,7 @@ export function DomainsTable({
       !!activeBackendId &&
       (!wsPageEnabled || wsPageStatus !== "connected" || !wsDomainsPageMatchesCurrent),
     placeholderData: keepPreviousData,
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 
   const hasWsDomainsPage =

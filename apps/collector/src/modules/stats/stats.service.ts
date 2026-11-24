@@ -19,6 +19,7 @@ import type {
   RuleStats,
   HourlyStats,
   DeviceStats,
+  GlanceResponse,
 } from './stats.types.js';
 import { ClickHouseReader } from '../clickhouse/clickhouse.reader.js';
 import { resolveComparisonRanges } from './comparison-range.js';
@@ -619,6 +620,86 @@ export class StatsService {
       proxyStats,
       ruleStats,
       hourlyStats,
+    };
+  }
+
+  /**
+   * Totals, rule count and top domains for the overview.
+   * A missing domain or rule slice is filled on its own. A missing total
+   * drops back to this light path, not the full summary.
+   */
+  async getGlance(backendId: number, timeRange: TimeRange): Promise<GlanceResponse> {
+    if (!this.db.getBackend(backendId)) {
+      throw new Error('Backend not found');
+    }
+
+    const shouldUseCH =
+      timeRange.active &&
+      !!timeRange.start &&
+      !!timeRange.end &&
+      this.clickHouseReader.shouldUseForRange(timeRange.start, timeRange.end);
+    if (!shouldUseCH || !timeRange.start || !timeRange.end) {
+      this.recordRoute('glance', 'sqlite');
+      return this.glanceFromSqlite(backendId, timeRange);
+    }
+
+    const [summaryCH, domainsCH, rulesCH] = await Promise.all([
+      this.clickHouseReader.getSummary(backendId, timeRange.start, timeRange.end),
+      this.clickHouseReader.getTopDomainsLight(backendId, 10, timeRange.start, timeRange.end),
+      this.clickHouseReader.getRuleStats(backendId, timeRange.start, timeRange.end),
+    ]);
+    if (!summaryCH) {
+      this.failIfStrictFallback('glance');
+      this.recordRoute('glance', 'sqlite');
+      return this.glanceFromSqlite(backendId, timeRange);
+    }
+
+    const includeRealtime = this.shouldIncludeRealtime(timeRange);
+    const summaryWithRealtime = includeRealtime
+      ? this.realtimeStore.applySummaryDelta(backendId, summaryCH)
+      : summaryCH;
+    let topDomains = domainsCH ?? this.db.getTopDomainsLight(backendId, 10, timeRange.start, timeRange.end);
+    if (includeRealtime) {
+      topDomains = this.realtimeStore.mergeTopDomains(backendId, topDomains, 10);
+    }
+    let ruleStats = rulesCH ?? this.db.getRuleStats(backendId, timeRange.start, timeRange.end);
+    if (includeRealtime) {
+      ruleStats = this.realtimeStore.mergeRuleStats(backendId, ruleStats);
+    }
+    this.recordRoute('glance', domainsCH && rulesCH ? 'clickhouse' : 'sqlite');
+    return {
+      totalConnections: summaryWithRealtime.totalConnections,
+      totalUpload: summaryWithRealtime.totalUpload,
+      totalDownload: summaryWithRealtime.totalDownload,
+      totalDomains: summaryCH.uniqueDomains,
+      totalIPs: summaryCH.uniqueIPs,
+      totalRules: ruleStats.length,
+      topDomains,
+    };
+  }
+
+  private glanceFromSqlite(backendId: number, timeRange: TimeRange): GlanceResponse {
+    const includeRealtime = this.shouldIncludeRealtime(timeRange);
+    const summary = this.db.getSummary(backendId, timeRange.start, timeRange.end);
+    const summaryWithRealtime = includeRealtime
+      ? this.realtimeStore.applySummaryDelta(backendId, summary)
+      : summary;
+    let topDomains = this.db.getTopDomainsLight(backendId, 10, timeRange.start, timeRange.end);
+    if (includeRealtime) {
+      topDomains = this.realtimeStore.mergeTopDomains(backendId, topDomains, 10);
+    }
+    let ruleStats = this.db.getRuleStats(backendId, timeRange.start, timeRange.end);
+    if (includeRealtime) {
+      ruleStats = this.realtimeStore.mergeRuleStats(backendId, ruleStats);
+    }
+    return {
+      totalConnections: summaryWithRealtime.totalConnections,
+      totalUpload: summaryWithRealtime.totalUpload,
+      totalDownload: summaryWithRealtime.totalDownload,
+      totalDomains: summary.uniqueDomains,
+      totalIPs: summary.uniqueIPs,
+      totalRules: ruleStats.length,
+      topDomains,
     };
   }
 

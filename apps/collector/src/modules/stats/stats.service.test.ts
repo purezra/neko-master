@@ -97,6 +97,25 @@ describe('StatsService', () => {
     });
   });
 
+  describe('getGlance', () => {
+    it('matches summary totals and includes top domains', async () => {
+      seedTraffic();
+      const summary = service.getSummary(backendId, { active: false });
+      const glance = await service.getGlance(backendId, { active: false });
+      expect(glance.totalDownload).toBe(summary.totalDownload);
+      expect(glance.totalUpload).toBe(summary.totalUpload);
+      expect(glance.totalConnections).toBe(summary.totalConnections);
+      expect(glance.totalDomains).toBe(summary.totalDomains);
+      expect(glance.totalRules).toBe(summary.totalRules);
+      expect(glance.topDomains.length).toBeGreaterThan(0);
+      expect('proxyStats' in glance).toBe(false);
+    });
+
+    it('rejects an unknown backend', async () => {
+      await expect(service.getGlance(99999, { active: false })).rejects.toThrow('Backend not found');
+    });
+  });
+
   describe('getDomainStatsPaginated', () => {
     it('should return paginated results', () => {
       seedTraffic();

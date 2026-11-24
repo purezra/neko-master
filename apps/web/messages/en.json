@@ -13,7 +13,38 @@
     "gateway": "Gateway",
     "export": "Export Data",
     "settings": "Settings",
-    "showcaseMode": "Showcase Mode"
+    "showcaseMode": "Showcase Mode",
+    "more": "More",
+    "groups": {
+      "pinned": "Pinned",
+      "traffic": "Traffic",
+      "routing": "Routing",
+      "gateway": "Gateway",
+      "more": "Other"
+    },
+    "leaves": {
+      "overview": "Overview",
+      "domains": "Domains",
+      "devices": "Devices",
+      "rules": "Rules",
+      "errors": "Error Log",
+      "ip": "IP",
+      "regions": "Regions",
+      "comparison": "Compare",
+      "proxies": "Proxies",
+      "health": "Health",
+      "diagnostics": "Diagnostics",
+      "export": "Export Data"
+    },
+    "search": {
+      "shortcut": "Search pages",
+      "title": "Search pages",
+      "description": "Jump to a view. Recent searches stay here so the next visit is one click.",
+      "placeholder": "Try domains, errors, proxies",
+      "recent": "Recent",
+      "empty": "No matching page",
+      "noHistory": "No recent searches yet"
+    }
   },
   "tabs": {
     "flow": {

@@ -249,6 +249,24 @@ const statsController: FastifyPluginAsync = async (fastify: FastifyInstance): Pr
     }
   });
 
+  // Overview first paint: totals + top domains, without the full summary.
+  fastify.get('/glance', async (request, reply) => {
+    const backendId = getBackendId(request, service);
+    const timeRange = getTimeRange(request, reply, fastify.authService.isShowcaseMode());
+    if (timeRange === null) return;
+    if (backendId === null) {
+      return reply.status(404).send({ error: 'No backend specified or active' });
+    }
+    try {
+      return await service.getGlance(backendId, timeRange);
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'Backend not found') {
+        return reply.status(404).send({ error: 'Backend not found' });
+      }
+      throw error;
+    }
+  });
+
   // Get summary statistics for a specific backend
   fastify.get('/summary', async (request, reply) => {
     const backendId = getBackendId(request, service);

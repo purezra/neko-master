@@ -131,6 +131,17 @@ function normalizeRange(range?: TimeRange) {
   };
 }
 
+export function getGlanceQueryKey(backendId?: number, range?: TimeRange) {
+  return [
+    "stats",
+    "glance",
+    {
+      backendId: backendId ?? null,
+      ...normalizeRange(range),
+    },
+  ] as const;
+}
+
 export function getSummaryQueryKey(backendId?: number, range?: TimeRange) {
   return [
     "stats",

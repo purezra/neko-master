@@ -77,6 +77,7 @@ export interface UseDashboardReturn {
   wsConnected: boolean;
   wsRealtimeActive: boolean;
   isLoading: boolean;
+  countriesLoading: boolean;
   isTransitioning: boolean;
 
   // Actions
@@ -142,7 +143,7 @@ export function useDashboard(): UseDashboardReturn {
   const wsSummaryFields = useMemo<SummaryField[] | undefined>(() => {
     switch (activeTab) {
       case "overview":
-        return ["totals", "topDomains", "proxyStats", "countryStats"];
+        return undefined;
       case "flow":
         return flowView === "regions" ? ["countryStats"] : undefined;
       case "routing":
@@ -275,7 +276,6 @@ export function useDashboard(): UseDashboardReturn {
     wsRealtimeActive && !!wsSummary?.countryStats && showsCountries;
 
   const needsSummaryData =
-    activeTab === "overview" ||
     activeTab === "routing" ||
     activeTab === "devices" ||
     activeTab === "export";
@@ -505,6 +505,7 @@ export function useDashboard(): UseDashboardReturn {
     wsConnected,
     wsRealtimeActive,
     isLoading: summaryQuery.isLoading || (backendsQuery.isLoading && !backends.length),
+    countriesLoading: needsCountries && countriesQuery.isLoading && !countryData.length,
     isTransitioning: (isSummaryTransitioning || isManualRefreshing) && !queryError,
 
     // Actions

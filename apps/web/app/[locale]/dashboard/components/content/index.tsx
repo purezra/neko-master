@@ -1,8 +1,8 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StatsCards } from "@/components/features/stats";
 import { OverviewTab } from "@/components/overview";
 import { TrafficFlowView } from "@/components/features/flow";
@@ -15,10 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InsightThreePanelSkeleton } from "@/components/ui/insight-skeleton";
 import { api, DEVICE_LIST_MAX, type TimeRange } from "@/lib/api";
-import { getDevicesQueryKey } from "@/lib/stats-query-keys";
+import { getDevicesQueryKey, getDomainsQueryKey, getGlanceQueryKey, getProxiesQueryKey } from "@/lib/stats-query-keys";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useTransferRate } from "@/lib/transfer-rate";
+import { QUERY_CONFIG } from "@/lib/query-config";
 import type {
   BackendStatus,
   FlowView,
@@ -47,6 +48,7 @@ interface ContentProps {
   onNavigate?: (tab: string) => void;
   onTimeRangeChange?: (range: TimeRange, preset: TimePreset) => void;
   isLoading?: boolean;
+  countriesLoading?: boolean;
   isTransitioning?: boolean;
   flowView: FlowView;
   onFlowViewChange: (view: FlowView) => void;
@@ -58,7 +60,6 @@ interface ContentProps {
 
 // Overview Content Component
 const OverviewContent = memo(function OverviewContent({
-  data,
   countryData,
   error,
   timeRange,
@@ -68,8 +69,8 @@ const OverviewContent = memo(function OverviewContent({
   onNavigate,
   backendStatus,
   isLoading,
+  countriesLoading,
 }: {
-  data: StatsSummary | null;
   countryData: CountryStats[];
   error: string | null;
   timeRange: TimeRange;
@@ -79,29 +80,83 @@ const OverviewContent = memo(function OverviewContent({
   onNavigate?: (tab: string) => void;
   backendStatus: BackendStatus;
   isLoading?: boolean;
+  countriesLoading?: boolean;
 }) {
   // Live rate only makes sense while the window ends at "now" (issue #93);
   // every preset except "custom" does.
   const stableRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const queryClient = useQueryClient();
+  const glanceQuery = useQuery({
+    queryKey: getGlanceQueryKey(activeBackendId, stableRange),
+    queryFn: () => api.getGlance(activeBackendId, stableRange),
+    enabled: !!activeBackendId && !!stableRange,
+    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
+    refetchInterval: autoRefresh ? 5000 : false,
+  });
+  const proxiesQuery = useQuery({
+    queryKey: getProxiesQueryKey(activeBackendId, 10, stableRange),
+    queryFn: () => api.getProxies(activeBackendId, 10, stableRange),
+    enabled: !!activeBackendId && !!stableRange,
+    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
+    refetchInterval: autoRefresh ? 5000 : false,
+  });
+  const glance = glanceQuery.data;
+
+  useEffect(() => {
+    if (!activeBackendId || !stableRange || !glance) return;
+    void queryClient.prefetchQuery({
+      queryKey: getDomainsQueryKey(activeBackendId, { offset: 0, limit: 10, sortBy: "totalDownload", sortOrder: "desc" }, stableRange),
+      queryFn: () => api.getDomains(activeBackendId, {
+        offset: 0, limit: 10, sortBy: "totalDownload", sortOrder: "desc",
+        start: stableRange.start, end: stableRange.end,
+      }),
+      staleTime: QUERY_CONFIG.STALE_TIME.LIST,
+    });
+    void queryClient.prefetchQuery({
+      queryKey: getDevicesQueryKey(activeBackendId, DEVICE_LIST_MAX, stableRange),
+      queryFn: () => api.getDevices(activeBackendId, DEVICE_LIST_MAX, stableRange),
+      staleTime: QUERY_CONFIG.STALE_TIME.LIST,
+    });
+  }, [activeBackendId, glance, queryClient, stableRange]);
+
   const isLiveWindow = autoRefresh && timePreset !== "custom";
-  const rate = useTransferRate(data?.totalDownload, data?.totalUpload, {
+  const rate = useTransferRate(glance?.totalDownload, glance?.totalUpload, {
     windowKey: `${stableRange?.start ?? ""}|${stableRange?.end ?? ""}`,
     sourceKey: String(activeBackendId ?? ""),
     enabled: isLiveWindow && !!activeBackendId,
   });
+  const cardsLoading = Boolean(isLoading || (glanceQuery.isLoading && !glance));
+  const glanceError = glanceQuery.error instanceof Error ? glanceQuery.error.message : null;
+  const cardData: StatsSummary | null = glance
+    ? {
+        totalUpload: glance.totalUpload,
+        totalDownload: glance.totalDownload,
+        totalConnections: glance.totalConnections,
+        totalDomains: glance.totalDomains,
+        totalIPs: glance.totalIPs,
+        totalProxies: proxiesQuery.data?.length ?? 0,
+        totalRules: glance.totalRules,
+        topDomains: glance.topDomains,
+        topIPs: [],
+        proxyStats: proxiesQuery.data ?? [],
+        hourlyStats: [],
+      }
+    : null;
 
   return (
     <div className="space-y-6">
       <StatsCards
-        data={data}
-        error={error}
+        data={cardData}
+        error={glanceError ?? error}
         backendStatus={backendStatus}
-        isLoading={isLoading}
+        isLoading={cardsLoading}
         rate={isLiveWindow ? rate : undefined}
       />
       <OverviewTab
-        domains={data?.topDomains || []}
-        proxies={data?.proxyStats || []}
+        domains={glance?.topDomains || []}
+        proxies={proxiesQuery.data ?? []}
         countries={countryData}
         timeRange={timeRange}
         timePreset={timePreset}
@@ -109,7 +164,9 @@ const OverviewContent = memo(function OverviewContent({
         activeBackendId={activeBackendId}
         onNavigate={onNavigate}
         backendStatus={backendStatus}
-        isLoading={isLoading}
+        isLoading={cardsLoading}
+        proxiesLoading={proxiesQuery.isLoading && !proxiesQuery.data}
+        countriesLoading={countriesLoading}
       />
     </div>
   );
@@ -137,6 +194,7 @@ const DevicesContent = memo(function DevicesContent({
     queryFn: () => api.getDevices(activeBackendId, DEVICE_LIST_MAX, stableTimeRange),
     enabled: !!activeBackendId,
     placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
+    staleTime: QUERY_CONFIG.STALE_TIME.LIST,
     refetchInterval: autoRefresh ? 5000 : false,
   });
 
@@ -186,6 +244,8 @@ export function Content({
   backendStatus,
   onNavigate,
   onTimeRangeChange,
+  isLoading,
+  countriesLoading,
   flowView,
   onFlowViewChange,
   routingView,
@@ -198,7 +258,6 @@ export function Content({
       case "overview":
         return (
           <OverviewContent
-            data={data}
             countryData={countryData}
             error={error}
             timeRange={timeRange}
@@ -207,6 +266,8 @@ export function Content({
             activeBackendId={activeBackendId}
             onNavigate={onNavigate}
             backendStatus={backendStatus}
+            isLoading={isLoading}
+            countriesLoading={countriesLoading}
           />
         );
       case "comparison":
@@ -267,7 +328,6 @@ export function Content({
       default:
         return (
           <OverviewContent
-            data={data}
             countryData={countryData}
             error={error}
             timeRange={timeRange}
@@ -276,6 +336,8 @@ export function Content({
             activeBackendId={activeBackendId}
             onNavigate={onNavigate}
             backendStatus={backendStatus}
+            isLoading={isLoading}
+            countriesLoading={countriesLoading}
           />
         );
     }
