@@ -61,7 +61,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn, formatBytes, formatNumber } from "@/lib/utils";
 import { api, type GeoLookupConfig, type GeoLookupProvider } from "@/lib/api";
-import { isAgentBackendUrl } from "@neko-master/shared";
+import { isAgentBackendUrl, type BackendType } from "@neko-master/shared";
 import { toast } from "sonner";
 import { BackendVerifyAnimation } from "@/components/features/backend/backend-verify-animation";
 import { BackendListSkeleton } from "@/components/ui/insight-skeleton";
@@ -262,7 +262,7 @@ interface Backend {
   mode: BackendMode;
   agentId: string;
   token: string;
-  type?: 'clash' | 'surge';
+  type?: BackendType;
   enabled: boolean;
   is_active: boolean;
   listening: boolean;
@@ -284,7 +284,7 @@ interface AgentBootstrapInfo {
   agentId: string;
   token: string;
   tokenLocked?: boolean;
-  type: 'clash' | 'surge';
+  type: BackendType;
   gatewayHost: string;
   gatewayPort: string;
   gatewaySsl: boolean;
@@ -332,7 +332,7 @@ interface BackendFormState {
   port: string;
   ssl: boolean;
   token: string;
-  type: 'clash' | 'surge';
+  type: BackendType;
   agentId: string;
   agentGatewayHost: string;
   agentGatewayPort: string;
@@ -351,11 +351,11 @@ interface AgentGatewayConfig {
   gatewayToken: string;
 }
 
-function getDefaultGatewayPort(type: 'clash' | 'surge'): string {
-  return type === "surge" ? "9091" : "9090";
+function getDefaultGatewayPort(type: BackendType): string {
+  return type === "dae" ? "9527" : type === "surge" ? "9091" : "9090";
 }
 
-function getDefaultAgentGatewayConfig(type: 'clash' | 'surge'): AgentGatewayConfig {
+function getDefaultAgentGatewayConfig(type: BackendType): AgentGatewayConfig {
   return {
     gatewayHost: DEFAULT_AGENT_GATEWAY_HOST,
     gatewayPort: getDefaultGatewayPort(type),
@@ -364,7 +364,7 @@ function getDefaultAgentGatewayConfig(type: 'clash' | 'surge'): AgentGatewayConf
   };
 }
 
-function buildGatewayUrl(type: 'clash' | 'surge', host: string, port: string, ssl: boolean): string {
+function buildGatewayUrl(type: BackendType, host: string, port: string, ssl: boolean): string {
   const normalizedHost = host.trim() || DEFAULT_AGENT_GATEWAY_HOST;
   const normalizedPort = port.trim() || getDefaultGatewayPort(type);
   const protocol = ssl ? "https" : "http";
@@ -373,7 +373,7 @@ function buildGatewayUrl(type: 'clash' | 'surge', host: string, port: string, ss
 
 function loadAgentGatewayConfig(
   backendId: number,
-  type: 'clash' | 'surge',
+  type: BackendType,
 ): AgentGatewayConfig {
   const fallback = getDefaultAgentGatewayConfig(type);
   if (typeof window === "undefined") {
@@ -754,7 +754,7 @@ export function BackendConfigDialog({
     name: string;
     url: string;
     token: string;
-    type: 'clash' | 'surge';
+    type: BackendType;
   } | null>(null);
 
   const [formData, setFormData] = useState<BackendFormState>(
@@ -1509,7 +1509,7 @@ export function BackendConfigDialog({
                               className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                             >
                               <option value="direct">{t("modeDirect")}</option>
-                              <option value="agent">{t("modeAgent")}</option>
+                              <option value="agent" disabled={editFormData.type === "dae"}>{t("modeAgent")}</option>
                             </select>
                           </div>
                         </div>
@@ -1525,12 +1525,17 @@ export function BackendConfigDialog({
                             <select
                               value={editFormData.type}
                               onChange={(e) =>
-                                setEditFormData({ ...editFormData, type: e.target.value as 'clash' | 'surge' })
+                                setEditFormData({
+                                  ...editFormData,
+                                  type: e.target.value as BackendType,
+                                  port: e.target.value === "dae" ? "9527" : editFormData.port,
+                                })
                               }
                               className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                             >
                               <option value="clash">Clash / Mihomo</option>
                               <option value="surge">Surge</option>
+                              <option value="dae" disabled={editFormData.mode === "agent"}>{t("typeDae")}</option>
                             </select>
                           </div>
                           {editFormData.mode === "direct" && (
@@ -1647,17 +1652,20 @@ export function BackendConfigDialog({
                                 ? t("modeAgent")
                                 : t("modeDirect")}
                             </span>
-                            {/* Backend Type Icon */}
-                            <div
-                              className="w-4 h-4 rounded-sm bg-white/90 flex items-center justify-center p-0.5"
-                              title={backend.type === 'surge' ? 'Surge' : 'Clash / Mihomo'}
-                            >
-                              <Image unoptimized width={48} height={48}
-                                src={backend.type === 'surge' ? '/icons/icon-surge.png' : '/icons/icon-clash.png'}
-                                alt={backend.type === 'surge' ? 'Surge' : 'Clash'}
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
+                            {backend.type === "dae" ? (
+                              <span className="text-xs text-muted-foreground">{t("typeDae")}</span>
+                            ) : (
+                              <div
+                                className="w-4 h-4 rounded-sm bg-white/90 flex items-center justify-center p-0.5"
+                                title={backend.type === 'surge' ? 'Surge' : 'Clash / Mihomo'}
+                              >
+                                <Image unoptimized width={48} height={48}
+                                  src={backend.type === 'surge' ? '/icons/icon-surge.png' : '/icons/icon-clash.png'}
+                                  alt={backend.type === 'surge' ? 'Surge' : 'Clash'}
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                            )}
                             {!backend.enabled && (
                               <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-xs font-medium">
                                 {t("disabled")}
@@ -1866,7 +1874,7 @@ export function BackendConfigDialog({
                             className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <option value="direct">{t("modeDirect")}</option>
-                            <option value="agent">{t("modeAgent")}</option>
+                            <option value="agent" disabled={formData.type === "dae"}>{t("modeAgent")}</option>
                           </select>
                         </div>
                       </div>
@@ -1882,12 +1890,16 @@ export function BackendConfigDialog({
                           <select
                             value={formData.type}
                             onChange={(e) => {
-                              const nextType = e.target.value as 'clash' | 'surge';
+                              const nextType = e.target.value as BackendType;
                               const currentDefaultPort = getDefaultGatewayPort(formData.type);
                               const nextDefaultPort = getDefaultGatewayPort(nextType);
                               setFormData({
                                 ...formData,
                                 type: nextType,
+                                port:
+                                  nextType === "dae" || formData.type === "dae"
+                                    ? nextDefaultPort
+                                    : formData.port,
                                 agentGatewayPort:
                                   formData.agentGatewayPort === currentDefaultPort
                                     ? nextDefaultPort
@@ -1898,6 +1910,7 @@ export function BackendConfigDialog({
                           >
                             <option value="clash">Clash / Mihomo</option>
                             <option value="surge">Surge</option>
+                            <option value="dae" disabled={formData.mode === "agent"}>{t("typeDae")}</option>
                           </select>
                         </div>
                         {formData.mode === "direct" && (
@@ -2545,7 +2558,7 @@ export function BackendConfigDialog({
                   }
                   className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   <option value="direct">{t("modeDirect")}</option>
-                  <option value="agent">{t("modeAgent")}</option>
+                  <option value="agent" disabled={editFormData.type === "dae"}>{t("modeAgent")}</option>
                 </select>
               </div>
             </div>
@@ -2560,12 +2573,13 @@ export function BackendConfigDialog({
                 <select
                   value={editFormData.type}
                   onChange={(e) =>
-                    setEditFormData({ ...editFormData, type: e.target.value as 'clash' | 'surge' })
+                    setEditFormData({ ...editFormData, type: e.target.value as BackendType })
                   }
                   disabled
                   className="h-9 mt-1 w-full rounded-md border border-input bg-muted px-3 py-1 text-sm text-muted-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed">
                   <option value="clash">Clash / Mihomo</option>
                   <option value="surge">Surge</option>
+                  <option value="dae" disabled={editFormData.mode === "agent"}>{t("typeDae")}</option>
                 </select>
               </div>
               {editFormData.mode === "direct" && (
@@ -2689,7 +2703,7 @@ export function BackendConfigDialog({
                   }
                   className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   <option value="direct">{t("modeDirect")}</option>
-                  <option value="agent">{t("modeAgent")}</option>
+                  <option value="agent" disabled={formData.type === "dae"}>{t("modeAgent")}</option>
                 </select>
               </div>
             </div>
@@ -2700,12 +2714,16 @@ export function BackendConfigDialog({
                 <select
                   value={formData.type}
                   onChange={(e) => {
-                    const nextType = e.target.value as 'clash' | 'surge';
+                    const nextType = e.target.value as BackendType;
                     const currentDefaultPort = getDefaultGatewayPort(formData.type);
                     const nextDefaultPort = getDefaultGatewayPort(nextType);
                     setFormData({
                       ...formData,
                       type: nextType,
+                      port:
+                        nextType === "dae" || formData.type === "dae"
+                          ? nextDefaultPort
+                          : formData.port,
                       agentGatewayPort:
                         formData.agentGatewayPort === currentDefaultPort
                           ? nextDefaultPort
@@ -2715,6 +2733,7 @@ export function BackendConfigDialog({
                   className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   <option value="clash">Clash / Mihomo</option>
                   <option value="surge">Surge</option>
+                  <option value="dae" disabled={formData.mode === "agent"}>{t("typeDae")}</option>
                 </select>
               </div>
               {formData.mode === "direct" && (
@@ -2757,7 +2776,7 @@ export function BackendConfigDialog({
                     value={formData.token}
                     onChange={(e) => setFormData({ ...formData, token: e.target.value })}
                     placeholder={
-                      formData.type === "surge" ? t("tokenPlaceholderSurge") : t("tokenPlaceholder")
+                      formData.type === "dae" ? t("tokenPlaceholderDae") : formData.type === "surge" ? t("tokenPlaceholderSurge") : t("tokenPlaceholder")
                     }
                     className="h-9 mt-1"
                   />

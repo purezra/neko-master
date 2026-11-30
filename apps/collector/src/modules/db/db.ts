@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { randomBytes } from 'crypto';
-import { normalizeGeoIP, type Connection, type DomainStats, type IPStats, type HourlyStats, type ProxyStats, type RuleStats, type ProxyTrafficStats, type DeviceStats } from '@neko-master/shared';
+import { normalizeGeoIP, type BackendType, type Connection, type DomainStats, type IPStats, type HourlyStats, type ProxyStats, type RuleStats, type ProxyTrafficStats, type DeviceStats } from '@neko-master/shared';
 import { getAllSchemaStatements } from '../../database/schema.js';
 import { migrateMatchedRuleFacts } from '../../database/matched-rule-migration.js';
 import { cleanupMisattributedRuleNames } from '../../database/rule-name-cleanup.js';
@@ -46,7 +46,7 @@ export interface BackendConfig {
   name: string;
   url: string;
   token: string;
-  type: 'clash' | 'surge';
+  type: BackendType;
   enabled: boolean;
   is_active: boolean;
   listening: boolean;
@@ -1035,7 +1035,7 @@ export class StatsDatabase {
   getCleanupStats() { return this.repos.config.getCleanupStats(); }
 
   // Backend
-  createBackend(backend: { name: string; url: string; token?: string; type?: 'clash' | 'surge' }) { return this.repos.backend.createBackend(backend); }
+  createBackend(backend: { name: string; url: string; token?: string; type?: BackendType }) { return this.repos.backend.createBackend(backend); }
   getAllBackends() { return this.repos.backend.getAllBackends(); }
   getBackend(id: number) { return this.repos.backend.getBackend(id); }
   getActiveBackend() { return this.repos.backend.getActiveBackend(); }

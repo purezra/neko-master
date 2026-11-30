@@ -38,7 +38,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
   const prepare = (
     request: FastifyRequest,
     reply: FastifyReply,
-  ): { query: GatewayLogQuery; backendName: string } | null => {
+  ): { query: GatewayLogQuery; backendName: string; engine: 'dae' | 'openclash' } | null => {
     if (app.authService.isShowcaseMode()) {
       reply.status(403).send({ error: 'Gateway logs are unavailable in showcase mode' });
       return null;
@@ -58,7 +58,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
     query.start = new Date(query.start).toISOString();
     query.end = new Date(query.end).toISOString();
     reply.header('Cache-Control', 'no-store');
-    return { query, backendName: backend.name };
+    return { query, backendName: backend.name, engine: backend.type === 'dae' ? 'dae' : 'openclash' };
   };
 
   app.get('/', {
@@ -111,7 +111,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
   }, async (request, reply) => {
     const prepared = prepare(request, reply);
     if (!prepared) return;
-    const { query, backendName } = prepared;
+    const { query, backendName, engine } = prepared;
     const format = query.format ?? 'json';
     const result = service.export(
       backendName,
@@ -127,6 +127,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
       },
       format,
       query.limit ?? GATEWAY_LOG_EXPORT_MAX_LIMIT,
+      engine,
     );
     reply.header('Content-Type', result.contentType);
     reply.header('Content-Disposition', `attachment; filename="${result.filename}"`);

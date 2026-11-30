@@ -8,6 +8,7 @@ import { calculateBackoffDelay } from "../../shared/utils/backoff.js";
 import { BatchBuffer } from "./batch-buffer.js";
 import { isPreexistingConnection } from "./connection-baseline.js";
 import { gatewayWsTlsOptions } from "../../shared/utils/gateway-fetch.js";
+import { createDaeSnapshotReader } from "../../shared/utils/dae-api.js";
 
 // Stale connection cleanup constants
 const STALE_CONNECTION_TIMEOUT = 5 * 60 * 1000; // 5 minutes
@@ -52,6 +53,7 @@ function normalizeConnections(data: ConnectionsData): ConnectionsData {
 export interface CollectorOptions {
   url: string;
   token?: string;
+  snapshotReader?: (signal: AbortSignal) => Promise<ConnectionsData>;
   reconnectInterval?: number;
   heartbeatInterval?: number;
   heartbeatTimeout?: number;
@@ -75,11 +77,14 @@ export class GatewayCollector {
   private lastActivity = 0;
   private isClosing = false;
   private backendId: number;
+  private readonly snapshotReader?: CollectorOptions["snapshotReader"];
+  private readonly polling = new AbortController();
 
   constructor(backendId: number, options: CollectorOptions) {
     this.backendId = backendId;
     this.url = options.url;
     this.token = options.token;
+    this.snapshotReader = options.snapshotReader;
     this.reconnectInterval = options.reconnectInterval || 5000;
     this.maxReconnectInterval = Math.max(
       this.reconnectInterval,
@@ -103,6 +108,11 @@ export class GatewayCollector {
     if (this.isClosing) return;
 
     console.info(`[Collector:${this.backendId}] Connecting to ${this.url}...`);
+
+    if (this.snapshotReader) {
+      void this.poll(this.snapshotReader);
+      return;
+    }
 
     const headers: Record<string, string> = {
       Origin: this.url
@@ -198,6 +208,29 @@ export class GatewayCollector {
     }
   }
 
+  private async poll(read: NonNullable<CollectorOptions["snapshotReader"]>) {
+    const signal = this.polling.signal;
+    try {
+      const data = await read(signal);
+      if (signal.aborted) return;
+      this.onData?.(data);
+      this.reconnectAttempts = 0;
+    } catch (error) {
+      if (signal.aborted) return;
+      this.onError?.(error instanceof Error ? error : new Error(String(error)));
+      this.reconnectAttempts++;
+    }
+    const delay = this.reconnectAttempts === 0 ? 1000 : calculateBackoffDelay(
+      this.reconnectAttempts - 1,
+      this.reconnectInterval,
+      this.maxReconnectInterval,
+    );
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.poll(read);
+    }, delay);
+  }
+
   private scheduleReconnect() {
     if (this.reconnectTimer) return;
     // Exponential backoff with jitter so a down/flapping backend is not
@@ -219,6 +252,7 @@ export class GatewayCollector {
 
   disconnect() {
     this.isClosing = true;
+    this.polling.abort();
     this.stopHeartbeat();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -256,6 +290,7 @@ export function createCollector(
   geoService?: GeoIPService,
   onTrafficUpdate?: () => void,
   backendId?: number, // Backend ID for data isolation
+  type?: "clash" | "dae",
 ) {
   const id = backendId || 0;
   const activeConnections = new Map<string, TrackedConnection>();
@@ -422,6 +457,7 @@ export function createCollector(
   const collector = new GatewayCollector(id, {
     url,
     token,
+    snapshotReader: type === "dae" ? createDaeSnapshotReader({ url, token }) : undefined,
     onData: (data) => {
       // Validate data format - be more lenient
       if (!data) {

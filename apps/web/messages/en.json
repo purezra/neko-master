@@ -183,7 +183,7 @@
     "noNodes": "No matching proxy nodes.",
     "readOnly": "Showcase mode is read-only. Switching and testing are disabled.",
     "noBackend": "Add and select a gateway first.",
-    "unsupported": "Diagnostics supports directly connected Clash / OpenClash / Mihomo gateways. Surge and agent backends do not currently support live connection control. Select a direct gateway.",
+    "unsupported": "Diagnostics supports directly connected Clash / OpenClash / Mihomo gateways and read-only diagnostics for directly connected dae.",
     "loadFailed": "Could not read gateway data. Check its address, API secret and connectivity, then retry."
   },
   "dashboard": {
@@ -596,6 +596,9 @@
     "agentId": "Agent ID",
     "tokenPlaceholder": "Optional, if set please fill in",
     "tokenRequiredPlaceholder": "Required",
+    "typeDae": "dae / Doona",
+    "tokenPlaceholderDae": "Enter the dae API token used by Doona",
+    "daeCoverage": "dae traffic totals cover sampled userspace TCP connections. UDP and kernel-direct traffic are excluded from device, domain and node totals.",
     "tokenPlaceholderSurge": "Surge API Key (x-key)",
     "agentTokenHint": "Use the same token in agent flag --backend-token.",
     "agentModeHint": "Agent mode does not connect to LAN directly. Create first, then run neko-agent with backend-id and this token.",
@@ -1171,7 +1174,7 @@
     "showcaseTitle": "Admins only",
     "showcaseHint": "Error logs are visible to administrators only. Please sign in with an admin account.",
     "unsupportedTitle": "Error logs unavailable for this backend",
-    "unsupportedHint": "This backend is not Clash/OpenClash, so error logs are not provided.",
+    "unsupportedHint": "Error logs are available for directly connected Clash / OpenClash and dae gateways.",
     "loadFailed": "Failed to load error logs.",
     "retry": "Retry",
     "exporting": "Exporting…",

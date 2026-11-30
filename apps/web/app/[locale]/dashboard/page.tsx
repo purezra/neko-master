@@ -106,6 +106,11 @@ export default function DashboardPage() {
         />
 
         <div className="p-4 lg:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto">
+          {activeBackend?.type === "dae" && (
+            <p className="mb-4 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">
+              {backendT("daeCoverage")}
+            </p>
+          )}
           <Content
             activeTab={activeTab}
             data={data}

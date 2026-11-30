@@ -1,8 +1,9 @@
-import type { DiagnosticProxy, DiagnosticNode, DiagnosticHealthState } from '@neko-master/shared';
+import type { BackendType, DiagnosticProxy, DiagnosticNode, DiagnosticHealthState } from '@neko-master/shared';
 import { buildGatewayHeaders, getGatewayBaseUrl } from '@neko-master/shared';
 import { gatewayFetch } from '../../shared/utils/gateway-fetch.js';
+import { getDaeInventory } from '../../shared/utils/dae-api.js';
 
-type Gateway = { url: string; token: string; type: 'clash' | 'surge' };
+type Gateway = { url: string; token: string; type: BackendType };
 const TEST_URL = 'https://www.gstatic.com/generate_204';
 const isNode = (proxy: DiagnosticProxy) => !proxy.all &&
   !['Direct', 'DIRECT', 'Reject', 'REJECT', 'RejectDrop', 'Compatible', 'Pass', 'PassRule'].includes(proxy.type);
@@ -37,6 +38,12 @@ export class DiagnosticsService {
   }
 
   async configuration(backend: Gateway): Promise<{ proxies: Record<string, DiagnosticProxy>; nodes: DiagnosticNode[] }> {
+    if (backend.type === 'dae') {
+      const { proxies, nodes } = await getDaeInventory(backend, this.shutdown.signal);
+      return { proxies, nodes: nodes.map(node => ({
+        id: node.id, name: node.name, type: node.protocol,
+      })) };
+    }
     const [proxies, response] = await Promise.all([
       this.proxies(backend), this.request(backend, '/providers/proxies'),
     ]);

@@ -235,22 +235,24 @@ function startCollector(backend: BackendConfig) {
     collectors.set(backend.id, collector);
     collector.start();
   } else {
-    // Create and start Clash collector (WebSocket)
-    let wsUrl = backend.url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://');
-    if (!wsUrl.endsWith('/connections')) {
-      wsUrl = `${wsUrl}/connections`;
+    // Clash streams snapshots over WebSocket, dae serves them over HTTP.
+    let url = backend.url;
+    if (backend.type !== 'dae') {
+      url = url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://');
+      if (!url.endsWith('/connections')) url = `${url}/connections`;
     }
 
     const collector = createCollector(
       db,
-      wsUrl,
+      url,
       backend.token || undefined,
       geoService,
       () => {
         // Broadcast stats update via WebSocket when new data arrives
         wsServer.broadcastStats(backend.id);
       },
-      backend.id // Pass backend ID for data isolation
+      backend.id,
+      backend.type,
     );
 
     collectors.set(backend.id, collector);

@@ -375,7 +375,6 @@ export interface SurgeRulesData {
 }
 
 // Backend Type
-export type BackendType = 'clash' | 'surge';
 
 // Gateway utilities
 export * from './gateway-utils.js';

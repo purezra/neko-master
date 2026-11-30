@@ -43,13 +43,14 @@ export class GatewayLogService {
     params: GatewayLogQueryParams,
     format: 'json' | 'md',
     limit: number,
+    engine: 'dae' | 'openclash' = 'openclash',
   ): GatewayLogExport {
     const filters: GatewayLogFilters = { ...params };
     const total = this.db.repos.gatewayLog.count(filters);
     const entries = this.db.repos.gatewayLog.page(filters, limit, 0).entries;
     const summary = this.db.repos.gatewayLog.summary(filters);
     const generatedAt = new Date().toISOString();
-    const base = `openclash-logs-${fileStamp(params.start)}-${fileStamp(params.end)}`;
+    const base = `${engine}-logs-${fileStamp(params.start)}-${fileStamp(params.end)}`;
 
     if (format === 'json') {
       return {
@@ -79,6 +80,7 @@ export class GatewayLogService {
         total,
         entries,
         summary,
+        engine,
       }),
     };
   }
@@ -124,6 +126,7 @@ export interface MarkdownReportInput {
   total: number;
   entries: GatewayLogEntry[];
   summary: GatewayLogSummary;
+  engine?: 'dae' | 'openclash';
 }
 
 /**
@@ -136,7 +139,7 @@ export function renderGatewayLogMarkdown(input: MarkdownReportInput): string {
   const push = (...rows: string[]) => lines.push(...rows);
 
   push(
-    '# OpenClash 错误日志报告',
+    `# ${input.engine === 'dae' ? 'dae' : 'OpenClash'} 错误日志报告`,
     '',
     `- 后端：${input.backendName}（ID: ${input.backendId}）`,
     `- 时间范围（UTC）：${input.start} ~ ${input.end}`,

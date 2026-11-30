@@ -11,7 +11,7 @@ import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import type { StatsDatabase } from '../db/db.js';
 import type { RealtimeStore } from '../realtime/realtime.store.js';
-import { buildGatewayHeaders, getGatewayBaseUrl, isAgentBackendUrl, parseSurgeRule } from '@neko-master/shared';
+import { buildGatewayHeaders, type BackendType, getGatewayBaseUrl, isAgentBackendUrl, parseSurgeRule } from '@neko-master/shared';
 import type { TrafficUpdate } from '../db/db.js';
 import { SurgePolicySyncService } from '../surge/surge-policy-sync.js';
 import type { GeoIPService } from '../geo/geo.service.js';
@@ -24,6 +24,7 @@ import { StatsService, statsController } from '../stats/index.js';
 import { AuthService, authController } from '../auth/index.js';
 import { configController } from '../config/index.js';
 import { gatewayFetch } from '../../shared/utils/gateway-fetch.js';
+import { getDaeInventory, getDaeProviders, getDaeRules } from '../../shared/utils/dae-api.js';
 import { diagnosticsController } from '../diagnostics/diagnostics.controller.js';
 import { airportUsageController } from '../stats/airport-usage.controller.js';
 import { gatewayLogController } from '../stats/gateway-log.controller.js';
@@ -368,7 +369,7 @@ export async function createApp(options: AppOptions) {
   // ...
 
   // Helper to get headers for backend requests
-  const getHeaders = (backend: { type: 'clash' | 'surge'; token: string }) => {
+  const getHeaders = (backend: { type: BackendType; token: string }) => {
     return buildGatewayHeaders(backend);
   };
 
@@ -962,6 +963,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
+      if (backend.type === 'dae') return { proxies: (await getDaeInventory(backend)).proxies };
       if (isSurge) {
         // Surge: Get policies list and details
         const res = await gatewayFetch(`${gatewayBaseUrl}/v1/policies`, { headers });
@@ -1051,6 +1053,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
+      if (backend.type === 'dae') return { providers: await getDaeProviders(backend) };
       if (isSurge) {
         // Build response from cache or fetch directly
         const providers: Record<string, { proxies: { name: string; type: string; now?: string }[] }> = {};
@@ -1238,6 +1241,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
+      if (backend.type === 'dae') return { rules: await getDaeRules(backend) };
       if (isSurge) {
         // Surge uses /v1/rules endpoint
         const res = await gatewayFetch(`${gatewayBaseUrl}/v1/rules`, { headers });

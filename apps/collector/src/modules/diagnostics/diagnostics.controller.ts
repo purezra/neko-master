@@ -18,11 +18,11 @@ export const diagnosticsController: FastifyPluginAsync = async (fastify) => {
     const { backendId } = request.query as { backendId: number };
     const backend = fastify.db.getBackend(backendId);
     if (!backend) return reply.code(404).send({ error: 'Backend not found' });
-    if (backend.type !== 'clash' || isAgentBackendUrl(backend.url)) {
-      return reply.code(409).send({ error: 'Diagnostics requires a directly connected Clash/Mihomo backend' });
+    if (backend.type === 'surge' || isAgentBackendUrl(backend.url)) {
+      return reply.code(409).send({ error: 'Diagnostics requires a directly connected Clash/Mihomo or dae backend' });
     }
-    if (request.method !== 'GET' && fastify.authService.isShowcaseMode()) {
-      return reply.code(403).send({ error: 'Gateway control is disabled in showcase mode' });
+    if (request.method !== 'GET' && (backend.type === 'dae' || fastify.authService.isShowcaseMode())) {
+      return reply.code(403).send({ error: 'Gateway control is disabled for this backend' });
     }
     reply.header('Cache-Control', 'no-store');
   });
@@ -37,7 +37,8 @@ export const diagnosticsController: FastifyPluginAsync = async (fastify) => {
   });
   fastify.get('/proxies', { schema: { querystring: querySchema } }, async (request) => {
     const { backendId } = request.query as { backendId: number };
-    return { ...await service.configuration(fastify.db.getBackend(backendId)!), canControl: !fastify.authService.isShowcaseMode() };
+    const backend = fastify.db.getBackend(backendId)!;
+    return { ...await service.configuration(backend), canControl: backend.type === 'clash' && !fastify.authService.isShowcaseMode() };
   });
   fastify.get('/healthcheck', { schema: { querystring: querySchema } }, async (request) => {
     const { backendId } = request.query as { backendId: number };

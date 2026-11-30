@@ -8,7 +8,7 @@ import {
 } from '@neko-master/shared';
 import type { StatsDatabase } from '../db/db.js';
 import { calculateBackoffDelay } from '../../shared/utils/backoff.js';
-import { gatewayWsTlsOptions } from '../../shared/utils/gateway-fetch.js';
+import { gatewayFetch, gatewayWsTlsOptions } from '../../shared/utils/gateway-fetch.js';
 
 /**
  * Gateway failure log collector (mihomo / OpenClash).
@@ -98,8 +98,8 @@ function normalizeLogLevel(value: string | null | undefined): string | null {
 const GATEWAY_LOG_LEVELS = new Set(['debug', 'info', 'warning', 'warn', 'error']);
 
 /** Readable bucket for the `error:` payload; order matters (timeout beats connect_error). */
-function classifyErrorKind(message: string): GatewayLogErrorKind | null {
-  if (!/error:/i.test(message)) return null;
+function classifyErrorKind(message: string, reportedFailure = false): GatewayLogErrorKind | null {
+  if (!reportedFailure && !/error:/i.test(message)) return null;
   if (/i\/o timeout|context deadline exceeded|timed out/i.test(message)) return 'timeout';
   if (/lookup\s|no such host|server misbehaving/i.test(message)) return 'dns';
   if (/x509|certificate/i.test(message)) return 'x509';
@@ -131,6 +131,7 @@ function classifyErrorOwner(
 export interface GatewayLogCollectorOptions {
   url: string;
   token?: string;
+  type?: 'clash' | 'dae';
   reconnectInterval?: number;
   /** Flush cadence in ms (default 5s); tests lower it. */
   flushIntervalMs?: number;
@@ -150,6 +151,8 @@ export class GatewayLogCollector {
   private flushIntervalMs: number;
   private maxBufferSize: number;
   private isClosing = false;
+  private readonly logStream = new AbortController();
+  private logCursor = '';
 
   constructor(
     private database: StatsDatabase,
@@ -169,6 +172,10 @@ export class GatewayLogCollector {
     if (this.isClosing) return;
 
     const baseUrl = getGatewayBaseUrl(this.options.url);
+    if (this.options.type === 'dae') {
+      void this.connectDae(baseUrl);
+      return;
+    }
     const wsUrl = `${baseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')}/logs?level=warning`;
     const headers = buildGatewayHeaders(
       { type: 'clash', token: this.options.token ?? '' },
@@ -226,6 +233,7 @@ export class GatewayLogCollector {
 
   stop(): void {
     this.isClosing = true;
+    this.logStream.abort();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -262,7 +270,93 @@ export class GatewayLogCollector {
     // else (config payloads, hello frames) is not a log line.
     const frameLevel = frameType === 'log' ? null : GATEWAY_LOG_LEVELS.has(frameType) ? frameType : undefined;
     if (frameLevel === undefined) return;
-    this.buffer.push(parseGatewayLogLine(payload, new Date(), frameLevel));
+    this.enqueue(parseGatewayLogLine(payload, new Date(), frameLevel));
+  }
+
+  private async connectDae(baseUrl: string): Promise<void> {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([this.logStream.signal, controller.signal]);
+    const idleTimeout = setTimeout(() => controller.abort(), 45_000);
+    idleTimeout.unref();
+    try {
+      const headers = buildGatewayHeaders({ type: 'dae', token: this.options.token ?? '' }, {
+        Accept: 'text/event-stream',
+        ...(this.logCursor ? { 'Last-Event-ID': this.logCursor } : {}),
+      });
+      const response = await gatewayFetch(`${baseUrl}/api/v1/logs?level=warn`, {
+        headers, signal, redirect: 'error',
+      });
+      if (response.status === 409) this.logCursor = '';
+      if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+        throw new Error(`dae log stream returned HTTP ${response.status}`);
+      }
+      this.reconnectAttempts = 0;
+      this.startFlushTimer();
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let chunk = '';
+      while (!signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done || signal.aborted) break;
+        idleTimeout.refresh();
+        chunk += decoder.decode(value, { stream: true });
+        let boundary = /\r?\n\r?\n/.exec(chunk);
+        while (boundary) {
+          this.handleDaeEvent(chunk.slice(0, boundary.index));
+          chunk = chunk.slice(boundary.index + boundary[0].length);
+          boundary = /\r?\n\r?\n/.exec(chunk);
+        }
+        if (chunk.length > 65_536) throw new Error('dae log event exceeds size limit');
+      }
+    } catch (error) {
+      if (!this.isClosing) {
+        const err = error instanceof Error ? error : new Error(String(error));
+        console.warn(`[GatewayLog:${this.backendId}] dae log stream:`, err.message);
+        this.options.onError?.(err);
+      }
+    } finally {
+      controller.abort();
+      clearTimeout(idleTimeout);
+      this.stopFlushTimer();
+      this.flush();
+      if (!this.isClosing) this.scheduleReconnect();
+    }
+  }
+
+  private handleDaeEvent(event: string): void {
+    const id = /^id: (.+)$/m.exec(event)?.[1]?.trim();
+    if (id) this.logCursor = id;
+    if (!/^event: log\s*$/m.test(event)) return;
+    const raw = /^data: (.+)$/m.exec(event)?.[1];
+    if (!raw) return;
+    let entry: { level?: string; ts?: string; message?: string; fields?: Record<string, unknown> };
+    try {
+      entry = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!entry || typeof entry.level !== 'string' || typeof entry.message !== 'string') return;
+    const level = normalizeLogLevel(entry.level);
+    if (level !== 'warning' && level !== 'error') return;
+    const date = typeof entry.ts === 'string' ? Date.parse(entry.ts) : Number.NaN;
+    if (!Number.isFinite(date)) return;
+    const error = typeof entry.fields?.error === 'string' ? entry.fields.error : '';
+    const message = (error ? `${entry.message}: ${error}` : entry.message).slice(0, GATEWAY_LOG_MAX_MESSAGE_LENGTH);
+    this.enqueue({
+      ts: new Date(date).toISOString(),
+      level,
+      message,
+      groupName: typeof entry.fields?.group === 'string' ? entry.fields.group : null,
+      matchRule: null,
+      deviceIp: null,
+      target: typeof entry.fields?.dst === 'string' ? entry.fields.dst : null,
+      errorKind: classifyErrorKind(message, true),
+      errorOwner: 'unknown',
+    });
+  }
+
+  private enqueue(entry: GatewayLogEntry): void {
+    this.buffer.push(entry);
     if (this.buffer.length >= this.maxBufferSize) {
       this.flush();
     }
@@ -298,9 +392,9 @@ export class GatewayLogCollector {
   }
 }
 
-/** A backend we can read failure logs from: Clash-family, and reachable over HTTP. */
+/** A directly reachable backend that exposes failure logs. */
 export function supportsGatewayLogs(backend: Pick<BackendConfig, 'type' | 'url'>): boolean {
-  return backend.type === 'clash' && !isAgentBackendUrl(backend.url);
+  return (backend.type === 'clash' || backend.type === 'dae') && !isAgentBackendUrl(backend.url);
 }
 
 /**
@@ -338,7 +432,7 @@ export class GatewayLogCollectorManager {
     for (const backend of backends) {
       if (!supportsGatewayLogs(backend)) continue;
       seen.add(backend.id);
-      const key = `${backend.url}|${backend.token ?? ''}`;
+      const key = `${backend.type}|${backend.url}|${backend.token ?? ''}`;
       const existing = this.collectors.get(backend.id);
       if (existing && existing.key === key) continue;
 
@@ -346,6 +440,7 @@ export class GatewayLogCollectorManager {
       const collector = new GatewayLogCollector(this.database, backend.id, {
         url: backend.url,
         token: backend.token,
+        type: backend.type === 'dae' ? 'dae' : 'clash',
       });
       this.collectors.set(backend.id, { collector, key });
       collector.connect();

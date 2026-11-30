@@ -2,12 +2,14 @@
  * Backend module type definitions
  */
 
+import type { BackendType } from '@neko-master/shared';
+
 export interface BackendConfig {
   id: number;
   name: string;
   url: string;
   token: string;
-  type: 'clash' | 'surge';
+  type: BackendType;
   enabled: boolean;
   is_active: boolean;
   listening: boolean;
@@ -22,14 +24,14 @@ export interface CreateBackendInput {
   name: string;
   url: string;
   token?: string;
-  type?: 'clash' | 'surge';
+  type?: BackendType;
 }
 
 export interface UpdateBackendInput {
   name?: string;
   url?: string;
   token?: string;
-  type?: 'clash' | 'surge';
+  type?: BackendType;
   enabled?: boolean;
   listening?: boolean;
 }
@@ -47,7 +49,7 @@ export interface BackendResponse {
   name: string;
   url: string;
   token: string;
-  type: 'clash' | 'surge';
+  type: BackendType;
   enabled: boolean;
   is_active: boolean;
   listening: boolean;
@@ -59,7 +61,7 @@ export interface BackendResponse {
 export interface TestConnectionInput {
   url: string;
   token?: string;
-  type?: 'clash' | 'surge';
+  type?: BackendType;
 }
 
 export interface TestConnectionResult {

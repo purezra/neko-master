@@ -24,6 +24,7 @@ import type { ClickHouseConfig } from '../clickhouse/clickhouse.config.js';
 
 import type { AuthService } from '../auth/auth.service.js';
 import { describeGatewayError, gatewayFetch, gatewayWsTlsOptions } from '../../shared/utils/gateway-fetch.js';
+import { daeGet } from '../../shared/utils/dae-api.js';
 
 /**
  * Mask URL for showcase mode - hides host, port, credentials
@@ -554,6 +555,18 @@ export class BackendService {
    */
   async testConnection(input: TestConnectionInput): Promise<TestConnectionResult> {
     const { url, token, type = 'clash' } = input;
+
+    if (type === 'dae') {
+      try {
+        const version = await daeGet<{ engine?: { name?: string; version?: string } }>({ url, token }, 'version');
+        if (version.engine?.name !== 'dae') {
+          return { success: false, message: 'Expected a dae native API' };
+        }
+        return { success: true, message: `dae ${version.engine.version || ''} connected`.trim() };
+      } catch (error) {
+        return { success: false, message: describeGatewayError(error) };
+      }
+    }
 
     if (isAgentBackendUrl(url)) {
       return { success: true, message: 'Agent mode backend configured (use backend test by id for realtime online status)' };

@@ -3,6 +3,7 @@
  */
 
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
+import { isAgentBackendUrl } from '@neko-master/shared';
 import type { BackendService } from './backend.service.js';
 import type {
   CreateBackendInput,
@@ -54,6 +55,9 @@ const backendController: FastifyPluginAsync = async (fastify: FastifyInstance): 
     if (!name || !url) {
       return reply.status(400).send({ error: 'Name and URL are required' });
     }
+    if (type === 'dae' && isAgentBackendUrl(url)) {
+      return reply.status(400).send({ error: 'dae requires a direct gateway URL' });
+    }
     
     try {
       const result = service.createBackend({ name, url, token, type });
@@ -78,6 +82,9 @@ const backendController: FastifyPluginAsync = async (fastify: FastifyInstance): 
     const backend = service.getBackend(backendId);
     if (!backend) {
       return reply.status(404).send({ error: 'Backend not found' });
+    }
+    if ((request.body.type ?? backend.type) === 'dae' && isAgentBackendUrl(request.body.url ?? backend.url)) {
+      return reply.status(400).send({ error: 'dae requires a direct gateway URL' });
     }
     
     const result = service.updateBackend(backendId, request.body);

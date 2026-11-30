@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
 import { createTestBackend, createTestDatabase } from '../../__tests__/helpers.js';
@@ -98,6 +99,36 @@ describe('GatewayLogCollector', () => {
 
   const total = () =>
     db.repos.gatewayLog.count({ backendId, start: '2000-01-01T00:00:00.000Z', end: '2100-01-01T00:00:00.000Z' });
+
+  it('records authenticated dae log events across chunks', async () => {
+    const received: string[] = [];
+    const server = createServer((request, response) => {
+      received.push(request.url || '', request.headers.authorization || '');
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write('event: stream.ready\r\ndata: {}\r\n\r\nid: test:1\r\nevent: log\r\ndata: ');
+      const log = { ts: '2026-11-30T12:30:00Z', level: 'warn', message: 'dial: i/o timeout', fields: { group: 'Web' } };
+      response.end(`${JSON.stringify(log)}\r\n\r\n`);
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      collector = new GatewayLogCollector(db, backendId, {
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        type: 'dae',
+        token: TOKEN,
+      });
+      collector.connect();
+      await vi.waitFor(() => expect(total()).toBe(1));
+      const { entries } = db.repos.gatewayLog.page(
+        { backendId, start: '2000-01-01T00:00:00.000Z', end: '2100-01-01T00:00:00.000Z' }, 1, 0,
+      );
+      expect(entries[0]).toMatchObject({ groupName: 'Web', level: 'warning', errorKind: 'timeout' });
+      expect(received).toEqual(['/api/v1/logs?level=warn', `Bearer ${TOKEN}`]);
+    } finally {
+      collector?.stop();
+      collector = null;
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
 
   it('persists log frames, ignores other frame types and dedupes replays', async () => {
     const headers: Array<Record<string, unknown>> = [];
