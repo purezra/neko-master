@@ -23,6 +23,8 @@ This repo is versioned with **Jujutsu (jj)** over the colocated Git store. Do no
 - `jj commit` describes the working copy and leaves `@` on a fresh empty change, so `@-` is the commit the bookmark is moved to.
 - Commit messages follow the existing `type(scope): summary` convention.
 - If `.jj/` is missing, initialize once with `jj git init --colocate` before running any `jj` command.
+- `jj git push` does **not** run `.husky/pre-push`, so run the checks it lists (collector `tsc --noEmit`, web `build`) yourself before pushing to `main`.
+- Working-copy files must stay LF: jj does not honour git's `core.autocrlf`/`.gitattributes` EOL conversion, so a CRLF working tree shows every file as modified. This repo uses `core.autocrlf=input`.
 
 ## Skills (task-specific workflow guides)
 
