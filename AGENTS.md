@@ -8,6 +8,21 @@ Guidance for coding agents working in this monorepo. This file is the single sou
 2. Follow direct user instructions over this file when they conflict.
 3. Keep changes minimal, targeted, and consistent with existing code.
 
+## Version Control (Jujutsu / jj)
+
+This repo is versioned with **Jujutsu (jj)** over the colocated Git store. Do not use `git commit` / `git push` — use `jj`:
+
+| Task | Command |
+|---|---|
+| Commit | `jj commit -m "..."` |
+| Push | `jj bookmark move main --to @-` then `jj git push` |
+| Pull | `jj git fetch` then `jj rebase -o main` |
+
+- `main` is the bookmark to push to; feature bookmarks move the same way (`jj bookmark move <name> --to @-`).
+- `jj commit` describes the working copy and leaves `@` on a fresh empty change, so `@-` is the commit the bookmark is moved to.
+- Commit messages follow the existing `type(scope): summary` convention.
+- If `.jj/` is missing, initialize once with `jj git init --colocate` before running any `jj` command.
+
 ## Skills (task-specific workflow guides)
 
 Reusable process checklists live in `.claude/skills/*/SKILL.md` (plain Markdown — usable by any tool; Claude Code loads them automatically). Consult the matching one BEFORE starting these task types:
