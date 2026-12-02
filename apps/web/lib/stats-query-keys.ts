@@ -10,6 +10,10 @@ export function getBackendsQueryKey() {
   return ["backends"] as const;
 }
 
+export function getCombinedViewQueryKey(backendId: number, dimension: string, range: TimeRange) {
+  return ["stats", "combined-view", { backendId, dimension, ...range }] as const;
+}
+
 /** Error-log list + facet summary share a prefix so one invalidate refreshes both. */
 export const gatewayLogKeys = {
   all: ["stats", "gateway-logs"] as const,

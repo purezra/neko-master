@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -44,6 +45,7 @@ import {
 } from "@/lib/theme-palettes";
 import { LOGO_URL } from "@/lib/project-info";
 import type { TimeRange } from "@/lib/api";
+import type { BackendSelection } from "@/lib/backend-selection";
 import type { BackendStatus, TabId, TimePreset } from "@/lib/types/dashboard";
 
 interface BackendHealth {
@@ -70,6 +72,7 @@ interface HeaderProps {
   backends: Backend[];
   activeBackend: Backend | null;
   listeningBackends: Backend[];
+  selectedBackends: Backend[];
   backendStatus: BackendStatus;
   backendStatusHint: string | null;
 
@@ -83,7 +86,7 @@ interface HeaderProps {
   onAutoRefreshToggle: () => void;
 
   // Actions
-  onSwitchBackend: (backendId: number) => void;
+  onBackendSelectionChange: (selection: BackendSelection) => void;
   onOpenBackendDialog: () => void;
   onRefresh: () => void;
   onOpenAboutDialog: () => void;
@@ -110,8 +113,10 @@ interface HeaderProps {
 }
 
 export function Header({
+  backends,
   activeBackend,
   listeningBackends,
+  selectedBackends,
   backendStatus,
   backendStatusHint,
   timeRange,
@@ -119,7 +124,7 @@ export function Header({
   autoRefresh,
   autoRefreshTick,
   onAutoRefreshToggle,
-  onSwitchBackend,
+  onBackendSelectionChange,
   onOpenBackendDialog,
   onRefresh,
   onOpenAboutDialog,
@@ -141,6 +146,10 @@ export function Header({
   const settingsT = useTranslations("settings");
   const themeT = useTranslations("theme");
   const aboutT = useTranslations("about");
+  const selectedIds = selectedBackends.map(backend => backend.id);
+  const selectableBackends = [...listeningBackends, ...backends.filter(backend => !backend.listening)];
+  const selectedLiveCount = listeningBackends.filter(backend => selectedIds.includes(backend.id)).length;
+  const allSelected = selectedLiveCount === listeningBackends.length && selectedLiveCount === selectedIds.length;
 
   const [progressTail, setProgressTail] = React.useState(false);
   const showProgress = !!isTransitioning || progressTail;
@@ -180,7 +189,7 @@ export function Header({
           </div>
 
           {/* Backend Selector */}
-          {listeningBackends.length > 0 && (
+          {selectableBackends.length > 0 && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -189,69 +198,43 @@ export function Header({
                   className="gap-1 px-2 sm:px-3"
                 >
                   <Server className="w-4 h-4" />
-                  <span className="max-w-[80px] sm:max-w-[120px] truncate">
-                    {activeBackend?.name || backendT("selectBackend")}
+                  <span className="max-w-[100px] sm:max-w-[180px] truncate">
+                    {selectedBackends.length > 1 ? backendT("combinedView") : activeBackend?.name || backendT("selectBackend")}
                   </span>
+                  {selectedBackends.length > 1 && <span className="tabular-nums text-muted-foreground">{selectedBackends.length}</span>}
                   <ChevronDown className="w-3 h-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>{backendT("backendsTab")}</DropdownMenuLabel>
+              <DropdownMenuContent align="start" className="w-64">
+                <DropdownMenuLabel>{backendT("viewBackends")}</DropdownMenuLabel>
+                {listeningBackends.length > 1 && (
+                  <DropdownMenuCheckboxItem
+                    checked={allSelected || (selectedLiveCount > 0 ? "indeterminate" : false)}
+                    onSelect={event => event.preventDefault()}
+                    onCheckedChange={checked => onBackendSelectionChange(checked ? "all" : null)}
+                  >
+                    {backendT("selectAllListening")}
+                  </DropdownMenuCheckboxItem>
+                )}
                 <DropdownMenuSeparator />
-                {listeningBackends.map((backend) => {
-                  const healthStatus = backend.health?.status;
-                  const isUnhealthy = healthStatus === 'unhealthy';
-                  
-                  return (
-                    <DropdownMenuItem
-                      key={backend.id}
-                      onClick={() => onSwitchBackend(backend.id)}
-                      className={cn(
-                        "flex items-center justify-between",
-                        isUnhealthy && "text-red-600"
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "truncate",
-                            backend.is_active && "font-medium"
-                          )}
-                        >
-                          {backend.name}
-                        </span>
-                        {isUnhealthy && (
-                          <AlertTriangle className="w-3 h-3 text-red-500" />
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {!!backend.is_active && (
-                          <Badge
-                            variant="default"
-                            className={cn(
-                              "text-[10px] h-5",
-                              isUnhealthy && "bg-red-500 hover:bg-red-600"
-                            )}
-                          >
-                            {isUnhealthy ? backendT("unhealthy") : backendT("displaying")}
-                          </Badge>
-                        )}
-                        {!!backend.listening && !backend.is_active && (
-                          <Badge
-                            variant="secondary"
-                            className={cn(
-                              "text-[10px] h-5 gap-1",
-                              isUnhealthy && "bg-red-100 text-red-600 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/25"
-                            )}
-                          >
-                            <Radio className={cn("w-2 h-2", isUnhealthy && "text-red-500")} />
-                            {isUnhealthy ? backendT("unhealthy") : backendT("collecting")}
-                          </Badge>
-                        )}
-                      </div>
-                    </DropdownMenuItem>
-                  );
-                })}
+                {selectableBackends.map(backend => (
+                  <DropdownMenuCheckboxItem
+                    key={backend.id}
+                    checked={selectedIds.includes(backend.id)}
+                    onSelect={event => event.preventDefault()}
+                    onCheckedChange={checked => {
+                      const next = checked ? [...selectedIds, backend.id] : selectedIds.filter(id => id !== backend.id);
+                      if (next.length) onBackendSelectionChange(next);
+                    }}
+                  >
+                    <span className="flex-1 truncate">{backend.name}</span>
+                    {!backend.listening ? (
+                      <span className="text-xs text-muted-foreground">{backendT("notCollecting")}</span>
+                    ) : backend.health?.status === "unhealthy" && (
+                      <AlertTriangle className="size-3 text-destructive" aria-label={backendT("unhealthy")} />
+                    )}
+                  </DropdownMenuCheckboxItem>
+                ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onOpenBackendDialog}>
                   <Settings className="w-4 h-4 mr-2" />

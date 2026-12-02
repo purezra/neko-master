@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { useTheme } from "next-themes";
 import {
-  keepPreviousData,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -25,6 +24,8 @@ import {
   resolveSubView,
   resolveTab,
 } from "@/lib/tab-routing";
+import { parseBackendSelection, resolveSelectedBackends, type BackendSelection } from "@/lib/backend-selection";
+import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import {
   getCountriesQueryKey,
   getDevicesQueryKey,
@@ -33,7 +34,6 @@ import {
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket, type SummaryField } from "@/lib/websocket";
 import { useRequireAuth } from "@/lib/auth";
-import { toast } from "sonner";
 import type {
   StatsSummary,
   CountryStats,
@@ -70,6 +70,7 @@ export interface UseDashboardReturn {
   backends: Awaited<ReturnType<typeof api.getBackends>>;
   activeBackend: Awaited<ReturnType<typeof api.getBackends>>[0] | null;
   listeningBackends: Awaited<ReturnType<typeof api.getBackends>>;
+  selectedBackends: Awaited<ReturnType<typeof api.getBackends>>;
   activeBackendId: number | undefined;
   backendStatus: BackendStatus;
   backendStatusHint: string | null;
@@ -91,7 +92,7 @@ export interface UseDashboardReturn {
   setShowBackendDialog: (value: boolean) => void;
   setShowAboutDialog: (value: boolean) => void;
   handleTimeRangeChange: (range: TimeRange, preset: TimePreset) => void;
-  handleSwitchBackend: (backendId: number) => Promise<void>;
+  setBackendSelection: (selection: BackendSelection) => void;
   handleBackendChange: () => Promise<void>;
   refreshNow: (showLoading?: boolean) => Promise<void>;
 
@@ -136,6 +137,7 @@ export function useDashboard(): UseDashboardReturn {
   const [autoRefreshTick, setAutoRefreshTick] = useState(0);
   const [showBackendDialog, setShowBackendDialog] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
+  const [backendSelection, setBackendSelection] = useState<BackendSelection>(null);
 
   const stableTimeRange = useStableTimeRange(timeRange, {
     roundToMinute: isRollingTimePreset(timePreset),
@@ -182,14 +184,15 @@ export function useDashboard(): UseDashboardReturn {
   const [setupDismissed, setSetupDismissed] = useState(false);
   const needsSetup = isFirstTime && !setupDismissed;
   if (!isFirstTime && setupDismissed) setSetupDismissed(false);
-  const activeBackend = useMemo(
-    () => backends.find((backend) => backend.is_active) || backends[0] || null,
-    [backends]
-  );
   const listeningBackends = useMemo(
     () => backends.filter((backend) => backend.listening),
     [backends]
   );
+  const selectedBackends = useMemo(
+    () => resolveSelectedBackends(backends, backendSelection),
+    [backends, backendSelection],
+  );
+  const activeBackend = selectedBackends.length === 1 ? selectedBackends[0] : null;
   const activeBackendId = activeBackend?.id;
 
   // WebSocket
@@ -286,7 +289,7 @@ export function useDashboard(): UseDashboardReturn {
     queryKey: getSummaryQueryKey(activeBackendId, stableTimeRange),
     queryFn: () => api.getSummary(activeBackendId, stableTimeRange),
     enabled: !!activeBackendId && needsSummaryData && shouldUseHttpFallback,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
     refetchInterval: fallbackRefetchInterval,
     refetchIntervalInBackground: true,
   });
@@ -295,7 +298,7 @@ export function useDashboard(): UseDashboardReturn {
     queryKey: getCountriesQueryKey(activeBackendId, 50, stableTimeRange),
     queryFn: () => api.getCountries(activeBackendId, 50, stableTimeRange),
     enabled: !!activeBackendId && needsCountries && !hasWsCountries && shouldUseHttpFallback,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
     refetchInterval: needsCountries ? fallbackRefetchInterval : false,
     refetchIntervalInBackground: true,
   });
@@ -330,7 +333,10 @@ export function useDashboard(): UseDashboardReturn {
 
   // Backend Status
   const backendStatus: BackendStatus = useMemo(() => {
-    if (!activeBackend) return "unknown";
+    if (!activeBackend) {
+      if (selectedBackends.some(backend => backend.listening && backend.health?.status !== "unhealthy")) return "healthy";
+      return selectedBackends.length ? "unhealthy" : "unknown";
+    }
     if (effectiveSummaryError) return "unhealthy";
     // Prefer the live health-check result when available
     if (activeBackend.health?.status === "unhealthy") return "unhealthy";
@@ -338,7 +344,7 @@ export function useDashboard(): UseDashboardReturn {
     // Fallback: infer from listening flag
     if (activeBackend.listening) return "healthy";
     return "unhealthy";
-  }, [activeBackend, effectiveSummaryError]);
+  }, [activeBackend, effectiveSummaryError, selectedBackends]);
 
   const backendStatusHint = useMemo(() => {
     if (effectiveSummaryError) return effectiveSummaryError;
@@ -378,31 +384,6 @@ export function useDashboard(): UseDashboardReturn {
     []
   );
 
-  const handleSwitchBackend = useCallback(
-    async (backendId: number) => {
-      try {
-        await api.setActiveBackend(backendId);
-        const { data: latestBackends } = await refetchBackends();
-        await refreshNow(true);
-        
-        // Check backend health after switching (use fresh data from refetch)
-        const switchedBackend = latestBackends?.find(b => b.id === backendId);
-        if (switchedBackend?.health?.status === 'unhealthy') {
-          toast.warning(
-            dashboardT("backendUnhealthyTitle"), 
-            {
-              description: switchedBackend.health.message || dashboardT("backendUnhealthyDesc"),
-              duration: 5000,
-            }
-          );
-        }
-      } catch (err) {
-        console.error("Failed to switch backend:", err);
-      }
-    },
-    [refetchBackends, refreshNow, dashboardT]
-  );
-
   const handleBackendChange = useCallback(async () => {
     await refetchBackends();
     await refreshNow(true);
@@ -440,22 +421,25 @@ export function useDashboard(): UseDashboardReturn {
     if (target.flow) setFlowView(target.flow);
     if (target.routing) setRoutingView(target.routing);
     if (target.gateway) setGatewayView(target.gateway);
+    setBackendSelection(parseBackendSelection(params.get("backends")));
     setTabRestored(true);
   }, []);
 
   // Keep the URL in sync so tabs and sub-views stay shareable/bookmarkable.
   useEffect(() => {
     if (!tabRestored) return;
-    const query = buildTabQuery({
+    const params = new URLSearchParams(buildTabQuery({
       tab: activeTab,
       flow: activeTab === "flow" ? flowView : undefined,
       routing: activeTab === "routing" ? routingView : undefined,
       gateway: activeTab === "gateway" ? gatewayView : undefined,
-    });
+    }));
+    if (backendSelection) params.set("backends", backendSelection === "all" ? backendSelection : backendSelection.join(","));
+    const query = params.toString();
     if (window.location.search.replace(/^\?/, "") !== query) {
       window.history.replaceState(null, "", `${pathname}?${query}`);
     }
-  }, [activeTab, flowView, routingView, gatewayView, tabRestored, pathname]);
+  }, [activeTab, flowView, routingView, gatewayView, backendSelection, tabRestored, pathname]);
 
   const navigateTo = useCallback((id: string) => {
     const target = resolveTab(id);
@@ -498,6 +482,7 @@ export function useDashboard(): UseDashboardReturn {
     backends,
     activeBackend,
     listeningBackends,
+    selectedBackends,
     activeBackendId,
     backendStatus,
     backendStatusHint,
@@ -521,7 +506,7 @@ export function useDashboard(): UseDashboardReturn {
     },
     setShowAboutDialog,
     handleTimeRangeChange,
-    handleSwitchBackend,
+    setBackendSelection,
     handleBackendChange,
     refreshNow,
 

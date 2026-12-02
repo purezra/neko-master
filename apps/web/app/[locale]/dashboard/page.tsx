@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { BackendConfigDialog } from "@/components/features/backend";
 import { AboutDialog } from "@/components/common";
 import { useDashboard } from "./hooks/use-dashboard";
 import { Header } from "./components/header";
 import { Sidebar } from "./components/sidebar";
 import { Content } from "./components/content";
+import { CombinedTrafficView } from "./components/content/combined-traffic-view";
 
 export default function DashboardPage() {
   const {
@@ -29,7 +32,7 @@ export default function DashboardPage() {
     backends,
     activeBackend,
     listeningBackends,
-    activeBackendId,
+    selectedBackends,
     backendStatus,
     backendStatusHint,
     queryError,
@@ -46,7 +49,7 @@ export default function DashboardPage() {
     setShowBackendDialog,
     setShowAboutDialog,
     handleTimeRangeChange,
-    handleSwitchBackend,
+    setBackendSelection,
     handleBackendChange,
     refreshNow,
 
@@ -63,6 +66,13 @@ export default function DashboardPage() {
     backendT,
     dashboardT,
   } = useDashboard();
+  const [detailBackendId, setDetailBackendId] = useState<number>();
+  const isCombined = selectedBackends.length > 1;
+  const showCombinedTraffic = isCombined && (activeTab === "overview" || activeTab === "flow" ||
+    activeTab === "routing" || activeTab === "devices");
+  const detailBackend = activeBackend ??
+    selectedBackends.find(backend => backend.id === detailBackendId) ?? selectedBackends[0];
+  const coverageTypes = new Set(selectedBackends.map(backend => backend.type));
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -82,6 +92,7 @@ export default function DashboardPage() {
           backends={backends}
           activeBackend={activeBackend}
           listeningBackends={listeningBackends}
+          selectedBackends={selectedBackends}
           backendStatus={backendStatus}
           backendStatusHint={backendStatusHint}
           activeTab={activeTab}
@@ -90,7 +101,7 @@ export default function DashboardPage() {
           autoRefresh={autoRefresh}
           autoRefreshTick={autoRefreshTick}
           onAutoRefreshToggle={() => setAutoRefresh((prev) => !prev)}
-          onSwitchBackend={handleSwitchBackend}
+          onBackendSelectionChange={setBackendSelection}
           onOpenBackendDialog={() => setShowBackendDialog(true)}
           onRefresh={() => refreshNow(true)}
           onOpenAboutDialog={() => setShowAboutDialog(true)}
@@ -106,34 +117,70 @@ export default function DashboardPage() {
         />
 
         <div className="p-4 lg:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto">
-          {(activeBackend?.type === "dae" || activeBackend?.type === "honk") && (
-            <p className="mb-4 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">
-              {backendT(activeBackend.type === "honk" ? "honkCoverage" : "daeCoverage")}
+          {(["honk", "dae"] as const).filter(type => coverageTypes.has(type)).map(type => (
+            <p key={type} className="mb-4 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">
+              {backendT(type === "honk" ? "honkCoverage" : "daeCoverage")}
             </p>
+          ))}
+          {showCombinedTraffic ? (
+            <CombinedTrafficView
+              backends={selectedBackends}
+              tab={activeTab}
+              flow={flowView}
+              routing={routingView}
+              onFlowChange={setFlowView}
+              onRoutingChange={setRoutingView}
+              onSelectBackend={id => setBackendSelection([id])}
+              timeRange={timeRange}
+              timePreset={timePreset}
+              autoRefresh={autoRefresh}
+            />
+          ) : (
+            <>
+              {isCombined && (
+                <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={backendT("detailBackend")}>
+                  <span className="mr-1 text-sm text-muted-foreground">{backendT("detailBackend")}</span>
+                  {selectedBackends.map(backend => (
+                    <Button
+                      key={backend.id}
+                      size="sm"
+                      variant={backend.id === detailBackend?.id ? "secondary" : "outline"}
+                      aria-pressed={backend.id === detailBackend?.id}
+                      onClick={() => setDetailBackendId(backend.id)}
+                    >
+                      {backend.name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <Content
+                key={detailBackend?.id}
+                activeTab={activeTab}
+                data={data}
+                countryData={countryData}
+                error={queryError}
+                timeRange={timeRange}
+                timePreset={timePreset}
+                isLoading={isLoading}
+                countriesLoading={countriesLoading}
+                isTransitioning={isTransitioning}
+                autoRefresh={autoRefresh}
+                activeBackendId={detailBackend?.id}
+                activeBackendName={detailBackend?.name ?? ""}
+                backendStatus={isCombined && detailBackend
+                  ? detailBackend.health?.status ?? (detailBackend.listening ? "healthy" : "unhealthy")
+                  : backendStatus}
+                onNavigate={navigateTo}
+                onTimeRangeChange={handleTimeRangeChange}
+                flowView={flowView}
+                onFlowViewChange={setFlowView}
+                routingView={routingView}
+                onRoutingViewChange={setRoutingView}
+                gatewayView={gatewayView}
+                onGatewayViewChange={setGatewayView}
+              />
+            </>
           )}
-          <Content
-            activeTab={activeTab}
-            data={data}
-            countryData={countryData}
-            error={queryError}
-            timeRange={timeRange}
-            timePreset={timePreset}
-            isLoading={isLoading}
-            countriesLoading={countriesLoading}
-            isTransitioning={isTransitioning}
-            autoRefresh={autoRefresh}
-            activeBackendId={activeBackendId}
-            activeBackendName={activeBackend?.name ?? ""}
-            backendStatus={backendStatus}
-            onNavigate={navigateTo}
-            onTimeRangeChange={handleTimeRangeChange}
-            flowView={flowView}
-            onFlowViewChange={setFlowView}
-            routingView={routingView}
-            onRoutingViewChange={setRoutingView}
-            gatewayView={gatewayView}
-            onGatewayViewChange={setGatewayView}
-          />
         </div>
       </main>
 

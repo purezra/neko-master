@@ -10,7 +10,9 @@ import { useThemePalette } from "@/lib/hooks/use-theme-palette";
 import type { StatsSummary } from "@neko-master/shared";
 
 interface StatsCardsProps {
-  data: StatsSummary | null;
+  data: Pick<StatsSummary, "totalUpload" | "totalDownload" | "totalConnections"> &
+    Partial<Pick<StatsSummary, "totalDomains" | "totalRules">> | null;
+  showDimensions?: boolean;
   error?: string | null;
   backendStatus?: "healthy" | "unhealthy" | "unknown";
   isLoading?: boolean;
@@ -171,7 +173,7 @@ function PlaceholderStatCard({
   );
 }
 
-export function StatsCards({ data, backendStatus, isLoading, error, rate }: StatsCardsProps) {
+export function StatsCards({ data, backendStatus, isLoading, error, rate, showDimensions = true }: StatsCardsProps) {
   const t = useTranslations("stats");
   const locale = useLocale();
   const { palette } = useThemePalette();
@@ -193,6 +195,7 @@ export function StatsCards({ data, backendStatus, isLoading, error, rate }: Stat
       (data.totalRules || 0) === 0);
 
   const showUnavailablePlaceholder = backendStatus === "unhealthy" && summaryIsZero;
+  const gridClass = cn("grid gap-2.5 grid-cols-2", showDimensions ? "sm:grid-cols-3 lg:grid-cols-6" : "md:grid-cols-4");
 
 
   if (error && !isLoading) {
@@ -211,27 +214,35 @@ export function StatsCards({ data, backendStatus, isLoading, error, rate }: Stat
 
   if (isLoading) {
     return (
-      <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className={gridClass}>
           <PlaceholderStatCard icon={Download} label={t("totalDownload")} color={cardColors[0]} shimmer />
           <PlaceholderStatCard icon={Upload} label={t("totalUpload")} color={cardColors[1]} shimmer />
           <PlaceholderStatCard icon={Server} label={t("total")} color={cardColors[2]} shimmer />
           <PlaceholderStatCard icon={Activity} label={t("totalConnections")} color={cardColors[3]} shimmer />
-          <PlaceholderStatCard icon={Globe} label={t("domains")} color={cardColors[4]} shimmer />
-          <PlaceholderStatCard icon={Route} label={t("rules")} color={cardColors[5]} shimmer />
+          {showDimensions && (
+            <>
+              <PlaceholderStatCard icon={Globe} label={t("domains")} color={cardColors[4]} shimmer />
+              <PlaceholderStatCard icon={Route} label={t("rules")} color={cardColors[5]} shimmer />
+            </>
+          )}
       </div>
     );
   }
 
   return (
-    <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className={gridClass}>
       {showUnavailablePlaceholder ? (
         <>
           <PlaceholderStatCard icon={Download} label={t("totalDownload")} color={cardColors[0]} />
           <PlaceholderStatCard icon={Upload} label={t("totalUpload")} color={cardColors[1]} />
           <PlaceholderStatCard icon={Server} label={t("total")} color={cardColors[2]} />
           <PlaceholderStatCard icon={Activity} label={t("totalConnections")} color={cardColors[3]} />
-          <PlaceholderStatCard icon={Globe} label={t("domains")} color={cardColors[4]} />
-          <PlaceholderStatCard icon={Route} label={t("rules")} color={cardColors[5]} />
+          {showDimensions && (
+            <>
+              <PlaceholderStatCard icon={Globe} label={t("domains")} color={cardColors[4]} />
+              <PlaceholderStatCard icon={Route} label={t("rules")} color={cardColors[5]} />
+            </>
+          )}
         </>
       ) : (
         <>
@@ -273,20 +284,24 @@ export function StatsCards({ data, backendStatus, isLoading, error, rate }: Stat
             icon={Activity}
             color={cardColors[3]}
           />
-          <AnimatedStatCard
-            value={data?.totalDomains || 0}
-            formatter={formatCount}
-            label={t("domains")}
-            icon={Globe}
-            color={cardColors[4]}
-          />
-          <AnimatedStatCard
-            value={data?.totalRules || 0}
-            formatter={formatCount}
-            label={t("rules")}
-            icon={Route}
-            color={cardColors[5]}
-          />
+          {showDimensions && (
+            <>
+              <AnimatedStatCard
+                value={data?.totalDomains || 0}
+                formatter={formatCount}
+                label={t("domains")}
+                icon={Globe}
+                color={cardColors[4]}
+              />
+              <AnimatedStatCard
+                value={data?.totalRules || 0}
+                formatter={formatCount}
+                label={t("rules")}
+                icon={Route}
+                color={cardColors[5]}
+              />
+            </>
+          )}
         </>
       )}
     </div>
