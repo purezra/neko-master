@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { normalizeDaeConnections } from "./dae-api.js";
+import { describe, expect, it, vi } from "vitest";
+import { createDaeSnapshotReader, daeGet, normalizeDaeConnections } from "./dae-api.js";
 import { buildRuleName } from "./rule-name.js";
 
 const names = new Map([["g_web", "Web"], ["n_node", "Node A"]]);
@@ -46,4 +46,37 @@ describe("dae native snapshots", () => {
       .toThrow("Truncated dae connections snapshot");
     expect(() => normalizeDaeConnections({}, names)).toThrow("Invalid dae connections snapshot");
   });
+});
+
+it("shares a Honk login across full snapshots and inventory, then renews an invalidated session", async () => {
+  let logins = 0;
+  const upstream = vi.fn(async (url: string, init?: RequestInit) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/auth/login")) {
+      expect(JSON.parse(String(init?.body))).toEqual({ username: "admin", password: "pass:word" });
+      return Response.json({ token: `session-${++logins}`, expires_at: new Date(Date.now() + 60_000).toISOString() });
+    }
+    const auth = new Headers(init?.headers).get("Authorization");
+    if (pathname.endsWith("/connections")) {
+      expect(searchParams.get("detail")).toBe("full");
+      return Response.json({ tcp: [], udp: [tcp] });
+    }
+    if (pathname.endsWith("/groups")) return Response.json([]);
+    if (pathname.endsWith("/nodes")) return Response.json({ nodes: [], next_cursor: null });
+    return auth === "Bearer session-1" ? new Response(null, { status: 401 }) : Response.json({ ok: true });
+  });
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const gateway = { url: "http://honk.test", token: "admin:pass:word", type: "honk" as const };
+    const reader = createDaeSnapshotReader(gateway);
+    const signal = new AbortController().signal;
+    const [snapshot] = await Promise.all([reader(signal), reader(signal)]);
+    expect(snapshot.connections[0]).toMatchObject({ upload: 123, metadata: { type: "honk", network: "udp" } });
+    expect(logins).toBe(1);
+    expect(await Promise.all([daeGet(gateway, "version"), daeGet(gateway, "version")]))
+      .toEqual([{ ok: true }, { ok: true }]);
+    expect(logins).toBe(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

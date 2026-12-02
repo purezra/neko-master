@@ -64,6 +64,7 @@ describe("gateway collector restart baseline (issue #50)", () => {
     stop?.();
     stop = null;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     if (wss) {
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((r) => wss!.close(() => r()));
@@ -142,6 +143,33 @@ describe("gateway collector restart baseline (issue #50)", () => {
       // still add one connection.
       { up: 50, down: 0, conns: 1 },
     ]);
+  });
+
+  it("baselines Honk connections without timestamps in the first snapshot", async () => {
+    const backendId = 9051;
+    const spy = vi.spyOn(realtimeStore, "recordTraffic");
+    let samples = 0;
+    const connection = { src: "192.0.2.1:50000", dst: "198.51.100.1:443", outbound: "direct" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/groups")) return Response.json([]);
+      if (url.includes("/nodes?")) return Response.json({ nodes: [] });
+      samples++;
+      return Response.json({
+        tcp: [
+          { ...connection, id: "existing", upload_bytes: samples === 1 ? "9000" : "9050" },
+          ...(samples === 1 ? [] : [{ ...connection, id: "new", upload_bytes: "10" }]),
+        ],
+        udp: [],
+      });
+    }));
+    const collector = createCollector(fakeDb, "http://honk.test", undefined, undefined, undefined, backendId, "honk");
+    stop = () => collector.disconnect();
+    collector.connect();
+
+    await vi.waitFor(() => expect(recordedBytes(spy, backendId)).toEqual([
+      { up: 50, down: 0, conns: 0 },
+      { up: 10, down: 0, conns: 1 },
+    ]), { timeout: 4000 });
   });
 });
 

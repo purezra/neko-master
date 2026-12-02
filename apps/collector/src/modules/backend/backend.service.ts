@@ -18,7 +18,7 @@ import type {
   CreateBackendResult,
   RotateAgentTokenResult,
 } from './backend.types.js';
-import { isAgentBackendUrl } from '@neko-master/shared';
+import { isAgentBackendUrl, isNativeGatewayType } from '@neko-master/shared';
 import { loadClickHouseConfig, runClickHouseQuery } from '../clickhouse/clickhouse.config.js';
 import type { ClickHouseConfig } from '../clickhouse/clickhouse.config.js';
 
@@ -556,13 +556,13 @@ export class BackendService {
   async testConnection(input: TestConnectionInput): Promise<TestConnectionResult> {
     const { url, token, type = 'clash' } = input;
 
-    if (type === 'dae') {
+    if (isNativeGatewayType(type)) {
       try {
-        const version = await daeGet<{ engine?: { name?: string; version?: string } }>({ url, token }, 'version');
-        if (version.engine?.name !== 'dae') {
-          return { success: false, message: 'Expected a dae native API' };
+        const version = await daeGet<{ engine?: { name?: string; version?: string } }>({ url, token, type }, 'version');
+        if (version.engine?.name !== type) {
+          return { success: false, message: `Expected a ${type} native API` };
         }
-        return { success: true, message: `dae ${version.engine.version || ''} connected`.trim() };
+        return { success: true, message: `${type} ${version.engine.version || ''} connected`.trim() };
       } catch (error) {
         return { success: false, message: describeGatewayError(error) };
       }

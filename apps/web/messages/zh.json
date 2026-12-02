@@ -183,7 +183,7 @@
     "noNodes": "没有匹配的代理节点。",
     "readOnly": "演示模式下仅支持查看，节点切换和检测已禁用。",
     "noBackend": "请先添加并选择一个网关。",
-    "unsupported": "连接排查支持直连 Clash / OpenClash / Mihomo 网关。直连 dae 支持只读排查。",
+    "unsupported": "诊断支持直连的 Clash / OpenClash / Mihomo 和 sing-box，以及 dae 和 Honk 的只读诊断。",
     "loadFailed": "读取网关数据失败，请检查地址、API 密钥与网络连接后重试。"
   },
   "dashboard": {
@@ -597,6 +597,10 @@
     "tokenPlaceholder": "可选，如有设置请填写",
     "tokenRequiredPlaceholder": "必填",
     "typeDae": "dae / Doona",
+    "typeHonk": "Honk / Doona",
+    "typeSingBox": "sing-box",
+    "tokenPlaceholderHonk": "Doona 用户名:密码，或 Honk API Token",
+    "honkCoverage": "Honk 流量统计覆盖采集到的用户态 TCP 和 UDP 连接，内核直通和采样间隔内结束的连接可能未计入。",
     "tokenPlaceholderDae": "填写 Doona 使用的 dae API Token",
     "daeCoverage": "dae 的流量统计覆盖采集到的用户态 TCP 连接。UDP 和内核直连流量不计入设备、域名和节点流量。",
     "tokenPlaceholderSurge": "Surge API Key (x-key)",
@@ -1174,7 +1178,7 @@
     "showcaseTitle": "管理员可见",
     "showcaseHint": "错误日志仅管理员可见，请登录管理员账号查看。",
     "unsupportedTitle": "当前后端不支持错误日志",
-    "unsupportedHint": "错误日志支持直连的 Clash / OpenClash 和 dae 网关。",
+    "unsupportedHint": "错误日志支持直连的 Clash / OpenClash、dae、Honk 和 sing-box 后端。",
     "loadFailed": "错误日志加载失败。",
     "retry": "重试",
     "exporting": "导出中…",

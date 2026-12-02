@@ -3,7 +3,11 @@
  * 用于处理 Clash/Surge 后端的通用逻辑
  */
 
-export type BackendType = 'clash' | 'surge' | 'dae';
+export type BackendType = 'clash' | 'surge' | 'dae' | 'honk' | 'sing-box';
+
+export function isNativeGatewayType(type?: BackendType): type is 'dae' | 'honk' {
+  return type === 'dae' || type === 'honk';
+}
 
 export interface BackendConfig {
   id: number;

@@ -1,6 +1,6 @@
 import './shared/utils/initialize-logger.js';
 import path from 'path';
-import { isAgentBackendUrl } from '@neko-master/shared';
+import { isAgentBackendUrl, isNativeGatewayType } from '@neko-master/shared';
 
 import { StatsDatabase, BackendConfig } from './modules/db/db.js';
 import { createCollector, GatewayCollector } from './modules/collector/gateway.collector.js';
@@ -237,7 +237,7 @@ function startCollector(backend: BackendConfig) {
   } else {
     // Clash streams snapshots over WebSocket, dae serves them over HTTP.
     let url = backend.url;
-    if (backend.type !== 'dae') {
+    if (!isNativeGatewayType(backend.type)) {
       url = url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://');
       if (!url.endsWith('/connections')) url = `${url}/connections`;
     }

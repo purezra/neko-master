@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyError } from 'fastify';
-import { DIAGNOSTIC_SERVICE_IDS, isAgentBackendUrl } from '@neko-master/shared';
+import { DIAGNOSTIC_SERVICE_IDS, isAgentBackendUrl, isNativeGatewayType } from '@neko-master/shared';
 import type { DiagnosticServiceId } from '@neko-master/shared';
 import { DiagnosticsService } from './diagnostics.service.js';
 
@@ -19,9 +19,9 @@ export const diagnosticsController: FastifyPluginAsync = async (fastify) => {
     const backend = fastify.db.getBackend(backendId);
     if (!backend) return reply.code(404).send({ error: 'Backend not found' });
     if (backend.type === 'surge' || isAgentBackendUrl(backend.url)) {
-      return reply.code(409).send({ error: 'Diagnostics requires a directly connected Clash/Mihomo or dae backend' });
+      return reply.code(409).send({ error: 'Diagnostics requires a directly connected Clash/Mihomo, sing-box, dae or Honk backend' });
     }
-    if (request.method !== 'GET' && (backend.type === 'dae' || fastify.authService.isShowcaseMode())) {
+    if (request.method !== 'GET' && (isNativeGatewayType(backend.type) || fastify.authService.isShowcaseMode())) {
       return reply.code(403).send({ error: 'Gateway control is disabled for this backend' });
     }
     reply.header('Cache-Control', 'no-store');
@@ -38,7 +38,7 @@ export const diagnosticsController: FastifyPluginAsync = async (fastify) => {
   fastify.get('/proxies', { schema: { querystring: querySchema } }, async (request) => {
     const { backendId } = request.query as { backendId: number };
     const backend = fastify.db.getBackend(backendId)!;
-    return { ...await service.configuration(backend), canControl: backend.type === 'clash' && !fastify.authService.isShowcaseMode() };
+    return { ...await service.configuration(backend), canControl: !isNativeGatewayType(backend.type) && !fastify.authService.isShowcaseMode() };
   });
   fastify.get('/healthcheck', { schema: { querystring: querySchema } }, async (request) => {
     const { backendId } = request.query as { backendId: number };

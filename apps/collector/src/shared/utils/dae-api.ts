@@ -3,7 +3,7 @@ import { buildGatewayHeaders, getGatewayBaseUrl } from "@neko-master/shared";
 import type { Connection, ConnectionsData } from "@neko-master/shared";
 import { gatewayFetch } from "./gateway-fetch.js";
 
-type DaeGateway = { url: string; token?: string };
+type NativeGateway = { url: string; token?: string; type?: "dae" | "honk" };
 type DaeNode = {
   id: string;
   name: string;
@@ -19,21 +19,84 @@ type DaeGroup = {
 };
 type DaeRule = { expression: string; outbound: string; must: boolean };
 
-export async function daeGet<T>(gateway: DaeGateway, path: string, signal?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(5_000);
-  const response = await gatewayFetch(`${getGatewayBaseUrl(gateway.url)}/api/v1/${path}`, {
-    headers: buildGatewayHeaders({ type: "dae", token: gateway.token || "" }),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+type HonkSession = { token: string; expiresAt: number };
+const honkSessions = new Map<string, Promise<HonkSession>>();
+
+async function loginHonk(baseUrl: string, credential: string, separator: number): Promise<HonkSession> {
+  const response = await gatewayFetch(`${baseUrl}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: credential.slice(0, separator), password: credential.slice(separator + 1) }),
+    signal: AbortSignal.timeout(5_000),
     redirect: "error",
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`dae ${path.split("?")[0]} returned HTTP ${response.status}`);
+    throw new Error(`Honk login returned HTTP ${response.status}`);
+  }
+  const { token, expires_at } = await response.json() as { token?: string; expires_at?: string };
+  const expiresAt = Date.parse(expires_at ?? "");
+  if (!token || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    throw new Error("Invalid Honk login response");
+  }
+  return { token, expiresAt };
+}
+
+// Share one session across polling, inventory and logs. Back off after failed logins.
+function startHonkSession(key: string, baseUrl: string, credential: string, separator: number) {
+  if (honkSessions.size >= 32 && !honkSessions.has(key)) {
+    const oldest = honkSessions.keys().next().value;
+    if (oldest !== undefined) honkSessions.delete(oldest);
+  }
+  const session = loginHonk(baseUrl, credential, separator).catch(error => {
+    setTimeout(() => {
+      if (honkSessions.get(key) === session) honkSessions.delete(key);
+    }, 60_000).unref();
+    throw error;
+  });
+  honkSessions.set(key, session);
+  return session;
+}
+
+export async function nativeGatewayFetch(
+  gateway: NativeGateway, path: string, signal?: AbortSignal, extraHeaders?: Record<string, string>,
+): Promise<Response> {
+  const baseUrl = getGatewayBaseUrl(gateway.url);
+  const type = gateway.type ?? "dae";
+  const credential = gateway.token ?? "";
+  const request = (token: string) => gatewayFetch(`${baseUrl}/api/v1/${path}`, {
+    headers: buildGatewayHeaders({ type, token }, extraHeaders),
+    signal,
+    redirect: "error",
+  });
+  const separator = credential.indexOf(":");
+  if (type !== "honk" || separator <= 0) return request(credential);
+
+  const key = JSON.stringify([baseUrl, credential]);
+  const current = () => honkSessions.get(key) ?? startHonkSession(key, baseUrl, credential, separator);
+  const session = current();
+  const auth = await session;
+  if (auth.expiresAt <= Date.now() && honkSessions.get(key) === session) honkSessions.delete(key);
+  const active = current();
+  const response = await request((await active).token);
+  if (response.status !== 401 || signal?.aborted) return response;
+
+  await response.body?.cancel();
+  if (honkSessions.get(key) === active) honkSessions.delete(key);
+  return request((await current()).token);
+}
+
+export async function daeGet<T>(gateway: NativeGateway, path: string, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(5_000);
+  const response = await nativeGatewayFetch(gateway, path, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`${gateway.type ?? "dae"} ${path.split("?")[0]} returned HTTP ${response.status}`);
   }
   return await response.json() as T;
 }
 
-async function readPages<T>(gateway: DaeGateway, resource: string, signal?: AbortSignal): Promise<T[]> {
+async function readPages<T>(gateway: NativeGateway, resource: string, signal?: AbortSignal): Promise<T[]> {
   const rows: T[] = [];
   const cursors = new Set<string>();
   let cursor: string | null = null;
@@ -57,7 +120,7 @@ function outboundName(name: string): string {
   return name;
 }
 
-export async function getDaeInventory(gateway: DaeGateway, signal?: AbortSignal) {
+export async function getDaeInventory(gateway: NativeGateway, signal?: AbortSignal) {
   const [groups, nodes] = await Promise.all([
     daeGet<DaeGroup[]>(gateway, "groups", signal),
     readPages<DaeNode>(gateway, "nodes", signal),
@@ -78,7 +141,7 @@ export async function getDaeInventory(gateway: DaeGateway, signal?: AbortSignal)
   return { names, nodes, proxies };
 }
 
-export async function getDaeProviders(gateway: DaeGateway) {
+export async function getDaeProviders(gateway: NativeGateway) {
   const [providers, { nodes }] = await Promise.all([
     readPages<{ id: string; name: string; updated_at: string | null }>(gateway, "providers"),
     getDaeInventory(gateway),
@@ -90,10 +153,10 @@ export async function getDaeProviders(gateway: DaeGateway) {
   }]));
 }
 
-export async function getDaeRules(gateway: DaeGateway) {
+export async function getDaeRules(gateway: NativeGateway) {
   const { rules } = await daeGet<{ rules: DaeRule[] }>(gateway, "rules");
   return rules.map(rule => ({
-    type: "dae",
+    type: gateway.type ?? "dae",
     payload: rule.expression,
     proxy: outboundName(rule.must ? rule.outbound.replace(/\(.*\)$/, "") : rule.outbound),
     size: 0,
@@ -116,7 +179,9 @@ function counter(value: unknown): number {
   return bytes;
 }
 
-export function normalizeDaeConnections(data: unknown, names: ReadonlyMap<string, string>): ConnectionsData {
+export function normalizeDaeConnections(
+  data: unknown, names: ReadonlyMap<string, string>, type: "dae" | "honk" = "dae",
+): ConnectionsData {
   if (!data || typeof data !== "object" || !("tcp" in data) || !Array.isArray(data.tcp)
     || !("udp" in data) || !Array.isArray(data.udp)) {
     throw new Error("Invalid dae connections snapshot");
@@ -142,7 +207,7 @@ export function normalizeDaeConnections(data: unknown, names: ReadonlyMap<string
         .filter(name => name !== outbound);
       chains.push(outbound);
       const rule = typeof row.rule_expression === "string" && row.rule_expression
-        ? { rule: "dae", rulePayload: row.rule_expression }
+        ? { rule: type, rulePayload: row.rule_expression }
         : { rule: outbound, rulePayload: "" };
       connections.push({
         id: row.id,
@@ -153,7 +218,7 @@ export function normalizeDaeConnections(data: unknown, names: ReadonlyMap<string
         providerChains: [],
         ...rule,
         metadata: {
-          network, type: "dae", sourceIP: src[0], sourcePort: src[1],
+          network, type, sourceIP: src[0], sourcePort: src[1],
           destinationIP: dst[0], destinationPort: dst[1], sourceGeoIP: null,
           destinationGeoIP: null, sourceIPASN: "", destinationIPASN: "",
           inboundIP: "", inboundPort: "", inboundName: "", inboundUser: "",
@@ -168,11 +233,12 @@ export function normalizeDaeConnections(data: unknown, names: ReadonlyMap<string
   return { connections, uploadTotal: 0, downloadTotal: 0 };
 }
 
-export function createDaeSnapshotReader(gateway: DaeGateway) {
+export function createDaeSnapshotReader(gateway: NativeGateway) {
   let names: ReadonlyMap<string, string> = new Map();
   let refreshAt = 0;
   return async (signal: AbortSignal): Promise<ConnectionsData> => {
-    const data = await daeGet(gateway, "connections?type=all&limit=1000", signal);
+    const detail = gateway.type === "honk" ? "&detail=full" : "";
+    const data = await daeGet(gateway, `connections?type=all&limit=1000${detail}`, signal);
     if (Date.now() >= refreshAt) {
       try {
         names = (await getDaeInventory(gateway, signal)).names;
@@ -180,9 +246,9 @@ export function createDaeSnapshotReader(gateway: DaeGateway) {
       } catch (error) {
         if (signal.aborted) throw error;
         refreshAt = Date.now() + 10_000;
-        console.warn("[dae] Failed to resolve proxy names:", error);
+        console.warn(`[${gateway.type ?? "dae"}] Failed to resolve proxy names:`, error);
       }
     }
-    return normalizeDaeConnections(data, names);
+    return normalizeDaeConnections(data, names, gateway.type);
   };
 }

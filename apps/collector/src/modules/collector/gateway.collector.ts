@@ -1,12 +1,12 @@
 import WebSocket from "ws";
-import type { ConnectionsData } from "@neko-master/shared";
+import { isNativeGatewayType, type BackendType, type ConnectionsData } from "@neko-master/shared";
 import { StatsDatabase } from "../db/db.js";
 import { GeoIPService } from "../geo/geo.service.js";
 import { TrafficWriteError } from "../clickhouse/clickhouse.writer.js";
 import { realtimeStore } from "../realtime/realtime.store.js";
 import { calculateBackoffDelay } from "../../shared/utils/backoff.js";
 import { BatchBuffer } from "./batch-buffer.js";
-import { isPreexistingConnection } from "./connection-baseline.js";
+import { isPreexistingConnection, parseConnectionStartMs } from "./connection-baseline.js";
 import { gatewayWsTlsOptions } from "../../shared/utils/gateway-fetch.js";
 import { createDaeSnapshotReader } from "../../shared/utils/dae-api.js";
 
@@ -290,11 +290,12 @@ export function createCollector(
   geoService?: GeoIPService,
   onTrafficUpdate?: () => void,
   backendId?: number, // Backend ID for data isolation
-  type?: "clash" | "dae",
+  type?: Exclude<BackendType, "surge">,
 ) {
   const id = backendId || 0;
   const activeConnections = new Map<string, TrackedConnection>();
   const startedAt = Date.now();
+  let firstSnapshot = true;
   const batchBuffer = new BatchBuffer();
   let lastBroadcastTime = 0;
   const broadcastThrottleMs = 500;
@@ -457,7 +458,7 @@ export function createCollector(
   const collector = new GatewayCollector(id, {
     url,
     token,
-    snapshotReader: type === "dae" ? createDaeSnapshotReader({ url, token }) : undefined,
+    snapshotReader: isNativeGatewayType(type) ? createDaeSnapshotReader({ url, token, type }) : undefined,
     onData: (data) => {
       // Validate data format - be more lenient
       if (!data) {
@@ -479,6 +480,9 @@ export function createCollector(
       }
 
       const now = Date.now();
+      // Honk omits start times when a connection has no retained flow record.
+      const baselineUnknownStarts = firstSnapshot && type === "honk";
+      firstSnapshot = false;
       realtimeStore.recentConnections.observe(id, data.connections, now);
       const currentIds = new Set(
         data.connections.map((c) => c?.id).filter(Boolean),
@@ -518,7 +522,8 @@ export function createCollector(
           // New connection - track it and record initial traffic. Connections
           // opened before this collector started only set a baseline: their
           // cumulative counters predate us (issue #50).
-          const preexisting = isPreexistingConnection(conn.start, startedAt);
+          const preexisting = isPreexistingConnection(conn.start, startedAt)
+            || (baselineUnknownStarts && parseConnectionStartMs(conn.start) === null);
           const hasInitialTraffic =
             !preexisting && (conn.upload > 0 || conn.download > 0);
           if (preexisting) baselinedConnections++;

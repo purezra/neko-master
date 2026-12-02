@@ -183,7 +183,7 @@
     "noNodes": "No matching proxy nodes.",
     "readOnly": "Showcase mode is read-only. Switching and testing are disabled.",
     "noBackend": "Add and select a gateway first.",
-    "unsupported": "Diagnostics supports directly connected Clash / OpenClash / Mihomo gateways and read-only diagnostics for directly connected dae.",
+    "unsupported": "Diagnostics supports directly connected Clash / OpenClash / Mihomo and sing-box, plus read-only diagnostics for dae and Honk.",
     "loadFailed": "Could not read gateway data. Check its address, API secret and connectivity, then retry."
   },
   "dashboard": {
@@ -597,6 +597,10 @@
     "tokenPlaceholder": "Optional, if set please fill in",
     "tokenRequiredPlaceholder": "Required",
     "typeDae": "dae / Doona",
+    "typeHonk": "Honk / Doona",
+    "typeSingBox": "sing-box",
+    "tokenPlaceholderHonk": "Doona username:password or Honk API token",
+    "honkCoverage": "Honk totals cover sampled userspace TCP and UDP connections. Kernel-bypassed flows and connections that end between samples may be omitted.",
     "tokenPlaceholderDae": "Enter the dae API token used by Doona",
     "daeCoverage": "dae traffic totals cover sampled userspace TCP connections. UDP and kernel-direct traffic are excluded from device, domain and node totals.",
     "tokenPlaceholderSurge": "Surge API Key (x-key)",
@@ -1174,7 +1178,7 @@
     "showcaseTitle": "Admins only",
     "showcaseHint": "Error logs are visible to administrators only. Please sign in with an admin account.",
     "unsupportedTitle": "Error logs unavailable for this backend",
-    "unsupportedHint": "Error logs are available for directly connected Clash / OpenClash and dae gateways.",
+    "unsupportedHint": "Error logs are available for directly connected Clash / OpenClash, dae, Honk and sing-box gateways.",
     "loadFailed": "Failed to load error logs.",
     "retry": "Retry",
     "exporting": "Exporting…",

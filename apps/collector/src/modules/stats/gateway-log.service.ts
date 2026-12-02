@@ -6,6 +6,8 @@ import type {
 import type { StatsDatabase } from '../db/db.js';
 import type { GatewayLogFilters } from '../../database/repositories/gateway-log.repository.js';
 
+export type GatewayLogEngine = 'dae' | 'honk' | 'sing-box' | 'openclash';
+
 export const GATEWAY_LOG_MAX_RANGE_DAYS = 31;
 export const GATEWAY_LOG_DEFAULT_LIMIT = 100;
 export const GATEWAY_LOG_MAX_LIMIT = 500;
@@ -43,7 +45,7 @@ export class GatewayLogService {
     params: GatewayLogQueryParams,
     format: 'json' | 'md',
     limit: number,
-    engine: 'dae' | 'openclash' = 'openclash',
+    engine: GatewayLogEngine = 'openclash',
   ): GatewayLogExport {
     const filters: GatewayLogFilters = { ...params };
     const total = this.db.repos.gatewayLog.count(filters);
@@ -126,7 +128,7 @@ export interface MarkdownReportInput {
   total: number;
   entries: GatewayLogEntry[];
   summary: GatewayLogSummary;
-  engine?: 'dae' | 'openclash';
+  engine?: GatewayLogEngine;
 }
 
 /**
@@ -139,7 +141,7 @@ export function renderGatewayLogMarkdown(input: MarkdownReportInput): string {
   const push = (...rows: string[]) => lines.push(...rows);
 
   push(
-    `# ${input.engine === 'dae' ? 'dae' : 'OpenClash'} 错误日志报告`,
+    `# ${input.engine === 'openclash' || !input.engine ? 'OpenClash' : input.engine === 'honk' ? 'Honk' : input.engine} 错误日志报告`,
     '',
     `- 后端：${input.backendName}（ID: ${input.backendId}）`,
     `- 时间范围（UTC）：${input.start} ~ ${input.end}`,

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
   GatewayLogService,
+  type GatewayLogEngine,
   GATEWAY_LOG_DEFAULT_LIMIT,
   GATEWAY_LOG_EXPORT_MAX_LIMIT,
   GATEWAY_LOG_MAX_LIMIT,
@@ -38,7 +39,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
   const prepare = (
     request: FastifyRequest,
     reply: FastifyReply,
-  ): { query: GatewayLogQuery; backendName: string; engine: 'dae' | 'openclash' } | null => {
+  ): { query: GatewayLogQuery; backendName: string; engine: GatewayLogEngine } | null => {
     if (app.authService.isShowcaseMode()) {
       reply.status(403).send({ error: 'Gateway logs are unavailable in showcase mode' });
       return null;
@@ -58,7 +59,7 @@ export const gatewayLogController: FastifyPluginAsync = async (app) => {
     query.start = new Date(query.start).toISOString();
     query.end = new Date(query.end).toISOString();
     reply.header('Cache-Control', 'no-store');
-    return { query, backendName: backend.name, engine: backend.type === 'dae' ? 'dae' : 'openclash' };
+    return { query, backendName: backend.name, engine: backend.type === 'clash' || backend.type === 'surge' ? 'openclash' : backend.type };
   };
 
   app.get('/', {

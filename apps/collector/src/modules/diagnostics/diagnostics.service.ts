@@ -1,5 +1,5 @@
 import type { BackendType, DiagnosticProxy, DiagnosticNode, DiagnosticHealthState } from '@neko-master/shared';
-import { buildGatewayHeaders, getGatewayBaseUrl } from '@neko-master/shared';
+import { buildGatewayHeaders, getGatewayBaseUrl, isNativeGatewayType } from '@neko-master/shared';
 import { gatewayFetch } from '../../shared/utils/gateway-fetch.js';
 import { getDaeInventory } from '../../shared/utils/dae-api.js';
 
@@ -38,8 +38,8 @@ export class DiagnosticsService {
   }
 
   async configuration(backend: Gateway): Promise<{ proxies: Record<string, DiagnosticProxy>; nodes: DiagnosticNode[] }> {
-    if (backend.type === 'dae') {
-      const { proxies, nodes } = await getDaeInventory(backend, this.shutdown.signal);
+    if (isNativeGatewayType(backend.type)) {
+      const { proxies, nodes } = await getDaeInventory({ ...backend, type: backend.type }, this.shutdown.signal);
       return { proxies, nodes: nodes.map(node => ({
         id: node.id, name: node.name, type: node.protocol,
       })) };

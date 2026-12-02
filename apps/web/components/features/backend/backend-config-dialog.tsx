@@ -61,7 +61,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn, formatBytes, formatNumber } from "@/lib/utils";
 import { api, type GeoLookupConfig, type GeoLookupProvider } from "@/lib/api";
-import { isAgentBackendUrl, type BackendType } from "@neko-master/shared";
+import { isAgentBackendUrl, isNativeGatewayType, type BackendType } from "@neko-master/shared";
 import { toast } from "sonner";
 import { BackendVerifyAnimation } from "@/components/features/backend/backend-verify-animation";
 import { BackendListSkeleton } from "@/components/ui/insight-skeleton";
@@ -352,7 +352,14 @@ interface AgentGatewayConfig {
 }
 
 function getDefaultGatewayPort(type: BackendType): string {
-  return type === "dae" ? "9527" : type === "surge" ? "9091" : "9090";
+  return isNativeGatewayType(type) ? "9527" : type === "surge" ? "9091" : "9090";
+}
+
+function getGatewayTokenPlaceholder(type: BackendType) {
+  if (type === "honk") return "tokenPlaceholderHonk";
+  if (type === "dae") return "tokenPlaceholderDae";
+  if (type === "surge") return "tokenPlaceholderSurge";
+  return "tokenPlaceholder";
 }
 
 function getDefaultAgentGatewayConfig(type: BackendType): AgentGatewayConfig {
@@ -1509,7 +1516,7 @@ export function BackendConfigDialog({
                               className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                             >
                               <option value="direct">{t("modeDirect")}</option>
-                              <option value="agent" disabled={editFormData.type === "dae"}>{t("modeAgent")}</option>
+                              <option value="agent" disabled={isNativeGatewayType(editFormData.type) || editFormData.type === "sing-box"}>{t("modeAgent")}</option>
                             </select>
                           </div>
                         </div>
@@ -1528,7 +1535,7 @@ export function BackendConfigDialog({
                                 setEditFormData({
                                   ...editFormData,
                                   type: e.target.value as BackendType,
-                                  port: e.target.value === "dae" ? "9527" : editFormData.port,
+                                  port: getDefaultGatewayPort(e.target.value as BackendType),
                                 })
                               }
                               className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -1536,6 +1543,8 @@ export function BackendConfigDialog({
                               <option value="clash">Clash / Mihomo</option>
                               <option value="surge">Surge</option>
                               <option value="dae" disabled={editFormData.mode === "agent"}>{t("typeDae")}</option>
+                              <option value="honk" disabled={editFormData.mode === "agent"}>{t("typeHonk")}</option>
+                              <option value="sing-box" disabled={editFormData.mode === "agent"}>{t("typeSingBox")}</option>
                             </select>
                           </div>
                           {editFormData.mode === "direct" && (
@@ -1605,13 +1614,11 @@ export function BackendConfigDialog({
                               })
                             }
                             placeholder={
-                              backend.hasToken
+                              backend.hasToken && backend.type === editFormData.type
                                 ? t("tokenKeepPlaceholder")
                                 : editFormData.mode === "agent"
                                   ? t("tokenRequiredPlaceholder")
-                                  : editFormData.type === "surge"
-                                    ? t("tokenPlaceholderSurge")
-                                    : t("tokenPlaceholder")
+                                  : t(getGatewayTokenPlaceholder(editFormData.type))
                             }
                             className="h-9 mt-1"
                           />
@@ -1652,8 +1659,8 @@ export function BackendConfigDialog({
                                 ? t("modeAgent")
                                 : t("modeDirect")}
                             </span>
-                            {backend.type === "dae" ? (
-                              <span className="text-xs text-muted-foreground">{t("typeDae")}</span>
+                            {isNativeGatewayType(backend.type) || backend.type === "sing-box" ? (
+                              <span className="text-xs text-muted-foreground">{t(backend.type === "honk" ? "typeHonk" : backend.type === "sing-box" ? "typeSingBox" : "typeDae")}</span>
                             ) : (
                               <div
                                 className="w-4 h-4 rounded-sm bg-white/90 flex items-center justify-center p-0.5"
@@ -1874,7 +1881,7 @@ export function BackendConfigDialog({
                             className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <option value="direct">{t("modeDirect")}</option>
-                            <option value="agent" disabled={formData.type === "dae"}>{t("modeAgent")}</option>
+                            <option value="agent" disabled={isNativeGatewayType(formData.type) || formData.type === "sing-box"}>{t("modeAgent")}</option>
                           </select>
                         </div>
                       </div>
@@ -1897,7 +1904,7 @@ export function BackendConfigDialog({
                                 ...formData,
                                 type: nextType,
                                 port:
-                                  nextType === "dae" || formData.type === "dae"
+                                  isNativeGatewayType(nextType) || isNativeGatewayType(formData.type)
                                     ? nextDefaultPort
                                     : formData.port,
                                 agentGatewayPort:
@@ -1911,6 +1918,8 @@ export function BackendConfigDialog({
                             <option value="clash">Clash / Mihomo</option>
                             <option value="surge">Surge</option>
                             <option value="dae" disabled={formData.mode === "agent"}>{t("typeDae")}</option>
+                            <option value="honk" disabled={formData.mode === "agent"}>{t("typeHonk")}</option>
+                            <option value="sing-box" disabled={formData.mode === "agent"}>{t("typeSingBox")}</option>
                           </select>
                         </div>
                         {formData.mode === "direct" && (
@@ -1973,9 +1982,7 @@ export function BackendConfigDialog({
                               setFormData({ ...formData, token: e.target.value })
                             }
                             placeholder={
-                              formData.type === "surge"
-                                ? t("tokenPlaceholderSurge")
-                                : t("tokenPlaceholder")
+                              t(getGatewayTokenPlaceholder(formData.type))
                             }
                             className="h-9 mt-1"
                           />
@@ -2558,7 +2565,7 @@ export function BackendConfigDialog({
                   }
                   className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   <option value="direct">{t("modeDirect")}</option>
-                  <option value="agent" disabled={editFormData.type === "dae"}>{t("modeAgent")}</option>
+                  <option value="agent" disabled={isNativeGatewayType(editFormData.type) || editFormData.type === "sing-box"}>{t("modeAgent")}</option>
                 </select>
               </div>
             </div>
@@ -2573,13 +2580,19 @@ export function BackendConfigDialog({
                 <select
                   value={editFormData.type}
                   onChange={(e) =>
-                    setEditFormData({ ...editFormData, type: e.target.value as BackendType })
+                    setEditFormData({
+                      ...editFormData,
+                      type: e.target.value as BackendType,
+                      port: getDefaultGatewayPort(e.target.value as BackendType),
+                    })
                   }
                   disabled
                   className="h-9 mt-1 w-full rounded-md border border-input bg-muted px-3 py-1 text-sm text-muted-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed">
                   <option value="clash">Clash / Mihomo</option>
                   <option value="surge">Surge</option>
                   <option value="dae" disabled={editFormData.mode === "agent"}>{t("typeDae")}</option>
+                  <option value="honk" disabled={editFormData.mode === "agent"}>{t("typeHonk")}</option>
+                  <option value="sing-box" disabled={editFormData.mode === "agent"}>{t("typeSingBox")}</option>
                 </select>
               </div>
               {editFormData.mode === "direct" && (
@@ -2644,11 +2657,9 @@ export function BackendConfigDialog({
                     })
                   }
                   placeholder={
-                    editingBackend?.hasToken
+                    editingBackend?.hasToken && editingBackend.type === editFormData.type
                       ? t("tokenKeepPlaceholder")
-                      : editFormData.type === "surge"
-                        ? t("tokenPlaceholderSurge")
-                        : t("tokenPlaceholder")
+                      : t(getGatewayTokenPlaceholder(editFormData.type))
                   }
                   className="h-9 mt-1"
                 />
@@ -2703,7 +2714,7 @@ export function BackendConfigDialog({
                   }
                   className="h-9 mt-1 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   <option value="direct">{t("modeDirect")}</option>
-                  <option value="agent" disabled={formData.type === "dae"}>{t("modeAgent")}</option>
+                  <option value="agent" disabled={isNativeGatewayType(formData.type) || formData.type === "sing-box"}>{t("modeAgent")}</option>
                 </select>
               </div>
             </div>
@@ -2721,7 +2732,7 @@ export function BackendConfigDialog({
                       ...formData,
                       type: nextType,
                       port:
-                        nextType === "dae" || formData.type === "dae"
+                        isNativeGatewayType(nextType) || isNativeGatewayType(formData.type)
                           ? nextDefaultPort
                           : formData.port,
                       agentGatewayPort:
@@ -2734,6 +2745,8 @@ export function BackendConfigDialog({
                   <option value="clash">Clash / Mihomo</option>
                   <option value="surge">Surge</option>
                   <option value="dae" disabled={formData.mode === "agent"}>{t("typeDae")}</option>
+                  <option value="honk" disabled={formData.mode === "agent"}>{t("typeHonk")}</option>
+                  <option value="sing-box" disabled={formData.mode === "agent"}>{t("typeSingBox")}</option>
                 </select>
               </div>
               {formData.mode === "direct" && (
@@ -2776,7 +2789,7 @@ export function BackendConfigDialog({
                     value={formData.token}
                     onChange={(e) => setFormData({ ...formData, token: e.target.value })}
                     placeholder={
-                      formData.type === "dae" ? t("tokenPlaceholderDae") : formData.type === "surge" ? t("tokenPlaceholderSurge") : t("tokenPlaceholder")
+                      t(getGatewayTokenPlaceholder(formData.type))
                     }
                     className="h-9 mt-1"
                   />

@@ -11,7 +11,7 @@ import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import type { StatsDatabase } from '../db/db.js';
 import type { RealtimeStore } from '../realtime/realtime.store.js';
-import { buildGatewayHeaders, type BackendType, getGatewayBaseUrl, isAgentBackendUrl, parseSurgeRule } from '@neko-master/shared';
+import { buildGatewayHeaders, type BackendType, getGatewayBaseUrl, isAgentBackendUrl, isNativeGatewayType, parseSurgeRule } from '@neko-master/shared';
 import type { TrafficUpdate } from '../db/db.js';
 import { SurgePolicySyncService } from '../surge/surge-policy-sync.js';
 import type { GeoIPService } from '../geo/geo.service.js';
@@ -963,7 +963,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
-      if (backend.type === 'dae') return { proxies: (await getDaeInventory(backend)).proxies };
+      if (isNativeGatewayType(backend.type)) return { proxies: (await getDaeInventory({ ...backend, type: backend.type })).proxies };
       if (isSurge) {
         // Surge: Get policies list and details
         const res = await gatewayFetch(`${gatewayBaseUrl}/v1/policies`, { headers });
@@ -1053,7 +1053,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
-      if (backend.type === 'dae') return { providers: await getDaeProviders(backend) };
+      if (isNativeGatewayType(backend.type)) return { providers: await getDaeProviders({ ...backend, type: backend.type }) };
       if (isSurge) {
         // Build response from cache or fetch directly
         const providers: Record<string, { proxies: { name: string; type: string; now?: string }[] }> = {};
@@ -1241,7 +1241,7 @@ export async function createApp(options: AppOptions) {
     const headers = getHeaders(backend);
 
     try {
-      if (backend.type === 'dae') return { rules: await getDaeRules(backend) };
+      if (isNativeGatewayType(backend.type)) return { rules: await getDaeRules({ ...backend, type: backend.type }) };
       if (isSurge) {
         // Surge uses /v1/rules endpoint
         const res = await gatewayFetch(`${gatewayBaseUrl}/v1/rules`, { headers });
@@ -1283,6 +1283,15 @@ export async function createApp(options: AppOptions) {
         };
 
         const rules = Array.isArray(data.rules) ? data.rules : [];
+        if (backend.type === 'sing-box') {
+          // sing-box exposes action strings (e.g. route(proxy)), while the rule graph keys on outbound tags.
+          return {
+            rules: rules.map(rule => ({
+              ...rule,
+              proxy: typeof rule.proxy === 'string' ? /^route\((.+)\)$/.exec(rule.proxy)?.[1] ?? rule.proxy : rule.proxy,
+            })),
+          };
+        }
         if (rules.length === 0) {
           return data;
         }

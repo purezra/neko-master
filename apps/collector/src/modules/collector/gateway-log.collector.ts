@@ -3,12 +3,15 @@ import {
   buildGatewayHeaders,
   getGatewayBaseUrl,
   isAgentBackendUrl,
+  isNativeGatewayType,
   type BackendConfig,
+  type BackendType,
   type GatewayLogEntry,
 } from '@neko-master/shared';
 import type { StatsDatabase } from '../db/db.js';
 import { calculateBackoffDelay } from '../../shared/utils/backoff.js';
-import { gatewayFetch, gatewayWsTlsOptions } from '../../shared/utils/gateway-fetch.js';
+import { gatewayWsTlsOptions } from '../../shared/utils/gateway-fetch.js';
+import { nativeGatewayFetch } from '../../shared/utils/dae-api.js';
 
 /**
  * Gateway failure log collector (mihomo / OpenClash).
@@ -131,7 +134,7 @@ function classifyErrorOwner(
 export interface GatewayLogCollectorOptions {
   url: string;
   token?: string;
-  type?: 'clash' | 'dae';
+  type?: Exclude<BackendType, 'surge'>;
   reconnectInterval?: number;
   /** Flush cadence in ms (default 5s); tests lower it. */
   flushIntervalMs?: number;
@@ -172,8 +175,8 @@ export class GatewayLogCollector {
     if (this.isClosing) return;
 
     const baseUrl = getGatewayBaseUrl(this.options.url);
-    if (this.options.type === 'dae') {
-      void this.connectDae(baseUrl);
+    if (isNativeGatewayType(this.options.type)) {
+      void this.connectNative(baseUrl, this.options.type);
       return;
     }
     const wsUrl = `${baseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')}/logs?level=warning`;
@@ -273,22 +276,19 @@ export class GatewayLogCollector {
     this.enqueue(parseGatewayLogLine(payload, new Date(), frameLevel));
   }
 
-  private async connectDae(baseUrl: string): Promise<void> {
+  private async connectNative(baseUrl: string, type: 'dae' | 'honk'): Promise<void> {
     const controller = new AbortController();
     const signal = AbortSignal.any([this.logStream.signal, controller.signal]);
     const idleTimeout = setTimeout(() => controller.abort(), 45_000);
     idleTimeout.unref();
     try {
-      const headers = buildGatewayHeaders({ type: 'dae', token: this.options.token ?? '' }, {
+      const response = await nativeGatewayFetch({ url: baseUrl, type, token: this.options.token }, 'logs?level=warn', signal, {
         Accept: 'text/event-stream',
         ...(this.logCursor ? { 'Last-Event-ID': this.logCursor } : {}),
       });
-      const response = await gatewayFetch(`${baseUrl}/api/v1/logs?level=warn`, {
-        headers, signal, redirect: 'error',
-      });
-      if (response.status === 409) this.logCursor = '';
+      if (response.status === 409 || response.status === 410 || (type === 'honk' && response.status === 400)) this.logCursor = '';
       if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
-        throw new Error(`dae log stream returned HTTP ${response.status}`);
+        throw new Error(`${type} log stream returned HTTP ${response.status}`);
       }
       this.reconnectAttempts = 0;
       this.startFlushTimer();
@@ -306,12 +306,12 @@ export class GatewayLogCollector {
           chunk = chunk.slice(boundary.index + boundary[0].length);
           boundary = /\r?\n\r?\n/.exec(chunk);
         }
-        if (chunk.length > 65_536) throw new Error('dae log event exceeds size limit');
+        if (chunk.length > 65_536) throw new Error(`${type} log event exceeds size limit`);
       }
     } catch (error) {
       if (!this.isClosing) {
         const err = error instanceof Error ? error : new Error(String(error));
-        console.warn(`[GatewayLog:${this.backendId}] dae log stream:`, err.message);
+        console.warn(`[GatewayLog:${this.backendId}] ${type} log stream:`, err.message);
         this.options.onError?.(err);
       }
     } finally {
@@ -394,7 +394,7 @@ export class GatewayLogCollector {
 
 /** A directly reachable backend that exposes failure logs. */
 export function supportsGatewayLogs(backend: Pick<BackendConfig, 'type' | 'url'>): boolean {
-  return (backend.type === 'clash' || backend.type === 'dae') && !isAgentBackendUrl(backend.url);
+  return backend.type !== 'surge' && !isAgentBackendUrl(backend.url);
 }
 
 /**
@@ -440,7 +440,7 @@ export class GatewayLogCollectorManager {
       const collector = new GatewayLogCollector(this.database, backend.id, {
         url: backend.url,
         token: backend.token,
-        type: backend.type === 'dae' ? 'dae' : 'clash',
+        type: backend.type === 'surge' ? undefined : backend.type,
       });
       this.collectors.set(backend.id, { collector, key });
       collector.connect();
