@@ -39,6 +39,7 @@ export class RecentConnections {
         network: metadata.network || '', process: metadata.process || '',
         chains: Array.isArray(connection.chains) ? [...connection.chains] : [],
         rule: connection.rule || '', rulePayload: connection.rulePayload || '',
+        honkRouting: connection.honkRouting,
         upload: connection.upload || 0, download: connection.download || 0, start: connection.start || '',
         firstSeen: sameConnection ? previous.firstSeen : now,
         firstUploadAt: connection.upload > 0 ? (sameConnection ? previous.firstUploadAt ?? now : now) : undefined,
@@ -51,7 +52,10 @@ export class RecentConnections {
     }
   }
 
-  query(backendId: number, minutes: number, search = '', offset = 0, now = Date.now(), service?: DiagnosticServiceId): DiagnosticConnectionsPage {
+  query(
+    backendId: number, minutes: number, search = '', offset = 0, now = Date.now(),
+    service?: DiagnosticServiceId, outbound?: string,
+  ): DiagnosticConnectionsPage {
     const state = this.backends.get(backendId);
     if (!state) return { connections: [], total: 0, sampledAt: null, observingSince: null, truncated: false };
     const term = search.trim().toLowerCase();
@@ -60,6 +64,7 @@ export class RecentConnections {
       if (row.lastSeen < now - RETENTION_MS) { state.rows.delete(id); continue; }
       if (row.lastSeen < now - minutes * 60_000) continue;
       if (service && !matchesDiagnosticService(row, service)) continue;
+      if (outbound && row.chains.at(-1) !== outbound) continue;
       if (term && ![row.host, row.destinationIP, row.sourceIP, row.process, row.rule, row.rulePayload, ...row.chains]
         .some(value => value.toLowerCase().includes(term))) continue;
       matches.push(row);

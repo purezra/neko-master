@@ -10,10 +10,12 @@ export function resolveSelectedBackends<T extends { id: number; listening: boole
   backends: T[], selection: BackendSelection,
 ): T[] {
   const listening = backends.filter(backend => backend.listening);
-  const selected = selection === "all"
-    ? listening
-    : backends.filter(backend => selection?.includes(backend.id));
-  if (selected.length) return selected;
+  if (selection === null || selection === "all") {
+    if (listening.length) return listening;
+  } else {
+    const selected = backends.filter(backend => selection.includes(backend.id));
+    if (selected.length) return selected;
+  }
   const fallback = backends.find(backend => backend.is_active) ?? listening[0] ?? backends[0];
   return fallback ? [fallback] : [];
 }

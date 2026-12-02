@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { formatBytes } from "@/lib/utils";
+import { HonkOutboundStats } from "./honk-outbound-stats";
 
 function searchTerm(value: string): string {
   try { return new URL(value).hostname; } catch { return value.trim(); }
@@ -43,6 +44,7 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
   const [minutesInput, setMinutesInput] = useState("3");
   const [search, setSearch] = useState("");
   const [service, setService] = useState<DiagnosticServiceId>();
+  const [outbound, setOutbound] = useState<string>();
   const [moreServices, setMoreServices] = useState(false);
   const [offset, setOffset] = useState(0);
   const [nodeSearch, setNodeSearch] = useState("");
@@ -51,14 +53,39 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
   const [policyChoices, setPolicyChoices] = useState<string[]>([]);
   const validMinutes = /^[1-5]$/.test(minutesInput);
   const connections = useQuery({
-    queryKey: diagnosticKeys.connections(backendId ?? 0, minutes, searchTerm(search), offset, service),
-    queryFn: () => api.getDiagnosticConnections(backendId!, minutes, searchTerm(search), offset, service),
-    enabled: !!backendId && tab === "connections", refetchInterval: autoRefresh ? 2000 : false, retry: false,
+    queryKey: diagnosticKeys.connections(backendId ?? 0, minutes, searchTerm(search), offset, service, outbound),
+    queryFn: () => api.getDiagnosticConnections(backendId!, minutes, searchTerm(search), offset, service, outbound),
+    enabled: !!backendId && tab === "connections", refetchInterval: autoRefresh ? 1000 : false, retry: false,
   });
   const proxies = useQuery({
     queryKey: diagnosticKeys.proxies(backendId ?? 0), queryFn: () => api.getDiagnosticProxies(backendId!),
     enabled: !!backendId, refetchInterval: autoRefresh ? 30_000 : false, retry: false,
   });
+  const honkOutboundsQuery = useQuery({
+    queryKey: diagnosticKeys.honkOutbounds(backendId ?? 0), queryFn: () => api.getHonkOutbounds(backendId!),
+    enabled: !!backendId && proxies.data?.honkOutbounds === true && tab === "connections",
+    refetchInterval: autoRefresh ? 15_000 : false, staleTime: 10_000, retry: false,
+  });
+  const commonGroups = (() => {
+    const scores = new Map<string, { active: number; bytes: number; seen: number }>();
+    for (const row of honkOutboundsQuery.data?.outbounds ?? []) {
+      if (row.kind !== "group" || !row.name) continue;
+      const bytes = Number(row.upload_bytes) + Number(row.download_bytes);
+      if (row.active_connections === 0 && bytes === 0) continue;
+      scores.set(row.name, { active: row.active_connections, bytes: Number.isFinite(bytes) ? bytes : 0, seen: 0 });
+    }
+    for (const connection of connections.data?.connections ?? []) {
+      const name = connection.chains.at(-1);
+      if (!name) continue;
+      const entry = scores.get(name) ?? { active: 0, bytes: 0, seen: 0 };
+      entry.seen += 1;
+      scores.set(name, entry);
+    }
+    return [...scores.entries()]
+      .sort((a, b) => b[1].active - a[1].active || b[1].seen - a[1].seen || b[1].bytes - a[1].bytes || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([name]) => name);
+  })();
   const healthStatus = useQuery({
     queryKey: diagnosticKeys.health(backendId ?? 0), queryFn: () => api.getDiagnosticHealth(backendId!),
     enabled: !!backendId && !!proxies.data, retry: false,
@@ -130,7 +157,11 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
         <RefreshCw className="size-4" />{t("refresh")}</Button>
     </div>
     {unsupported ? <Card><CardContent className="py-8 text-sm text-muted-foreground">{t("unsupported")}</CardContent></Card> : <Tabs value={tab} onValueChange={setTab}>
-      <TabsList><TabsTrigger value="connections">{t("connections")}</TabsTrigger><TabsTrigger value="nodes">{t("nodes")}</TabsTrigger></TabsList>
+      <TabsList>
+        <TabsTrigger value="connections">{t("connections")}</TabsTrigger>
+        <TabsTrigger value="nodes">{t("nodes")}</TabsTrigger>
+        {proxies.data?.honkOutbounds && <TabsTrigger value="outbounds">{t("honkOutbounds.title")}</TabsTrigger>}
+      </TabsList>
       <TabsContent value="connections" className="mt-5 space-y-4">
         <Card><CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -139,6 +170,9 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
             <label className="flex items-center gap-2 text-sm">{t("recent")}<Input type="number" min={1} max={5} step={1} value={minutesInput} className="w-20" aria-invalid={!validMinutes}
               onChange={event => { const value = event.target.value; setMinutesInput(value); if (/^[1-5]$/.test(value)) { setMinutes(Number(value)); setOffset(0); } }} />{t("minutes")}</label>
             <Badge variant="outline">{t(autoRefresh ? "live" : "paused")}</Badge>
+            {outbound && <Button size="sm" variant="secondary" onClick={() => { setOutbound(undefined); setOffset(0); }}>
+              {t("clearOutbound", { name: outbound })}
+            </Button>}
           </div>
           <div role="group" aria-label={t("quickFilters")} className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs text-muted-foreground">{t("quickFilters")}</span>
@@ -148,6 +182,20 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
                 onClick={() => { setService(service === id ? undefined : id); setOffset(0); }}>{t(`services.${id}`)}</Button>)}
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={moreServices} onClick={() => setMoreServices(value => !value)}>{t(moreServices ? "fewerServices" : "moreServices")}</Button>
           </div>
+          {(commonGroups.length > 0 || outbound) && (
+            <div role="group" aria-label={t("commonGroups")} className="flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs text-muted-foreground">{t("commonGroups")}</span>
+              <Button size="sm" variant={!outbound ? "default" : "outline"} className="h-7 rounded-full px-3 text-xs"
+                aria-pressed={!outbound} onClick={() => { setOutbound(undefined); setOffset(0); }}>{t("allGroups")}</Button>
+              {commonGroups.map(name =>
+                <Button key={name} size="sm" variant={outbound === name ? "default" : "outline"}
+                  className="h-7 rounded-full px-3 text-xs" aria-pressed={outbound === name}
+                  onClick={() => { setOutbound(outbound === name ? undefined : name); setOffset(0); }}>{name}</Button>)}
+              {outbound && !commonGroups.includes(outbound) &&
+                <Button size="sm" variant="default" className="h-7 rounded-full px-3 text-xs" aria-pressed
+                  onClick={() => { setOutbound(undefined); setOffset(0); }}>{outbound}</Button>}
+            </div>
+          )}
           {!validMinutes && <p className="text-sm text-destructive">{t("invalidMinutes")}</p>}
           <details className="space-y-2 text-xs leading-relaxed text-muted-foreground">
             <summary className="cursor-pointer">{t("filterHelp")}</summary>
@@ -181,11 +229,14 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
                 <div className="flex flex-wrap items-center gap-1 text-sm"><span className="mr-1 text-xs text-muted-foreground">{t("route")}</span>
                   {connection.chains.length ? [...connection.chains].reverse().map((hop, index) => <span key={`${index}-${hop}`} className="inline-flex max-w-full items-center gap-1">
                     {index > 0 && <ArrowRight className="size-3 shrink-0 text-muted-foreground" />}
+                    {index === 0 && connection.honkRouting && proxyMap[hop]?.all && <span className="text-xs text-muted-foreground">{t("honkOutbounds.group")}</span>}
                     <Button variant="outline" size="sm" className="h-auto max-w-full whitespace-normal break-all py-1 text-xs" disabled={!proxyMap[hop]?.all} onClick={() => { setPolicyChoices([]); setFocusedGroup(hop); }}>{hop}</Button>
                   </span>) : <span className="text-muted-foreground">{t("noRoute")}</span>}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
                   <div className="flex flex-wrap gap-x-4 gap-y-1"><span className="break-all">{connection.rule}{connection.rulePayload && ` (${connection.rulePayload})`}</span>
+                    {connection.honkRouting && !connection.honkRouting.chainComplete && <span>{t("honkPartialChain")}</span>}
+                    {connection.honkRouting?.ruleSource === "recomputed" && <span>{t("honkRecomputedRule")}</span>}
                     <span>↑ {formatBytes(connection.upload)} · ↓ {formatBytes(connection.download)}</span>
                     <span>{t("lastSeen")}: {new Date(connection.lastSeen).toLocaleTimeString()}</span>
                     {connection.download === 0 && <Badge variant="outline">{t("noDownload")}</Badge>}</div>
@@ -200,6 +251,15 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
             </Card>; })}</div>}
         </>}
         {proxies.isError && errorView(() => void proxies.refetch())}
+      </TabsContent>
+      <TabsContent value="outbounds" className="mt-5">
+        {proxies.data?.honkOutbounds && <HonkOutboundStats backendId={backendId} autoRefresh={autoRefresh} onSelectOutbound={name => {
+          setOutbound(name);
+          setOffset(0);
+          setSearch("");
+          setService(undefined);
+          setTab("connections");
+        }} />}
       </TabsContent>
       <TabsContent value="nodes" className="mt-5 space-y-5">
         <Card><CardHeader><CardTitle>{t("loadedConfig")}</CardTitle><CardDescription>{t("configHint")}</CardDescription></CardHeader><CardContent>

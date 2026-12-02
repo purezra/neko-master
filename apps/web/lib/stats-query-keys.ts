@@ -85,9 +85,14 @@ export const gatewayLogKeys = {
 };
 
 export const diagnosticKeys = {
+  honkOutbounds: (backendId: number) => ["gateway-diagnostics", "honk-outbounds", { backendId }] as const,
+  honkUsage: (backendId: number, range: { start: string; end: string; provider?: string; group?: string; source?: "connection" | "outbound" }) =>
+    ["gateway-diagnostics", "honk-usage", { backendId, ...range }] as const,
+  honkRuntimeUsage: (backendId: number, granularity: "hour" | "day", tzOffsetMinutes: number) =>
+    ["gateway-diagnostics", "honk-runtime-usage", { backendId, granularity, tzOffsetMinutes }] as const,
   health: (backendId: number) => ["gateway-diagnostics", "health", { backendId }] as const,
-  connections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId) =>
-    ["gateway-diagnostics", "connections", { backendId, minutes, search, offset, service: service ?? null }] as const,
+  connections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId, outbound?: string) =>
+    ["gateway-diagnostics", "connections", { backendId, minutes, search, offset, service: service ?? null, outbound: outbound ?? null }] as const,
   proxies: (backendId: number) => ["gateway-diagnostics", "proxies", { backendId }] as const,
 };
 

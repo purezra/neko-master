@@ -3,10 +3,11 @@
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
 import { ConnectionDiagnostics } from "@/components/features/diagnostics/connection-diagnostics";
+import { MultiBackendDiagnostics } from "@/components/features/diagnostics/multi-backend-diagnostics";
 import { HealthContent } from "@/components/features/health";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ErrorLogPanel } from "./error-log-panel";
-import type { TimeRange } from "@/lib/api";
+import type { Backend, TimeRange } from "@/lib/api";
 import type { GatewayView } from "@/lib/types/dashboard";
 
 interface GatewayStatusViewProps {
@@ -14,6 +15,7 @@ interface GatewayStatusViewProps {
   onViewChange: (view: GatewayView) => void;
   timeRange: TimeRange;
   activeBackendId?: number;
+  selectedBackends?: Backend[];
   autoRefresh: boolean;
 }
 
@@ -27,9 +29,11 @@ export function GatewayStatusView({
   onViewChange,
   timeRange,
   activeBackendId,
+  selectedBackends,
   autoRefresh,
 }: GatewayStatusViewProps) {
   const t = useTranslations("tabs.gateway");
+  const multi = (selectedBackends?.length ?? 0) > 1;
 
   return (
     <Tabs
@@ -46,7 +50,9 @@ export function GatewayStatusView({
                 ? t("healthScope")
                 : view === "errors"
                   ? t("errorsScope")
-                  : t("diagnosticsScope")}
+                  : multi
+                    ? t("diagnosticsAllScope")
+                    : t("diagnosticsScope")}
             </span>
           </h2>
           <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
@@ -65,11 +71,13 @@ export function GatewayStatusView({
       </TabsContent>
 
       <TabsContent value="diagnostics">
-        <ConnectionDiagnostics
-          key={activeBackendId}
-          backendId={activeBackendId}
-          autoRefresh={autoRefresh}
-        />
+        {multi && selectedBackends
+          ? <MultiBackendDiagnostics backends={selectedBackends} autoRefresh={autoRefresh} />
+          : <ConnectionDiagnostics
+            key={activeBackendId}
+            backendId={activeBackendId}
+            autoRefresh={autoRefresh}
+          />}
       </TabsContent>
 
       <TabsContent value="errors">

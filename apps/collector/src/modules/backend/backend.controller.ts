@@ -5,6 +5,8 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
 import { isAgentBackendUrl, isNativeGatewayType } from '@neko-master/shared';
 import type { BackendService } from './backend.service.js';
+import { getBackendVersions } from './backend-versions.js';
+import { detectGateways } from './backend-detect.js';
 import type {
   CreateBackendInput,
   UpdateBackendInput,
@@ -42,6 +44,15 @@ const backendController: FastifyPluginAsync = async (fastify: FastifyInstance): 
   // Get listening backends
   fastify.get('/listening', async () => {
     return service.getListeningBackends();
+  });
+
+  fastify.get<{ Params: BackendParams }>('/:id/versions', async (request, reply) => {
+    if (fastify.authService.isShowcaseMode()) {
+      return reply.status(403).send({ error: 'Forbidden' });
+    }
+    const backend = fastify.db.getBackend(Number(request.params.id));
+    if (!backend) return reply.status(404).send({ error: 'Backend not found' });
+    return { versions: await getBackendVersions(backend) };
   });
 
   // Create new backend
@@ -179,6 +190,20 @@ const backendController: FastifyPluginAsync = async (fastify: FastifyInstance): 
 
     const result = service.rotateAgentToken(backendId);
     return result;
+  });
+
+  // Auto-detect gateway engine(s) running on a router host/IP or URL
+  fastify.post<{ Body: { target?: string; token?: string } }>('/detect', async (request, reply) => {
+    if (fastify.authService.isShowcaseMode()) {
+      return reply.status(403).send({ error: 'Forbidden' });
+    }
+    const target = typeof request.body?.target === 'string' ? request.body.target.trim() : '';
+    const token = typeof request.body?.token === 'string' ? request.body.token : '';
+    if (!target || target.length > 512) {
+      return reply.status(400).send({ error: 'Target host or URL is required' });
+    }
+    const detected = await detectGateways(target, token);
+    return { detected };
   });
 
   // Test backend connection

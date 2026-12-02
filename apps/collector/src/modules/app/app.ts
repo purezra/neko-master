@@ -1405,7 +1405,7 @@ export async function createApp(options: AppOptions) {
   await app.register(gatewayLogController, { prefix: '/api/stats/logs' });
   await app.register(authController, { prefix: '/api/auth' });
   await app.register(configController, { prefix: '/api/db' });
-  await app.register(diagnosticsController, { prefix: '/api/gateway/diagnostics' });
+  await app.register(diagnosticsController, { prefix: '/api/gateway/diagnostics', sampleInBackground: autoListen });
 
   if (autoListen) {
     // Start server

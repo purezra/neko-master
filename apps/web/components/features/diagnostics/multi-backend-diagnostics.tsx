@@ -1,0 +1,1047 @@
+"use client";
+
+import { Fragment, useMemo, useState } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useLocale, useTranslations } from "next-intl";
+import { Activity, ArrowRight, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { getDiagnosticConnectionStatus } from "@neko-master/shared";
+import type { DiagnosticConnection, HonkProviderSnapshot, HonkUsageHistory, HonkUsageRow } from "@neko-master/shared";
+import { api, type Backend } from "@/lib/api";
+import { diagnosticKeys } from "@/lib/stats-query-keys";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn, formatBytes } from "@/lib/utils";
+
+const RANGE_HOURS = { "1": 1, "6": 6, "24": 24, "168": 168, "720": 720 } as const;
+type RangeKey = keyof typeof RANGE_HOURS;
+type SourceFilter = "outboundGroups" | "outbound" | "connection" | "all";
+type RefreshCadence = "500" | "1000" | "2000" | "paused";
+type GroupMode = "none" | "device" | "policy";
+
+interface LiveConnection extends DiagnosticConnection {
+  backendId: number;
+  backendName: string;
+  sampledAt: number | null;
+  updatedAt: number;
+}
+
+function searchTerm(value: string): string {
+  try { return new URL(value).hostname; } catch { return value.trim(); }
+}
+
+function rangeLabelKey(option: RangeKey) {
+  switch (option) {
+    case "1": return "range1h" as const;
+    case "6": return "range6h" as const;
+    case "24": return "range24h" as const;
+    case "168": return "range7d" as const;
+    case "720": return "range30d" as const;
+  }
+}
+
+function kindLabelKey(kind: string) {
+  switch (kind) {
+    case "group": return "group" as const;
+    case "node": return "node" as const;
+    case "builtin": return "builtin" as const;
+    default: return "kindRoute" as const;
+  }
+}
+
+function shortRouterName(name: string): string {
+  return name.split("·")[0]?.trim() || name;
+}
+
+function AttributionBadge({ value }: { value: string }) {
+  const t = useTranslations("diagnostics.honkOutbounds");
+  const label = ["mapped", "partial", "unknown", "ambiguous", "builtin"].includes(value)
+    ? t(value as "mapped" | "partial" | "unknown" | "ambiguous" | "builtin") : value;
+  const tone = value === "mapped"
+    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+    : value === "partial" || value === "unknown" || value === "ambiguous"
+      ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300"
+      : undefined;
+  return <Badge variant={tone ? "secondary" : "outline"} className={tone}>{label}</Badge>;
+}
+
+/**
+ * Deduplicate subscription quotas across routers that subscribe to the same airports
+ * (e.g. ress1 & MT3600BE sharing Airport1/2/3), inspired by Doona's ProviderCards.
+ */
+function MergedQuotaCards({ histories }: { histories: Array<{ backend: Backend; data: HonkUsageHistory }> }) {
+  const t = useTranslations("diagnostics.honkOutbounds");
+  const locale = useLocale();
+  const merged = useMemo(() => {
+    const byName = new Map<string, {
+      provider: string;
+      latest: HonkProviderSnapshot;
+      routers: string[];
+    }>();
+    for (const { backend, data } of histories) {
+      for (const item of data.providers) {
+        const latest = item.latest;
+        if (!latest) continue;
+        if (latest.totalBytes === null && latest.uploadBytes === null && latest.downloadBytes === null) continue;
+        const existing = byName.get(item.provider);
+        const routerLabel = shortRouterName(backend.name);
+        if (!existing) {
+          byName.set(item.provider, { provider: item.provider, latest, routers: [routerLabel] });
+        } else {
+          if (!existing.routers.includes(routerLabel)) existing.routers.push(routerLabel);
+          if (latest.observedAt > existing.latest.observedAt) existing.latest = latest;
+        }
+      }
+    }
+    return [...byName.values()].sort((a, b) => a.provider.localeCompare(b.provider));
+  }, [histories]);
+
+  const time = (value: string | null | undefined) =>
+    value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString(locale) : "—";
+
+  if (!merged.length) return <p className="text-sm text-muted-foreground">{t("quotaEmpty")}</p>;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {merged.map(({ provider, latest, routers }) => {
+        const used = latest.uploadBytes === null && latest.downloadBytes === null
+          ? null : (latest.uploadBytes ?? 0) + (latest.downloadBytes ?? 0);
+        const remaining = used !== null && latest.totalBytes !== null ? Math.max(0, latest.totalBytes - used) : null;
+        const percent = used !== null && latest.totalBytes !== null && latest.totalBytes > 0
+          ? Math.min(100, (used / latest.totalBytes) * 100) : null;
+        const meterTone = percent === null
+          ? "bg-primary"
+          : percent >= 90
+            ? "bg-rose-500 dark:bg-rose-400"
+            : percent >= 70
+              ? "bg-amber-500 dark:bg-amber-400"
+              : "bg-emerald-500 dark:bg-emerald-400";
+        return (
+          <div key={provider} className="space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="truncate text-base font-semibold">{provider}</h4>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  {routers.map(name => (
+                    <Badge key={name} variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">{name}</Badge>
+                  ))}
+                  <span className="text-xs text-muted-foreground">{t("quotaNodes", { count: latest.nodeCount })}</span>
+                </div>
+              </div>
+              {percent !== null && (
+                <span className="shrink-0 text-sm font-semibold tabular-nums">{percent.toFixed(1)}%</span>
+              )}
+            </div>
+            {percent !== null && (
+              <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <div className={cn("h-full rounded-full transition-all", meterTone)} style={{ width: `${percent}%` }} />
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <p className="text-muted-foreground">{t("quotaUsed")}</p>
+                <p className="mt-0.5 font-medium tabular-nums">{used === null ? "—" : formatBytes(used)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">{t("quotaRemaining")}</p>
+                <p className="mt-0.5 font-medium tabular-nums">{remaining === null ? "—" : formatBytes(remaining)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-muted-foreground">{t("quotaTotal")}</p>
+                <p className="mt-0.5 font-medium tabular-nums">{latest.totalBytes === null ? "—" : formatBytes(latest.totalBytes)}</p>
+              </div>
+            </div>
+            <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+              {t("quotaExpires")}: {time(latest.expiresAt)}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface AirportPeriodSummary {
+  provider: string;
+  upload: number;
+  download: number;
+  totalBytes: number;
+  byRouter: Array<{ name: string; totalBytes: number }>;
+  groups: Array<{ name: string; totalBytes: number }>;
+}
+
+function summarizeAirports(
+  entries: Array<{ backend: Backend; row: HonkUsageRow }>,
+  sourceFilter: SourceFilter,
+): AirportPeriodSummary[] {
+  const baseRows = sourceFilter === "connection"
+    ? entries.filter(({ row }) => row.source === "connection")
+    : entries.filter(({ row }) => row.source === "outbound" && row.kind === "group");
+  const byProvider = new Map<string, {
+    upload: number;
+    download: number;
+    routers: Map<string, number>;
+    groups: Map<string, number>;
+  }>();
+  for (const { backend, row } of baseRows) {
+    if (row.totalBytes <= 0) continue;
+    const key = row.provider || "";
+    const entry = byProvider.get(key) ?? {
+      upload: 0,
+      download: 0,
+      routers: new Map<string, number>(),
+      groups: new Map<string, number>(),
+    };
+    entry.upload += row.upload;
+    entry.download += row.download;
+    const routerName = shortRouterName(backend.name);
+    entry.routers.set(routerName, (entry.routers.get(routerName) ?? 0) + row.totalBytes);
+    if (row.group) entry.groups.set(row.group, (entry.groups.get(row.group) ?? 0) + row.totalBytes);
+    byProvider.set(key, entry);
+  }
+  return [...byProvider.entries()]
+    .map(([provider, entry]) => ({
+      provider,
+      upload: entry.upload,
+      download: entry.download,
+      totalBytes: entry.upload + entry.download,
+      byRouter: [...entry.routers.entries()]
+        .map(([name, totalBytes]) => ({ name, totalBytes }))
+        .sort((a, b) => b.totalBytes - a.totalBytes),
+      groups: [...entry.groups.entries()]
+        .map(([name, totalBytes]) => ({ name, totalBytes }))
+        .sort((a, b) => b.totalBytes - a.totalBytes || a.name.localeCompare(b.name)),
+    }))
+    .sort((a, b) => (a.provider ? 0 : 1) - (b.provider ? 0 : 1) || b.totalBytes - a.totalBytes || a.provider.localeCompare(b.provider));
+}
+
+function ConnectionRow({
+  connection,
+  activeDevice,
+  activeGroup,
+  onPickDevice,
+  onPickGroup,
+}: {
+  connection: LiveConnection;
+  activeDevice?: string;
+  activeGroup?: string;
+  onPickDevice: (ip: string) => void;
+  onPickGroup: (name: string) => void;
+}) {
+  const t = useTranslations("diagnostics");
+  const responseStatus = getDiagnosticConnectionStatus(connection, connection.sampledAt, connection.updatedAt);
+  const policyGroup = connection.chains.at(-1);
+  const exitNode = connection.chains.length > 1 ? connection.chains[0] : undefined;
+
+  return (
+    <TableRow className="text-xs">
+      <TableCell className="max-w-[280px] py-2">
+        <div className="flex items-start gap-2">
+          <span
+            className={cn(
+              "mt-1.5 size-2 shrink-0 rounded-full",
+              connection.active ? "bg-emerald-500 dark:bg-emerald-400" : "bg-muted-foreground/40",
+            )}
+            title={connection.active ? t("active") : t("ended")}
+          />
+          <div className="min-w-0">
+            <p className="truncate font-medium text-foreground" title={connection.host || connection.destinationIP}>
+              {connection.host || connection.destinationIP || t("unknownHost")}
+              {connection.destinationPort && <span className="text-muted-foreground">:{connection.destinationPort}</span>}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {connection.network.toUpperCase()}
+              {connection.process ? ` · ${connection.process}` : ""}
+              {connection.host && connection.destinationIP ? ` · ${connection.destinationIP}` : ""}
+            </p>
+          </div>
+        </div>
+      </TableCell>
+      <TableCell className="whitespace-nowrap py-2">
+        <div className="flex flex-col gap-0.5">
+          <button
+            type="button"
+            onClick={() => onPickDevice(connection.sourceIP)}
+            className={cn(
+              "w-fit font-mono text-xs underline-offset-2 hover:underline",
+              activeDevice === connection.sourceIP ? "font-semibold text-primary" : "text-foreground",
+            )}
+          >
+            {connection.sourceIP}
+          </button>
+          <span className="text-[11px] text-muted-foreground">{shortRouterName(connection.backendName)}</span>
+        </div>
+      </TableCell>
+      <TableCell className="max-w-[260px] py-2">
+        {policyGroup ? (
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onPickGroup(policyGroup)}
+              className={cn(
+                "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                activeGroup === policyGroup
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-muted/40 hover:bg-muted",
+              )}
+            >
+              {policyGroup}
+            </button>
+            {exitNode && exitNode !== policyGroup && (
+              <>
+                <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
+                <span className="max-w-[160px] truncate text-[11px] text-muted-foreground" title={exitNode}>
+                  {exitNode}
+                </span>
+              </>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </TableCell>
+      <TableCell className="whitespace-nowrap py-2 text-right font-mono tabular-nums">
+        <div className="text-foreground">↓ {formatBytes(connection.download)}</div>
+        <div className="text-[11px] text-muted-foreground">↑ {formatBytes(connection.upload)}</div>
+      </TableCell>
+      <TableCell className="max-w-[200px] py-2">
+        <div className="flex flex-col gap-0.5">
+          <Badge
+            variant="secondary"
+            className={cn(
+              "w-fit px-1.5 py-0 text-[10px]",
+              responseStatus === "responded"
+                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                : responseStatus === "rejected" || responseStatus === "suspectedTimeout" || responseStatus === "noResponse"
+                  ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300"
+                  : undefined,
+            )}
+          >
+            {t(`response.${responseStatus}`)}
+          </Badge>
+          <span className="truncate text-[11px] text-muted-foreground" title={connection.rulePayload || connection.rule}>
+            {connection.rulePayload || connection.rule || "—"}
+          </span>
+        </div>
+      </TableCell>
+      <TableCell className="whitespace-nowrap py-2 text-right tabular-nums text-muted-foreground">
+        {new Date(connection.lastSeen).toLocaleTimeString()}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function AllBackendConnections({ backends, autoRefresh }: { backends: Backend[]; autoRefresh: boolean }) {
+  const t = useTranslations("diagnostics");
+  const tm = useTranslations("diagnostics.multi");
+  const locale = useLocale();
+  const [minutes, setMinutes] = useState("3");
+  const [search, setSearch] = useState("");
+  const [group, setGroup] = useState<string>();
+  const [device, setDevice] = useState<string>();
+  const [selectedBackendId, setSelectedBackendId] = useState<number | "all">("all");
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [cadence, setCadence] = useState<RefreshCadence>("1000");
+  const [groupBy, setGroupBy] = useState<GroupMode>("device");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  const minutesNumber = Number(minutes);
+  const term = searchTerm(search);
+  const querySearch = term || device || "";
+  const refetchInterval = !autoRefresh || cadence === "paused" ? false : Number(cadence);
+  const honkBackends = useMemo(() => backends.filter(backend => backend.type === "honk"), [backends]);
+
+  const queries = useQueries({
+    queries: backends.map(backend => ({
+      queryKey: diagnosticKeys.connections(backend.id, minutesNumber, querySearch, 0, undefined, group),
+      queryFn: () => api.getDiagnosticConnections(backend.id, minutesNumber, querySearch, 0, undefined, group),
+      refetchInterval,
+      retry: false,
+    })),
+  });
+
+  const outboundQueries = useQueries({
+    queries: honkBackends.map(backend => ({
+      queryKey: diagnosticKeys.honkOutbounds(backend.id),
+      queryFn: () => api.getHonkOutbounds(backend.id),
+      refetchInterval: autoRefresh ? 15_000 : false,
+      staleTime: 10_000,
+      retry: false,
+    })),
+  });
+
+  const all: LiveConnection[] = queries.flatMap((query, index) => {
+    const backend = backends[index];
+    return (query.data?.connections ?? []).map(connection => ({
+      ...connection,
+      backendId: backend.id,
+      backendName: backend.name,
+      sampledAt: query.data?.sampledAt ?? null,
+      updatedAt: query.dataUpdatedAt,
+    }));
+  }).sort((a, b) => b.lastSeen - a.lastSeen || b.firstSeen - a.firstSeen || a.id.localeCompare(b.id));
+
+  const groupScores = new Map<string, { active: number; bytes: number; seen: number }>();
+  for (const query of outboundQueries) {
+    for (const row of query.data?.outbounds ?? []) {
+      if (row.kind !== "group" || !row.name) continue;
+      const bytes = Number(row.upload_bytes) + Number(row.download_bytes);
+      if (row.active_connections === 0 && bytes === 0) continue;
+      const entry = groupScores.get(row.name) ?? { active: 0, bytes: 0, seen: 0 };
+      entry.active += row.active_connections;
+      entry.bytes += Number.isFinite(bytes) ? bytes : 0;
+      groupScores.set(row.name, entry);
+    }
+  }
+  for (const connection of all) {
+    const name = connection.chains.at(-1);
+    if (!name) continue;
+    const entry = groupScores.get(name) ?? { active: 0, bytes: 0, seen: 0 };
+    entry.seen += 1;
+    groupScores.set(name, entry);
+  }
+  const topGroups = [...groupScores.entries()]
+    .sort((a, b) => b[1].active - a[1].active || b[1].seen - a[1].seen || b[1].bytes - a[1].bytes || a[0].localeCompare(b[0]))
+    .slice(0, 10)
+    .map(([name]) => name);
+
+  const lowerTerm = term.toLowerCase();
+  const visible = all.filter(connection => {
+    if (selectedBackendId !== "all" && connection.backendId !== selectedBackendId) return false;
+    if (activeOnly && !connection.active) return false;
+    if (group && connection.chains.at(-1) !== group) return false;
+    if (device && connection.sourceIP !== device) return false;
+    if (!lowerTerm) return true;
+    return [connection.host, connection.destinationIP, connection.sourceIP, connection.process,
+      connection.rule, connection.rulePayload, ...connection.chains]
+      .some(value => value.toLowerCase().includes(lowerTerm));
+  });
+
+  const groupedSections = (() => {
+    if (groupBy === "none") return null;
+    const map = new Map<string, {
+      key: string;
+      label: string;
+      routers: Set<string>;
+      rows: LiveConnection[];
+      active: number;
+      upload: number;
+      download: number;
+    }>();
+    for (const row of visible.slice(0, 200)) {
+      const key = groupBy === "device" ? (row.sourceIP || "unknown") : (row.chains.at(-1) || "unknown");
+      const entry = map.get(key) ?? {
+        key,
+        label: key,
+        routers: new Set<string>(),
+        rows: [],
+        active: 0,
+        upload: 0,
+        download: 0,
+      };
+      entry.routers.add(shortRouterName(row.backendName));
+      entry.rows.push(row);
+      if (row.active) entry.active += 1;
+      entry.upload += row.upload;
+      entry.download += row.download;
+      map.set(key, entry);
+    }
+    return [...map.values()].sort((a, b) => b.active - a.active || b.rows.length - a.rows.length || a.label.localeCompare(b.label));
+  })();
+
+  const hasFilters = Boolean(search || group || device || selectedBackendId !== "all" || activeOnly);
+  const clearFilters = () => {
+    setSearch("");
+    setGroup(undefined);
+    setDevice(undefined);
+    setSelectedBackendId("all");
+    setActiveOnly(false);
+  };
+  const toggleGroupCollapse = (key: string) => {
+    setCollapsedGroups(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+  const failed = backends.filter((_, index) => queries[index].isError);
+  const waiting = queries.some(query => query.isPending && !query.data);
+  const retryFailed = () => {
+    queries.forEach((query, index) => { if (backends[index] && query.isError) void query.refetch(); });
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="space-y-3 pt-5">
+          {/* Row 1: Search + Grouping + Cadence + Window + Active-only */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-52 flex-1">
+              <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+              <Input
+                className="h-9 pl-9"
+                value={search}
+                maxLength={200}
+                onChange={event => setSearch(event.target.value)}
+                placeholder={t("searchPlaceholder")}
+                aria-label={t("searchPlaceholder")}
+              />
+            </div>
+
+            <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label={tm("groupBy")}>
+              {(["device", "policy", "none"] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setGroupBy(mode)}
+                  aria-pressed={groupBy === mode}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    groupBy === mode
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tm(mode === "device" ? "groupDevice" : mode === "policy" ? "groupPolicy" : "groupNone")}
+                </button>
+              ))}
+            </div>
+
+            <Button
+              size="sm"
+              variant={activeOnly ? "default" : "outline"}
+              className="h-9 text-xs"
+              aria-pressed={activeOnly}
+              onClick={() => setActiveOnly(value => !value)}
+            >
+              {tm("activeOnly")}
+            </Button>
+
+            <Select value={autoRefresh ? cadence : "paused"} onValueChange={value => setCadence(value as RefreshCadence)} disabled={!autoRefresh}>
+              <SelectTrigger className="h-9 w-32 text-xs" aria-label={tm("refreshCadence")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="500">{tm("cadence500ms")}</SelectItem>
+                <SelectItem value="1000">{tm("cadence1s")}</SelectItem>
+                <SelectItem value="2000">{tm("cadence2s")}</SelectItem>
+                <SelectItem value="paused">{tm("cadencePaused")}</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={minutes} onValueChange={setMinutes}>
+              <SelectTrigger className="h-9 w-28 text-xs" aria-label={t("minutes")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(["1", "3", "5"] as const).map(value =>
+                  <SelectItem key={value} value={value}>{tm("minutesValue", { count: value })}</SelectItem>)}
+              </SelectContent>
+            </Select>
+
+            {hasFilters && (
+              <Button size="sm" variant="ghost" className="h-9 text-xs" onClick={clearFilters}>
+                <X className="size-3.5" />{tm("clearFilters")}
+              </Button>
+            )}
+          </div>
+
+          {/* Row 2: Common Policy Groups + Router quick filter */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="group" aria-label={tm("commonGroups")} className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-xs text-muted-foreground">{tm("commonGroups")}</span>
+              <Button size="sm" variant={!group ? "default" : "outline"} className="h-6 rounded-full px-2.5 text-xs"
+                aria-pressed={!group} onClick={() => setGroup(undefined)}>{tm("allGroups")}</Button>
+              {topGroups.map(name => (
+                <Button key={name} size="sm" variant={group === name ? "default" : "outline"}
+                  className="h-6 rounded-full px-2.5 text-xs" aria-pressed={group === name}
+                  onClick={() => setGroup(group === name ? undefined : name)}>{name}</Button>
+              ))}
+              {group && !topGroups.includes(group) && (
+                <Button size="sm" variant="default" className="h-6 rounded-full px-2.5 text-xs" aria-pressed
+                  onClick={() => setGroup(undefined)}>{group}</Button>
+              )}
+            </div>
+
+            {backends.length > 1 && (
+              <div role="group" aria-label={tm("backend")} className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" variant={selectedBackendId === "all" ? "secondary" : "outline"}
+                  className="h-6 rounded-full px-2.5 text-xs" aria-pressed={selectedBackendId === "all"}
+                  onClick={() => setSelectedBackendId("all")}>{tm("allBackends")}</Button>
+                {backends.map((backend, index) => {
+                  const query = queries[index];
+                  const active = selectedBackendId === backend.id;
+                  return (
+                    <Button key={backend.id} size="sm" variant={active ? "secondary" : "outline"}
+                      className="h-6 gap-1 rounded-full px-2.5 text-xs font-normal" aria-pressed={active}
+                      onClick={() => setSelectedBackendId(active ? "all" : backend.id)}>
+                      <span className="font-medium">{shortRouterName(backend.name)}</span>
+                      <span className="tabular-nums opacity-75">
+                        {query.isError ? "!" : query.data ? query.data.total : "…"}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
+
+            {device && (
+              <Badge variant="secondary" className="gap-1 font-mono text-xs">
+                {device}
+                <button type="button" onClick={() => setDevice(undefined)} aria-label={tm("clearFilters")}>
+                  <X className="size-3" />
+                </button>
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{tm("connectionCoverage", { visible: visible.length, total: all.length })}</span>
+            <span>
+              {backends.map((backend, idx) => {
+                const ts = queries[idx]?.data?.sampledAt;
+                return `${shortRouterName(backend.name)} ${ts ? new Date(ts).toLocaleTimeString(locale) : "—"}`;
+              }).join(" · ")}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {failed.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3 text-sm">
+          <span>{tm("backendFailed", { names: failed.map(backend => backend.name).join("、") })}</span>
+          <Button size="sm" variant="outline" onClick={retryFailed}>{t("retry")}</Button>
+        </div>
+      )}
+
+      {waiting ? (
+        <div className="h-64 animate-pulse rounded-xl bg-muted" aria-label={t("loading")} />
+      ) : !visible.length ? (
+        <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">{tm("noConnections")}</CardContent></Card>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <Table aria-label={tm("connectionsTab")}>
+            <TableHeader>
+              <TableRow className="bg-muted/30 text-xs">
+                <TableHead>{tm("colTarget")}</TableHead>
+                <TableHead>{tm("colDevice")}</TableHead>
+                <TableHead>{tm("colRoute")}</TableHead>
+                <TableHead className="text-right">{tm("colTraffic")}</TableHead>
+                <TableHead>{tm("colStatus")}</TableHead>
+                <TableHead className="text-right">{tm("colTime")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groupedSections ? groupedSections.map(section => {
+                const collapsed = !!collapsedGroups[section.key];
+                return (
+                  <Fragment key={section.key}>
+                    <TableRow
+                      className="cursor-pointer bg-muted/40 hover:bg-muted/60"
+                      onClick={() => toggleGroupCollapse(section.key)}
+                    >
+                      <TableCell colSpan={6} className="py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {collapsed ? <ChevronRight className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
+                            <span className={cn("font-semibold", groupBy === "device" && "font-mono")}>{section.label}</span>
+                            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">
+                              {tm("groupMeta", { active: section.active, total: section.rows.length })}
+                            </Badge>
+                            {[...section.routers].map(name => (
+                              <Badge key={name} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{name}</Badge>
+                            ))}
+                          </div>
+                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                            ↓ {formatBytes(section.download)} · ↑ {formatBytes(section.upload)}
+                          </span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    {!collapsed && section.rows.map(connection => (
+                      <ConnectionRow
+                        key={`${connection.backendId}:${connection.id}`}
+                        connection={connection}
+                        activeDevice={device}
+                        activeGroup={group}
+                        onPickDevice={ip => setDevice(device === ip ? undefined : ip)}
+                        onPickGroup={name => setGroup(group === name ? undefined : name)}
+                      />
+                    ))}
+                  </Fragment>
+                );
+              }) : visible.slice(0, 200).map(connection => (
+                <ConnectionRow
+                  key={`${connection.backendId}:${connection.id}`}
+                  connection={connection}
+                  activeDevice={device}
+                  activeGroup={group}
+                  onPickDevice={ip => setDevice(device === ip ? undefined : ip)}
+                  onPickGroup={name => setGroup(group === name ? undefined : name)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRefresh: boolean }) {
+  const t = useTranslations("diagnostics.honkOutbounds");
+  const tm = useTranslations("diagnostics.multi");
+  const locale = useLocale();
+  const [rangeKey, setRangeKey] = useState<RangeKey>("24");
+  const [anchor, setAnchor] = useState(() => Date.now());
+  const [provider, setProvider] = useState("all");
+  const [group, setGroup] = useState("all");
+  const [source, setSource] = useState<SourceFilter>("outboundGroups");
+  const range = useMemo(() => ({
+    start: new Date(anchor - RANGE_HOURS[rangeKey] * 3_600_000).toISOString(),
+    end: new Date(anchor).toISOString(),
+  }), [anchor, rangeKey]);
+  const queries = useQueries({
+    queries: backends.map(backend => ({
+      queryKey: diagnosticKeys.honkUsage(backend.id, range),
+      queryFn: () => api.getHonkUsage(backend.id, range),
+      refetchInterval: autoRefresh ? 15_000 : false,
+      retry: false,
+    })),
+  });
+  const histories = backends.flatMap((backend, index) => {
+    const data = queries[index]?.data;
+    return data ? [{ backend, data }] : [];
+  });
+  const providerOptions = useMemo(() => [...new Set(histories.flatMap(({ data }) => [
+    ...data.providers.map(item => item.provider),
+    ...data.nodes.map(node => node.provider).filter(Boolean),
+  ]))].sort(), [histories]);
+  const groupOptions = useMemo(() => [...new Set(histories.flatMap(({ data }) =>
+    data.rows.map(row => row.group).filter(Boolean)))].sort(), [histories]);
+
+  const allEntries = useMemo(
+    () => histories.flatMap(({ backend, data }) => data.rows.map(row => ({ backend, row }))),
+    [histories],
+  );
+  const airportSummary = useMemo(() => summarizeAirports(allEntries, source), [allEntries, source]);
+
+  const filteredRows: Array<{ backend: Backend; row: HonkUsageRow }> = allEntries
+    .filter(({ row }) => {
+      if (provider !== "all" && row.provider !== provider) return false;
+      if (group !== "all" && row.group !== group) return false;
+      if (source === "outboundGroups" && !(row.source === "outbound" && row.kind === "group")) return false;
+      if (source === "outbound" && row.source !== "outbound") return false;
+      if (source === "connection" && row.source !== "connection") return false;
+      return true;
+    })
+    .sort((a, b) => b.row.totalBytes - a.row.totalBytes || a.backend.name.localeCompare(b.backend.name));
+
+  const time = (value: string | null | undefined) =>
+    value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(locale) : "—";
+  const failed = backends.filter((_, index) => queries[index]?.isError);
+  const pending = queries.some(query => query.isPending && !query.data);
+  const refresh = () => {
+    setAnchor(Date.now());
+    queries.forEach(query => { if (!query.isFetching) void query.refetch(); });
+  };
+
+  return (
+    <div className="space-y-5">
+      {failed.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3 text-sm">
+          <span>{tm("usageFailed", { names: failed.map(backend => backend.name).join("、") })}</span>
+          <Button size="sm" variant="outline" onClick={refresh}>{t("retry")}</Button>
+        </div>
+      )}
+
+      {pending && !histories.length ? (
+        <div className="h-40 animate-pulse rounded-xl bg-muted" aria-busy="true" aria-label={t("historyLoading")} />
+      ) : histories.length ? (
+        <>
+          {/* Section 1: Clean Deduplicated Subscription Quotas */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold">{tm("quotaOverviewTitle")}</h3>
+                <p className="text-xs text-muted-foreground">{tm("quotaOverviewHint")}</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={refresh}>
+                <RefreshCw className="size-3.5" />{t("refresh")}
+              </Button>
+            </div>
+            <MergedQuotaCards histories={histories} />
+          </section>
+
+          {/* Section 2: Period Airport x Policy Group Breakdown */}
+          <Card>
+            <CardHeader className="gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle className="text-base">{t("periodSummaryTitle")}</CardTitle>
+                  <CardDescription>{t("periodSummaryHint")}</CardDescription>
+                </div>
+                <div className="inline-flex flex-wrap rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label={t("range24h")}>
+                  {(["1", "6", "24", "168", "720"] as const).map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => { setRangeKey(option); setAnchor(Date.now()); }}
+                      aria-pressed={rangeKey === option}
+                      className={cn(
+                        "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                        rangeKey === option
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {t(rangeLabelKey(option))}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {airportSummary.length ? (
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {airportSummary.map(item => (
+                    <div key={item.provider || "__unattributed"} className="space-y-3 rounded-xl border border-border bg-muted/15 p-4 text-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <button
+                            type="button"
+                            className="break-all text-left font-semibold underline-offset-2 hover:underline"
+                            onClick={() => setProvider(item.provider ? (provider === item.provider ? "all" : item.provider) : "all")}
+                          >
+                            {item.provider || t("unattributedLabel")}
+                          </button>
+                          <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                            ↑ {formatBytes(item.upload)} · ↓ {formatBytes(item.download)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-base font-semibold tabular-nums">{formatBytes(item.totalBytes)}</span>
+                      </div>
+
+                      {item.byRouter.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                          {item.byRouter.map(router => (
+                            <Badge key={router.name} variant="secondary" className="h-5 px-1.5 font-normal tabular-nums">
+                              {router.name}: {formatBytes(router.totalBytes)}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      {item.groups.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {item.groups.slice(0, 6).map(entry => {
+                            const pct = item.totalBytes > 0 ? Math.min(100, (entry.totalBytes / item.totalBytes) * 100) : 0;
+                            const isSelected = group === entry.name && (provider === "all" || provider === item.provider);
+                            return (
+                              <button
+                                key={entry.name}
+                                type="button"
+                                onClick={() => {
+                                  if (item.provider) setProvider(item.provider);
+                                  setGroup(group === entry.name ? "all" : entry.name);
+                                }}
+                                className={cn(
+                                  "w-full rounded-md px-2 py-1 text-left transition-colors",
+                                  isSelected ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted/60",
+                                )}
+                              >
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="truncate font-medium">{entry.name}</span>
+                                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    {formatBytes(entry.totalBytes)} · {pct.toFixed(0)}%
+                                  </span>
+                                </div>
+                                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                                  <div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(2, pct)}%` }} />
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                  {t("periodSummaryEmpty")}
+                </p>
+              )}
+
+              {/* Section 3: Clean Breakdown Table */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-semibold">{tm("detailsTitle")}</h4>
+                    <span className="text-xs text-muted-foreground">{tm("rowsCount", { count: filteredRows.length })}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={provider} onValueChange={setProvider}>
+                      <SelectTrigger className="h-8 w-36 text-xs" aria-label={t("providerFilter")}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t("allProviders")}</SelectItem>
+                        {providerOptions.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Select value={group} onValueChange={setGroup}>
+                      <SelectTrigger className="h-8 w-36 text-xs" aria-label={t("groupFilter")}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t("allGroups")}</SelectItem>
+                        {groupOptions.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {(provider !== "all" || group !== "all") && (
+                      <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => { setProvider("all"); setGroup("all"); }}>
+                        <X className="size-3.5" />{tm("clearFilters")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {filteredRows.length ? (
+                  <div className="overflow-x-auto rounded-lg border border-border">
+                    <Table aria-label={tm("detailsTitle")}>
+                      <TableHeader>
+                        <TableRow className="bg-muted/30 text-xs">
+                          <TableHead>{tm("backend")}</TableHead>
+                          <TableHead>{t("provider")}</TableHead>
+                          <TableHead>{t("group")}</TableHead>
+                          {source !== "outboundGroups" && <TableHead>{t("outboundKind")}</TableHead>}
+                          <TableHead className="text-right">{t("upload")}</TableHead>
+                          <TableHead className="text-right">{t("download")}</TableHead>
+                          <TableHead className="text-right">{t("totalUsage")}</TableHead>
+                          <TableHead className="text-right">{t("connections")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredRows.slice(0, 400).map(({ backend, row }) => (
+                          <TableRow key={[backend.id, row.source, row.provider, row.group, row.kind, row.attribution].join(":")} className="text-xs">
+                            <TableCell className="whitespace-nowrap font-medium">{shortRouterName(backend.name)}</TableCell>
+                            <TableCell className="whitespace-normal break-words font-medium">
+                              {row.provider || <AttributionBadge value={row.attribution} />}
+                            </TableCell>
+                            <TableCell className="max-w-52 whitespace-normal break-words">{row.group}</TableCell>
+                            {source !== "outboundGroups" && (
+                              <TableCell><Badge variant="outline" className="text-[11px]">{t(kindLabelKey(row.kind))}</Badge></TableCell>
+                            )}
+                            <TableCell className="text-right tabular-nums">{formatBytes(row.upload)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatBytes(row.download)}</TableCell>
+                            <TableCell className="text-right font-medium tabular-nums">{formatBytes(row.totalBytes)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{row.connections.toLocaleString(locale)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                    {t("historyEmpty")}
+                  </p>
+                )}
+              </div>
+
+              {/* Section 4: Collapsible Technical Diagnostics & Advanced Source Switcher */}
+              <details className="rounded-lg border border-border/70 bg-muted/15 px-4 py-3 text-xs">
+                <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-muted-foreground hover:text-foreground">
+                  <SlidersHorizontal className="size-3.5" />
+                  {tm("advancedToggle")}
+                </summary>
+                <div className="mt-4 space-y-4 border-t border-border/60 pt-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-muted-foreground">{t("sourceFilter")}:</span>
+                    <Select value={source} onValueChange={value => setSource(value as SourceFilter)}>
+                      <SelectTrigger className="h-8 w-52 text-xs" aria-label={t("sourceFilter")}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="outboundGroups">{t("sourceOutboundGroups")}</SelectItem>
+                        <SelectItem value="connection">{t("sourceConnection")}</SelectItem>
+                        <SelectItem value="outbound">{t("sourceOutbound")}</SelectItem>
+                        <SelectItem value="all">{t("allSources")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    {histories.map(({ backend, data }) => (
+                      <div key={backend.id} className="space-y-2 rounded-lg border border-border bg-background p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">{backend.name}</span>
+                          <Badge variant="secondary" className={data.coverage.complete
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300"}>
+                            {data.coverage.complete ? t("coverageComplete") : t("coveragePartial")}
+                          </Badge>
+                        </div>
+                        <p className="text-muted-foreground">
+                          {t("coverageSummary", { covered: data.coverage.coveredMinutes, expected: data.coverage.expectedMinutes })} · {t("sampleCoverage", {
+                            first: time(data.coverage.firstObservedAt), last: time(data.coverage.lastObservedAt),
+                          })}
+                        </p>
+                        {data.refreshFailed && <p role="alert" className="text-amber-700 dark:text-amber-400">{t("refreshFailed")}</p>}
+                        {(data.unknown.upload + data.unknown.download > 0 || data.ambiguous.upload + data.ambiguous.download > 0) && (
+                          <div className="flex flex-wrap gap-3 text-amber-700 dark:text-amber-400">
+                            {data.unknown.upload + data.unknown.download > 0 && (
+                              <span>{t("unknownTotals", { bytes: formatBytes(data.unknown.upload + data.unknown.download) })}</span>
+                            )}
+                            {data.ambiguous.upload + data.ambiguous.download > 0 && (
+                              <span>{t("ambiguousTotals", { bytes: formatBytes(data.ambiguous.upload + data.ambiguous.download) })}</span>
+                            )}
+                          </div>
+                        )}
+                        {data.partialReasons.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {data.partialReasons.map(reason => (
+                              <Badge key={reason} variant="outline" className="font-mono text-[10px]">{reason}</Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </details>
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("historyEmpty")}</p>
+      )}
+    </div>
+  );
+}
+
+export function MultiBackendDiagnostics({ backends, autoRefresh }: { backends: Backend[]; autoRefresh: boolean }) {
+  const t = useTranslations("diagnostics");
+  const tm = useTranslations("diagnostics.multi");
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState("connections");
+  const honkBackends = backends.filter(backend => backend.type === "honk");
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["gateway-diagnostics"] }); };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <Activity className="size-5" />{tm("title")}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">{tm("description")}</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={refresh}><RefreshCw className="size-3.5" />{t("refresh")}</Button>
+      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="connections">{tm("connectionsTab")}</TabsTrigger>
+          {honkBackends.length > 0 && <TabsTrigger value="usage">{tm("usageTab")}</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="connections" className="mt-4">
+          <AllBackendConnections backends={backends} autoRefresh={autoRefresh} />
+        </TabsContent>
+        {honkBackends.length > 0 && (
+          <TabsContent value="usage" className="mt-4">
+            <MultiHonkUsage backends={honkBackends} autoRefresh={autoRefresh} />
+          </TabsContent>
+        )}
+      </Tabs>
+      {!honkBackends.length && <p className="text-xs text-muted-foreground">{tm("noHonk")}</p>}
+    </div>
+  );
+}

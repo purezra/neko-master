@@ -1,5 +1,10 @@
 import type { GeoIPInfo } from "./geo-ip-utils.js";
 export { DIAGNOSTIC_SERVICE_IDS, getDiagnosticConnectionStatus } from './diagnostics.js';
+export type {
+  HonkOutbounds, HonkOutboundCounter, HonkProvider, HonkProviderTraffic, HonkNode, HonkGroup,
+  HonkRuntimeUsage, HonkTrafficHistory, HonkTrafficHistorySample, HonkUsageSource, HonkUsageAttribution,
+  HonkUsageRow, HonkUsageDailyBucket, HonkProviderSnapshot, HonkProviderHistory, HonkNodeMapping, HonkUsageCoverage, HonkUsageHistory,
+} from './diagnostics.js';
 export type { DiagnosticServiceId, DiagnosticConnectionStatus, DiagnosticConnection, DiagnosticConnectionsPage, DiagnosticProxy, DiagnosticNode, DiagnosticProxies, DiagnosticHealthResult, DiagnosticHealthState } from './diagnostics.js';
 
 // Gateway Connection Metadata
@@ -40,6 +45,7 @@ export interface Connection {
   providerChains: string[];
   rule: string;
   rulePayload: string;
+  honkRouting?: import('./diagnostics.js').HonkRoutingEvidence;
 }
 
 export interface ConnectionsData {

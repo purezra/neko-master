@@ -1,0 +1,648 @@
+import { isAgentBackendUrl } from '@neko-master/shared';
+import type { HonkGroup, HonkNode, HonkNodeMapping, HonkProvider, HonkUsageAttribution, HonkUsageHistory, HonkUsageSource } from '@neko-master/shared';
+import type { BackendConfig, StatsDatabase } from '../db/db.js';
+import {
+  getHonkConnectionsSnapshot,
+  getHonkGroups,
+  getHonkNodes,
+  getHonkOutbounds,
+  getHonkProviders,
+  type HonkConnectionObservation,
+} from '../../shared/utils/dae-api.js';
+import type { HonkCoverageRow, HonkOutboundStateRow, HonkUsageDeltaRow, HonkUsageQueryFilters } from '../../database/repositories/honk-usage.repository.js';
+
+const OBSERVATION_TIMEOUT_MS = 8_000;
+const MAX_COUNTER = BigInt(Number.MAX_SAFE_INTEGER);
+
+interface ConnectionBaseline {
+  instanceId: string | null;
+  rows: Map<string, { upload: number; download: number }>;
+}
+
+interface UsageAccumulator {
+  source: HonkUsageSource;
+  provider: string;
+  policyGroup: string;
+  outboundKind: string;
+  attribution: HonkUsageAttribution;
+  upload: bigint;
+  download: bigint;
+  connections: number;
+  resets: number;
+}
+
+interface SampleResult {
+  providers?: HonkProvider[];
+  nodes?: HonkNode[];
+  groups?: HonkGroup[];
+  outbounds?: Awaited<ReturnType<typeof getHonkOutbounds>>;
+  connections?: Awaited<ReturnType<typeof getHonkConnectionsSnapshot>>;
+  errors: string[];
+}
+
+function minuteFloorKey(iso: string): string {
+  const ms = Date.parse(iso);
+  return new Date(Math.floor(ms / 60_000) * 60_000).toISOString().slice(0, 16) + ':00';
+}
+
+function minuteCeilKey(ms: number): string {
+  return new Date(Math.ceil(ms / 60_000) * 60_000).toISOString().slice(0, 16) + ':00';
+}
+
+function hourFloorKey(ms: number): string {
+  return new Date(Math.floor(ms / 3_600_000) * 3_600_000).toISOString().slice(0, 13) + ':00:00';
+}
+
+function hourCeilKey(ms: number): string {
+  return new Date(Math.ceil(ms / 3_600_000) * 3_600_000).toISOString().slice(0, 13) + ':00:00';
+}
+
+function safeCounterInt(value: bigint | number): { value: number; overflow: boolean } {
+  const big = typeof value === 'bigint' ? value : BigInt(Math.max(0, Math.trunc(value)));
+  if (big < 0n) return { value: 0, overflow: false };
+  if (big > MAX_COUNTER) return { value: Number.MAX_SAFE_INTEGER, overflow: true };
+  return { value: Number(big), overflow: false };
+}
+
+function storedCounterToBigInt(value: number): bigint {
+  return BigInt(Math.max(0, Math.trunc(value)));
+}
+
+function safeNullableProviderCounter(value: string | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const big = BigInt(value);
+  return big <= MAX_COUNTER ? Number(big) : null;
+}
+
+function uniqueProviders(values: Array<string | null | undefined>): string[] {
+  return [...new Set(values.filter((value): value is string => typeof value === 'string' && value.trim() !== ''))];
+}
+
+function resolveProvider(values: Array<string | null | undefined>): { provider: string; attribution: 'mapped' | 'unknown' | 'ambiguous' } {
+  const providers = uniqueProviders(values);
+  if (providers.length === 1) return { provider: providers[0], attribution: 'mapped' };
+  if (providers.length > 1) return { provider: '', attribution: 'ambiguous' };
+  return { provider: '', attribution: 'unknown' };
+}
+
+function addUsage(
+  map: Map<string, UsageAccumulator>,
+  input: Omit<UsageAccumulator, 'upload' | 'download'> & { upload: bigint; download: bigint },
+): void {
+  if (input.upload === 0n && input.download === 0n && input.connections === 0 && input.resets === 0) return;
+  const key = [input.source, input.provider, input.policyGroup, input.outboundKind, input.attribution].join('\u0000');
+  const existing = map.get(key);
+  if (existing) {
+    existing.upload += input.upload;
+    existing.download += input.download;
+    existing.connections += input.connections;
+    existing.resets += input.resets;
+  } else {
+    map.set(key, { ...input });
+  }
+}
+
+function toDeltaRows(map: Map<string, UsageAccumulator>): HonkUsageDeltaRow[] {
+  return [...map.values()].flatMap(row => {
+    const upload = safeCounterInt(row.upload);
+    const download = safeCounterInt(row.download);
+    if (upload.value === 0 && download.value === 0 && row.connections === 0 && row.resets === 0) return [];
+    return [{
+      source: row.source,
+      provider: row.provider,
+      policyGroup: row.policyGroup,
+      outboundKind: row.outboundKind,
+      attribution: row.attribution,
+      upload: upload.value,
+      download: download.value,
+      connections: row.connections,
+      resets: row.resets,
+    }];
+  });
+}
+
+function nodeProviderMap(nodes: HonkNode[], providers: HonkProvider[]): HonkNodeMapping[] {
+  const providerById = new Map(providers.map(provider => [provider.id, provider]));
+  return nodes.map(node => {
+    const tag = typeof node.subscription_tag === 'string' && node.subscription_tag.trim()
+      ? node.subscription_tag.trim() : null;
+    const provider = node.provider_id ? providerById.get(node.provider_id) : undefined;
+    // Node names are never used to guess an airport. Subscription tag is the
+    // configured subtag label; otherwise only a subscription provider's name
+    // (by provider_id) is accepted. Inline/file nodes stay unattributed.
+    const resolved = tag ?? (provider?.kind === 'subscription' ? provider.name : '');
+    return {
+      id: node.id,
+      name: node.name,
+      protocol: node.protocol,
+      subscriptionTag: tag,
+      providerId: node.provider_id,
+      provider: resolved ?? '',
+      groupIds: node.group_ids,
+    };
+  });
+}
+
+type ProviderAttribution = 'mapped' | 'partial' | 'unknown' | 'ambiguous';
+
+function providerFromLeaves(leaves: HonkNodeMapping[], partial: boolean): { provider: string; attribution: ProviderAttribution } {
+  const providers = uniqueProviders(leaves.map(leaf => leaf.provider));
+  if (providers.length === 1) {
+    const unattributed = leaves.some(leaf => !leaf.provider);
+    return { provider: providers[0], attribution: partial || unattributed ? 'partial' : 'mapped' };
+  }
+  if (providers.length > 1) return { provider: '', attribution: 'ambiguous' };
+  return { provider: '', attribution: 'unknown' };
+}
+
+/**
+ * Honk only exposes the latest selection for a group. Groups that directly own
+ * nodes can be attributed statically; groups-of-groups are followed through the
+ * current selection chain and marked partial because the chosen airport may
+ * have changed during the counter window.
+ */
+function resolveGroupProvider(
+  group: HonkGroup,
+  groupsById: ReadonlyMap<string, HonkGroup>,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
+): { provider: string; attribution: ProviderAttribution } {
+  const direct = directByGroupId.get(group.id) ?? [];
+  if (direct.length) return providerFromLeaves(direct, false);
+  const leaves: HonkNodeMapping[] = [];
+  const seenGroups = new Set<string>();
+  const walk = (id: string | null | undefined, depth: number): boolean => {
+    if (!id || depth > 16) return false;
+    const node = nodeById.get(id);
+    if (node) { leaves.push(node); return true; }
+    const sub = groupsById.get(id);
+    if (!sub || seenGroups.has(sub.id)) return false;
+    seenGroups.add(sub.id);
+    let resolved = false;
+    for (const memberId of new Set([sub.selection?.tcp_member_id, sub.selection?.udp_member_id]
+      .filter((value): value is string => typeof value === 'string' && value !== ''))) {
+      resolved = walk(memberId, depth + 1) || resolved;
+    }
+    seenGroups.delete(sub.id);
+    return resolved;
+  };
+  let resolved = false;
+  for (const memberId of new Set([group.selection?.tcp_member_id, group.selection?.udp_member_id]
+    .filter((value): value is string => typeof value === 'string' && value !== ''))) {
+    resolved = walk(memberId, 0) || resolved;
+  }
+  if (!resolved || !leaves.length) return { provider: '', attribution: 'unknown' };
+  return providerFromLeaves(leaves, true);
+}
+
+function connectionAttribution(
+  row: HonkConnectionObservation,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  snapshot: { visibility: string; truncated: boolean },
+): { provider: string; attribution: HonkUsageAttribution; policyGroup: string } {
+  const policyGroup = row.outbound.trim() || 'unknown';
+  const leafId = row.chainIds.at(-1);
+  const leaf = leafId ? nodeById.get(leafId) : undefined;
+  if (leaf?.provider) {
+    // Honk reports visibility=partial when some rows have no chain yet; a row
+    // whose evaluation chain ends at a known node still has complete evidence.
+    const complete = row.chainSource === 'evaluation' && !snapshot.truncated;
+    return { provider: leaf.provider, attribution: complete ? 'mapped' : 'partial', policyGroup };
+  }
+  if (row.chainIds.length === 0 && ['direct', 'block', 'reject', 'DIRECT', 'REJECT'].includes(policyGroup)) {
+    return { provider: '', attribution: 'builtin', policyGroup };
+  }
+  return { provider: '', attribution: 'unknown', policyGroup };
+}
+
+export class HonkUsageService {
+  private timer?: NodeJS.Timeout;
+  private shutdown = new AbortController();
+  private pending = new Map<number, Promise<void>>();
+  private lastAttempt = new Map<number, { at: number; failed: boolean }>();
+  private failed = new Set<number>();
+  private connectionBaselines = new Map<number, ConnectionBaseline>();
+
+  constructor(private db: StatsDatabase) {}
+
+  private supported(backend: Pick<BackendConfig, 'type' | 'url'>): boolean {
+    return backend.type === 'honk' && !isAgentBackendUrl(backend.url);
+  }
+
+  private minIntervalMs(): number {
+    const parsed = Number.parseInt(process.env.HONK_USAGE_MIN_INTERVAL_MS || '1000', 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1000;
+  }
+
+  async sample(backend: BackendConfig, options: { force?: boolean } = {}): Promise<void> {
+    if (!this.supported(backend) || this.shutdown.signal.aborted) return;
+    const pending = this.pending.get(backend.id);
+    if (pending) return pending;
+    if (!options.force) {
+      const previous = this.lastAttempt.get(backend.id);
+      const interval = this.minIntervalMs();
+      if (previous && Date.now() - previous.at < (previous.failed ? Math.max(interval, 3000) : interval)) return;
+    }
+    this.lastAttempt.set(backend.id, { at: Date.now(), failed: false });
+    const job = this.runSample(backend).catch(error => {
+      this.failed.add(backend.id);
+      const previous = this.lastAttempt.get(backend.id);
+      if (previous) previous.failed = true;
+      console.warn(`[HonkUsage:${backend.id}] Sampling failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw error;
+    }).finally(() => this.pending.delete(backend.id));
+    this.pending.set(backend.id, job);
+    return job;
+  }
+
+  private async fetchAll(backend: BackendConfig): Promise<SampleResult> {
+    const gateway = { ...backend, type: 'honk' as const };
+    const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(OBSERVATION_TIMEOUT_MS)]);
+    const [providers, nodes, groups, outbounds, connections] = await Promise.allSettled([
+      getHonkProviders(gateway, signal),
+      getHonkNodes(gateway, signal),
+      getHonkGroups(gateway, signal),
+      getHonkOutbounds(gateway, signal),
+      getHonkConnectionsSnapshot(gateway, signal),
+    ]);
+    const errors: string[] = [];
+    const take = <T>(name: string, result: PromiseSettledResult<T>): T | undefined => {
+      if (result.status === 'fulfilled') return result.value;
+      errors.push(`${name}: ${result.reason instanceof Error ? result.reason.message : 'Unknown error'}`);
+      return undefined;
+    };
+    return {
+      providers: take('providers', providers),
+      nodes: take('nodes', nodes),
+      groups: take('groups', groups),
+      outbounds: take('outbounds', outbounds),
+      connections: take('connections', connections),
+      errors,
+    };
+  }
+
+  private async runSample(backend: BackendConfig): Promise<void> {
+    const fetchResult = await this.fetchAll(backend);
+    const now = new Date().toISOString();
+    const observedAt = fetchResult.outbounds?.observed_at && Number.isFinite(Date.parse(fetchResult.outbounds.observed_at))
+      ? fetchResult.outbounds.observed_at
+      : fetchResult.connections?.observedAt ?? now;
+    const minute = minuteFloorKey(observedAt);
+    const stateBefore = this.db.repos.honkUsage.getSamplerState(backend.id);
+    const current = this.db.getBackend(backend.id);
+    if (!current || current.url !== backend.url || current.token !== backend.token || current.type !== backend.type || this.shutdown.signal.aborted) {
+      return;
+    }
+    if (
+      fetchResult.providers === undefined &&
+      fetchResult.nodes === undefined &&
+      fetchResult.groups === undefined &&
+      fetchResult.outbounds === undefined &&
+      fetchResult.connections === undefined
+    ) {
+      const error = fetchResult.errors.join('; ').slice(0, 500);
+      this.db.repos.honkUsage.saveSamplerState(backend.id, {
+        observedAt, counterSince: stateBefore?.counterSince ?? null, instanceId: stateBefore?.instanceId ?? null, lastError: error,
+      });
+      this.db.repos.honkUsage.recordCoverage(backend.id, {
+        minute, observedAt: now, status: 'error', reset: false, partial: true, reason: 'fetch-failed',
+      });
+      this.failed.add(backend.id);
+      throw new Error(error || 'Failed to reach Honk gateway');
+    }
+
+    const usage = new Map<string, UsageAccumulator>();
+    const partialReasons = new Set<string>();
+    let resetInSample = false;
+    const baselineSample = !stateBefore;
+    const instanceId = fetchResult.connections?.instanceId ?? stateBefore?.instanceId ?? null;
+    const counterSince = fetchResult.outbounds?.counter_since ?? stateBefore?.counterSince ?? null;
+    const nodes = fetchResult.nodes;
+    const providers = fetchResult.providers;
+    const hours = hourFloorKey(Date.parse(observedAt));
+
+    if (providers) {
+      const snapshots = providers.map(provider => ({
+        providerId: provider.id,
+        provider: provider.name,
+        hour: hours,
+        observedAt,
+        nodeCount: provider.node_count,
+        uploadBytes: safeNullableProviderCounter(provider.traffic?.upload_bytes),
+        downloadBytes: safeNullableProviderCounter(provider.traffic?.download_bytes),
+        totalBytes: safeNullableProviderCounter(provider.traffic?.total_bytes),
+        expiresAt: provider.expires_at,
+        status: provider.status,
+      }));
+      this.db.repos.honkUsage.saveProviderSnapshots(backend.id, snapshots);
+    }
+
+    const mappings: HonkNodeMapping[] = nodes ? nodeProviderMap(nodes, providers ?? []) : this.db.repos.honkUsage.getNodes(backend.id);
+    if (nodes) {
+      this.db.repos.honkUsage.saveNodes(backend.id, observedAt, mappings);
+    }
+    const nodeById = new Map(mappings.map(node => [node.id, node]));
+    const nodesByName = new Map<string, HonkNodeMapping[]>();
+    for (const node of mappings) {
+      const list = nodesByName.get(node.name) ?? [];
+      list.push(node);
+      nodesByName.set(node.name, list);
+    }
+
+    const directByGroupId = new Map<string, HonkNodeMapping[]>();
+    for (const node of mappings) {
+      for (const groupId of node.groupIds) {
+        const list = directByGroupId.get(groupId) ?? [];
+        list.push(node);
+        directByGroupId.set(groupId, list);
+      }
+    }
+
+    if (fetchResult.outbounds) {
+      const counterSinceValue = fetchResult.outbounds.counter_since;
+      const stateRows = this.db.repos.honkUsage.getOutboundStates(backend.id);
+      const previousState = new Map(stateRows.map(row => [`${row.kind}\u0000${row.name}`, row]));
+      const nextStates: HonkOutboundStateRow[] = [];
+      const groups = fetchResult.groups ?? [];
+      const groupsById = new Map(groups.map(group => [group.id, group]));
+      const groupProvider = new Map<string, { provider: string; attribution: ProviderAttribution }>();
+      for (const group of groups) {
+        groupProvider.set(group.name, resolveGroupProvider(group, groupsById, nodeById, directByGroupId));
+      }
+
+      for (const row of fetchResult.outbounds.outbounds) {
+        const key = `${row.kind}\u0000${row.name}`;
+        const previous = previousState.get(key);
+        const currentUpload = BigInt(row.upload_bytes);
+        const currentDownload = BigInt(row.download_bytes);
+        const currentConnections = BigInt(row.total_connections);
+        const reset = !!previous && (
+          (previous.counterSince !== null && counterSinceValue !== null && previous.counterSince !== counterSinceValue) ||
+          (previous.instanceId !== null && instanceId !== null && previous.instanceId !== instanceId) ||
+          currentUpload < storedCounterToBigInt(previous.uploadBytes) ||
+          currentDownload < storedCounterToBigInt(previous.downloadBytes) ||
+          currentConnections < storedCounterToBigInt(previous.totalConnections)
+        );
+        let deltaUpload = 0n;
+        let deltaDownload = 0n;
+        let deltaConnections = 0n;
+        let resetCount = 0;
+        if (previous && reset) {
+          deltaUpload = currentUpload;
+          deltaDownload = currentDownload;
+          deltaConnections = currentConnections;
+          resetCount = 1;
+          resetInSample = true;
+          partialReasons.add('outbound-counter-reset');
+        } else if (previous) {
+          deltaUpload = currentUpload - storedCounterToBigInt(previous.uploadBytes);
+          deltaDownload = currentDownload - storedCounterToBigInt(previous.downloadBytes);
+          deltaConnections = currentConnections - storedCounterToBigInt(previous.totalConnections);
+        }
+        let provider = '';
+        let attribution: HonkUsageAttribution = 'unknown';
+        const policyGroup = row.name;
+        if (row.kind === 'builtin') {
+          attribution = 'builtin';
+        } else if (row.kind === 'node') {
+          const resolved = resolveProvider((nodesByName.get(row.name) ?? []).map(node => node.provider));
+          provider = resolved.provider;
+          attribution = resolved.attribution;
+        } else {
+          const resolved = groupProvider.get(row.name);
+          if (resolved) {
+            provider = resolved.provider;
+            attribution = resolved.attribution;
+          } else {
+            partialReasons.add('group-mapping-unavailable');
+          }
+        }
+        if (deltaUpload > 0n || deltaDownload > 0n || deltaConnections > 0n || resetCount > 0) {
+          addUsage(usage, {
+            source: 'outbound', provider, policyGroup, outboundKind: row.kind, attribution,
+            upload: deltaUpload, download: deltaDownload, connections: Number(deltaConnections > 0n ? deltaConnections : 0n),
+            resets: resetCount,
+          });
+        }
+        const uploadStored = safeCounterInt(currentUpload);
+        const downloadStored = safeCounterInt(currentDownload);
+        const connStored = safeCounterInt(currentConnections);
+        if (uploadStored.overflow || downloadStored.overflow || connStored.overflow) partialReasons.add('counter-overflow');
+        nextStates.push({
+          kind: row.kind,
+          name: row.name,
+          counterSince: counterSinceValue,
+          instanceId,
+          uploadBytes: uploadStored.value,
+          downloadBytes: downloadStored.value,
+          totalConnections: connStored.value,
+          activeConnections: row.active_connections,
+          observedAt,
+        });
+      }
+      this.db.repos.honkUsage.replaceOutboundStates(backend.id, nextStates);
+    }
+
+    if (fetchResult.connections) {
+      const snapshot = fetchResult.connections;
+      if (snapshot.truncated) partialReasons.add('connections-truncated');
+      if (snapshot.visibility && snapshot.visibility !== 'full') partialReasons.add(`connections-visibility-${snapshot.visibility}`);
+      const previousBaseline = this.connectionBaselines.get(backend.id);
+      const sameInstance = !previousBaseline || !previousBaseline.instanceId || !snapshot.instanceId ||
+        previousBaseline.instanceId === snapshot.instanceId;
+      const baseline = sameInstance && previousBaseline ? previousBaseline : undefined;
+      if (previousBaseline && !sameInstance) {
+        partialReasons.add('connection-instance-reset');
+      }
+      const currentRows = new Map<string, { upload: number; download: number }>();
+      for (const row of snapshot.rows) {
+        const upload = row.uploadBytes === null ? null : Number(row.uploadBytes);
+        const download = row.downloadBytes === null ? null : Number(row.downloadBytes);
+        if (upload === null || download === null || !Number.isFinite(upload) || !Number.isFinite(download)) {
+          partialReasons.add('connection-counter-missing');
+          continue;
+        }
+        currentRows.set(row.id, { upload, download });
+        const previous = baseline?.rows.get(row.id);
+        if (!previous) continue;
+        if (upload < previous.upload || download < previous.download) {
+          partialReasons.add('connection-counter-reset');
+          continue;
+        }
+        const deltaUpload = BigInt(upload - previous.upload);
+        const deltaDownload = BigInt(download - previous.download);
+        if (deltaUpload === 0n && deltaDownload === 0n) continue;
+        const resolved = connectionAttribution(row, nodeById, snapshot);
+        addUsage(usage, {
+          source: 'connection',
+          provider: resolved.provider,
+          policyGroup: resolved.policyGroup,
+          outboundKind: 'route',
+          attribution: resolved.attribution,
+          upload: deltaUpload,
+          download: deltaDownload,
+          connections: 1,
+          resets: 0,
+        });
+      }
+      if (baseline) {
+        let vanishedWithCounters = 0;
+        for (const [id, previous] of baseline.rows) {
+          if (!currentRows.has(id) && (previous.upload > 0 || previous.download > 0)) vanishedWithCounters++;
+        }
+        if (vanishedWithCounters > 0) partialReasons.add('connection-churn');
+      }
+      this.connectionBaselines.set(backend.id, { instanceId: snapshot.instanceId ?? previousBaseline?.instanceId ?? null, rows: currentRows });
+      if (previousBaseline === undefined) partialReasons.add('connection-baseline');
+    }
+
+    if (usage.size > 0) {
+      this.db.repos.honkUsage.addUsage(backend.id, minute, toDeltaRows(usage));
+    }
+
+    const lastError = fetchResult.errors.length ? fetchResult.errors.join('; ').slice(0, 500) : null;
+    if (fetchResult.errors.length) {
+      this.failed.add(backend.id);
+      partialReasons.add('fetch-partial');
+    } else {
+      this.failed.delete(backend.id);
+    }
+    if (baselineSample) partialReasons.add('baseline');
+    if (usage.size > 0 && [...usage.values()].some(row => row.source === 'connection')) {
+      partialReasons.add('connection-sampling');
+    }
+    this.db.repos.honkUsage.saveSamplerState(backend.id, {
+      observedAt, counterSince, instanceId, lastError,
+    });
+    const status = fetchResult.errors.length ? 'partial' : 'ok';
+    const reasonCodes = [...partialReasons].join(',');
+    const coverage: HonkCoverageRow = {
+      minute,
+      observedAt,
+      status,
+      reset: resetInSample,
+      partial: partialReasons.size > 0,
+      reason: reasonCodes || null,
+    };
+    this.db.repos.honkUsage.recordCoverage(backend.id, coverage);
+  }
+
+  async history(
+    backend: BackendConfig,
+    start: string,
+    end: string,
+    filters: HonkUsageQueryFilters = {},
+  ): Promise<HonkUsageHistory> {
+    const supported = this.supported(backend);
+    if (supported) await this.sample(backend).catch(() => {});
+    const fromMs = Date.parse(start);
+    const toMs = Date.parse(end);
+    const startMinute = minuteFloorKey(start);
+    const endMinute = minuteCeilKey(toMs);
+    const startIso = `${startMinute}.000Z`;
+    const endIso = `${endMinute}.000Z`;
+    const expectedMinutes = Math.max(0, Math.round((Date.parse(endIso) - Date.parse(startIso)) / 60_000));
+    const repo = this.db.repos.honkUsage;
+    const rows = repo.queryUsage(backend.id, startMinute, endMinute, filters);
+    const coverageRows = repo.queryCoverage(backend.id, startMinute, endMinute);
+    const samplerState = repo.getSamplerState(backend.id);
+    const coveredRows = coverageRows.filter(row => row.status !== 'error');
+    const errorRows = coverageRows.length - coveredRows.length;
+    const coveredMinutes = coveredRows.length;
+    const firstObservedAt = coverageRows.length
+      ? coverageRows.reduce((min, row) => row.observedAt < min ? row.observedAt : min, coverageRows[0].observedAt) : null;
+    const lastObservedAt = coverageRows.length
+      ? coverageRows.reduce((max, row) => row.observedAt > max ? row.observedAt : max, coverageRows[0].observedAt) : null;
+    const complete = supported && expectedMinutes > 0 && coveredMinutes >= expectedMinutes && errorRows === 0;
+    const reset = rows.some(row => row.resets > 0) || coverageRows.some(row => row.reset);
+    const unknown = rows.filter(row => row.attribution === 'unknown').reduce((sum, row) => ({
+      upload: sum.upload + row.upload, download: sum.download + row.download, connections: sum.connections + row.connections,
+    }), { upload: 0, download: 0, connections: 0 });
+    const ambiguous = rows.filter(row => row.attribution === 'ambiguous').reduce((sum, row) => ({
+      upload: sum.upload + row.upload, download: sum.download + row.download, connections: sum.connections + row.connections,
+    }), { upload: 0, download: 0, connections: 0 });
+
+    const reasons = new Set<string>();
+    if (!supported) reasons.add('unsupported');
+    if (supported && coveredMinutes < expectedMinutes) reasons.add('missing-coverage');
+    if (errorRows > 0) reasons.add('sampler-error');
+    if (reset) reasons.add('counter-reset');
+    if (rows.some(row => row.source === 'connection' && row.totalBytes > 0)) reasons.add('connection-sampling');
+    if (rows.some(row => row.attribution === 'partial')) reasons.add('partial-attribution');
+    if (rows.some(row => row.attribution === 'unknown' && row.totalBytes > 0)) reasons.add('unknown-provider');
+    if (rows.some(row => row.attribution === 'ambiguous' && row.totalBytes > 0)) reasons.add('ambiguous-provider');
+    for (const row of coverageRows) {
+      for (const code of (row.reason ?? '').split(',')) {
+        if (code) reasons.add(code);
+      }
+    }
+    const refreshFailed = this.failed.has(backend.id) || !!samplerState?.lastError;
+    if (refreshFailed) reasons.add('refresh-failed');
+    const partialReasons = [...reasons];
+    const startHour = hourFloorKey(fromMs);
+    const endHour = hourCeilKey(toMs);
+    const providers = repo.groupProviderHistory(backend.id, startHour, endHour, filters.provider);
+    const nodes = repo.getNodes(backend.id);
+    return {
+      backendId: backend.id,
+      start: startIso,
+      end: endIso,
+      supported,
+      refreshFailed,
+      observedAt: samplerState?.observedAt ?? null,
+      counterSince: samplerState?.counterSince ?? null,
+      instanceId: samplerState?.instanceId ?? this.connectionBaselines.get(backend.id)?.instanceId ?? null,
+      lastError: samplerState?.lastError ?? null,
+      coverage: {
+        start: startIso,
+        end: endIso,
+        expectedMinutes,
+        coveredMinutes,
+        complete,
+        firstObservedAt,
+        lastObservedAt,
+      },
+      partial: supported && partialReasons.length > 0,
+      partialReasons,
+      reset,
+      rows,
+      daily: repo.queryDailyUsage(backend.id, startMinute, endMinute),
+      totalBytes: rows.reduce((sum, row) => sum + row.totalBytes, 0),
+      unknown,
+      ambiguous,
+      providers,
+      nodes,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  start(): void {
+    const poll = async () => {
+      try {
+        const backends = this.db.getAllBackends();
+        const ids = new Set(backends.map(backend => backend.id));
+        for (const id of this.lastAttempt.keys()) {
+          if (!ids.has(id)) {
+            this.lastAttempt.delete(id);
+            this.failed.delete(id);
+            this.connectionBaselines.delete(id);
+          }
+        }
+        await Promise.allSettled(backends.filter(backend => backend.enabled && this.supported(backend)).map(backend => this.sample(backend)));
+      } catch (error: unknown) {
+        console.error(`[HonkUsage] Sampling round failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    };
+    const parsed = Number.parseInt(process.env.HONK_USAGE_POLL_MS || '10000', 10);
+    const intervalMs = Number.isFinite(parsed) && parsed >= 2000 ? parsed : 10_000;
+    this.timer = setInterval(() => { void poll(); }, intervalMs);
+    this.timer.unref();
+    void poll();
+  }
+
+  async stop(): Promise<void> {
+    clearInterval(this.timer);
+    this.shutdown.abort();
+    await Promise.allSettled([...this.pending.values()]);
+  }
+}

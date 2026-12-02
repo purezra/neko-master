@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
+import { BackendVersions, backendVersionKey } from "./backend-versions";
 import {
   Server,
   Plus,
@@ -269,6 +270,7 @@ interface Backend {
   hasToken?: boolean;
   health?: BackendHealth;
   created_at: string;
+  updated_at: string;
 }
 
 interface BackendConfigDialogProps {
@@ -774,6 +776,74 @@ export function BackendConfigDialog({
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [autoOpenedAddDialog, setAutoOpenedAddDialog] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [detectedGateways, setDetectedGateways] = useState<Array<{
+    url: string;
+    type: BackendType;
+    engine: string;
+    version: string | null;
+    requiresAuth: boolean;
+    setupRequired?: boolean;
+    latencyMs: number;
+  }>>([]);
+
+  const applyDetectedGateway = (
+    hit: { url: string; type: BackendType; engine: string; version: string | null },
+    targetForm: "add" | "edit",
+  ) => {
+    try {
+      const parsed = new URL(hit.url);
+      const patch = {
+        type: hit.type,
+        host: parsed.hostname,
+        port: parsed.port || getDefaultGatewayPort(hit.type),
+        ssl: parsed.protocol === "https:",
+      };
+      if (targetForm === "add") {
+        setFormData((prev) => ({
+          ...prev,
+          ...patch,
+          name: prev.name.trim() ? prev.name : `${parsed.hostname} · ${hit.engine}`,
+        }));
+      } else {
+        setEditFormData((prev) => ({ ...prev, ...patch }));
+      }
+      toast.success(
+        t("detectSuccess", {
+          engine: hit.engine,
+          version: hit.version ? ` ${hit.version}` : "",
+          url: hit.url,
+        }),
+      );
+    } catch {
+      toast.error(t("detectNone"));
+    }
+  };
+
+  const handleDetectGateway = async (targetForm: "add" | "edit") => {
+    const current = targetForm === "add" ? formData : editFormData;
+    const rawHost = current.host.trim();
+    if (!rawHost) return;
+    setDetecting(true);
+    setDetectedGateways([]);
+    try {
+      const { detected } = await api.detectBackend(rawHost, current.token.trim());
+      if (!detected.length) {
+        toast.warning(t("detectNone"));
+        return;
+      }
+      setDetectedGateways(detected);
+      if (detected.length === 1) {
+        applyDetectedGateway(detected[0], targetForm);
+      } else {
+        toast.info(t("detectMultiple", { count: detected.length }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("detectNone"));
+    } finally {
+      setDetecting(false);
+    }
+  };
 
   const [previousOpen, setPreviousOpen] = useState(open);
   if (previousOpen !== open) {
@@ -1110,6 +1180,7 @@ export function BackendConfigDialog({
       setEditingId(null);
       setEditFormData(getInitialFormState());
       await loadBackends();
+      void queryClient.invalidateQueries({ queryKey: backendVersionKey(id) });
       await onBackendChange?.();
     } catch (error: unknown) {
       setErrorMessage((error instanceof Error && error.message) || "Failed to update backend");
@@ -1194,6 +1265,7 @@ export function BackendConfigDialog({
         toast.error(result.message);
       }
       await loadBackends();
+      void queryClient.invalidateQueries({ queryKey: backendVersionKey(backend.id) });
       await onBackendChange?.();
     } catch (error: unknown) {
       toast.error((error instanceof Error && error.message) || "Test failed");
@@ -1552,20 +1624,52 @@ export function BackendConfigDialog({
                               <label className="text-xs font-medium">
                                 {t("host")}
                               </label>
-                              <Input
-                                value={editFormData.host}
-                                onChange={(e) =>
-                                  setEditFormData({
-                                    ...editFormData,
-                                    host: e.target.value,
-                                  })
-                                }
-                                placeholder="192.168.1.1"
-                                className="h-9 mt-1"
-                              />
+                              <div className="mt-1 flex gap-1.5">
+                                <Input
+                                  value={editFormData.host}
+                                  onChange={(e) =>
+                                    setEditFormData({
+                                      ...editFormData,
+                                      host: e.target.value,
+                                    })
+                                  }
+                                  placeholder="192.168.1.1"
+                                  className="h-9 flex-1"
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-9 shrink-0 px-2.5 text-xs"
+                                  disabled={detecting || !editFormData.host.trim()}
+                                  onClick={() => void handleDetectGateway("edit")}
+                                >
+                                  <RefreshCw className={cn("size-3.5", detecting && "animate-spin")} />
+                                  {detecting ? t("detecting") : t("autoDetect")}
+                                </Button>
+                              </div>
                             </div>
                           )}
                         </div>
+                        {editFormData.mode === "direct" && detectedGateways.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 rounded-md border border-border bg-muted/20 p-2 text-xs">
+                            {detectedGateways.map((hit) => (
+                              <Button
+                                key={`${hit.url}:${hit.type}`}
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 gap-1.5 text-xs"
+                                onClick={() => applyDetectedGateway(hit, "edit")}
+                              >
+                                <span className="font-medium">{hit.engine}{hit.version ? ` ${hit.version}` : ""}</span>
+                                <span className="text-muted-foreground">{hit.url.replace(/^https?:\/\//, "")}</span>
+                                {hit.setupRequired && <span className="text-amber-600 dark:text-amber-400">· {t("detectSetupHint")}</span>}
+                                {!hit.setupRequired && hit.requiresAuth && <span className="text-amber-600 dark:text-amber-400">· {t("detectAuthHint")}</span>}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
                         {editFormData.mode === "direct" && (
                           <>
                             <div className="grid grid-cols-2 gap-3">
@@ -1690,6 +1794,7 @@ export function BackendConfigDialog({
                               ? `${backend.url} · #${backend.id}`
                               : `${backend.host}:${backend.port}`}
                           </div>
+                          {!isShowcase && <BackendVersions id={backend.id} updatedAt={backend.updated_at} />}
                         </div>
 
                         {/* Right: Actions */}
@@ -1927,20 +2032,52 @@ export function BackendConfigDialog({
                             <label className="text-xs font-medium">
                               {t("host")} *
                             </label>
-                            <Input
-                              value={formData.host}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  host: e.target.value,
-                                })
-                              }
-                              placeholder="192.168.1.1"
-                              className="h-9 mt-1"
-                            />
+                            <div className="mt-1 flex gap-1.5">
+                              <Input
+                                value={formData.host}
+                                onChange={(e) =>
+                                  setFormData({
+                                    ...formData,
+                                    host: e.target.value,
+                                  })
+                                }
+                                placeholder={t("detectPlaceholder")}
+                                className="h-9 flex-1"
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-9 shrink-0 px-2.5 text-xs"
+                                disabled={detecting || !formData.host.trim()}
+                                onClick={() => void handleDetectGateway("add")}
+                              >
+                                <RefreshCw className={cn("size-3.5", detecting && "animate-spin")} />
+                                {detecting ? t("detecting") : t("autoDetect")}
+                              </Button>
+                            </div>
                           </div>
                         )}
                       </div>
+                      {formData.mode === "direct" && detectedGateways.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 rounded-md border border-border bg-muted/20 p-2 text-xs">
+                          {detectedGateways.map((hit) => (
+                            <Button
+                              key={`${hit.url}:${hit.type}`}
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-7 gap-1.5 text-xs"
+                              onClick={() => applyDetectedGateway(hit, "add")}
+                            >
+                              <span className="font-medium">{hit.engine}{hit.version ? ` ${hit.version}` : ""}</span>
+                              <span className="text-muted-foreground">{hit.url.replace(/^https?:\/\//, "")}</span>
+                              {hit.setupRequired && <span className="text-amber-600 dark:text-amber-400">· {t("detectSetupHint")}</span>}
+                              {!hit.setupRequired && hit.requiresAuth && <span className="text-amber-600 dark:text-amber-400">· {t("detectAuthHint")}</span>}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
                       {formData.mode === "direct" && (
                         <div className="grid grid-cols-2 gap-3">
                           <div>

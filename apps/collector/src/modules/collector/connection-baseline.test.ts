@@ -145,18 +145,20 @@ describe("gateway collector restart baseline (issue #50)", () => {
     ]);
   });
 
-  it("baselines Honk connections without timestamps in the first snapshot", async () => {
+  it("baselines Honk connections and attributes later deltas with newly available evidence", async () => {
     const backendId = 9051;
     const spy = vi.spyOn(realtimeStore, "recordTraffic");
     let samples = 0;
-    const connection = { src: "192.0.2.1:50000", dst: "198.51.100.1:443", outbound: "direct" };
+    const connection = { src: "192.0.2.1:50000", dst: "198.51.100.1:443", outbound: "proxy" };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url.includes("/groups")) return Response.json([]);
-      if (url.includes("/nodes?")) return Response.json({ nodes: [] });
+      if (url.includes("/nodes?")) return Response.json({ nodes: [{ id: "leaf", name: "Node A", group_ids: [] }] });
+      if (url.includes("/flows?")) return Response.json({ flows: [] });
       samples++;
       return Response.json({
         tcp: [
-          { ...connection, id: "existing", upload_bytes: samples === 1 ? "9000" : "9050" },
+          { ...connection, id: "existing", upload_bytes: samples === 1 ? "9000" : "9050",
+            chain: samples === 1 ? [] : ["leaf"] },
           ...(samples === 1 ? [] : [{ ...connection, id: "new", upload_bytes: "10" }]),
         ],
         udp: [],
@@ -170,6 +172,9 @@ describe("gateway collector restart baseline (issue #50)", () => {
       { up: 50, down: 0, conns: 0 },
       { up: 10, down: 0, conns: 1 },
     ]), { timeout: 4000 });
+    expect(spy).toHaveBeenCalledWith(backendId, expect.objectContaining({
+      chains: ["Node A", "proxy"], upload: 50,
+    }), 0, expect.any(Number));
   });
 });
 

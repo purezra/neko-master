@@ -147,9 +147,10 @@ export function Header({
   const themeT = useTranslations("theme");
   const aboutT = useTranslations("about");
   const selectedIds = selectedBackends.map(backend => backend.id);
-  const selectableBackends = [...listeningBackends, ...backends.filter(backend => !backend.listening)];
+  const stoppedBackends = backends.filter(backend => !backend.listening);
+  const selectableBackends = [...listeningBackends, ...stoppedBackends];
   const selectedLiveCount = listeningBackends.filter(backend => selectedIds.includes(backend.id)).length;
-  const allSelected = selectedLiveCount === listeningBackends.length && selectedLiveCount === selectedIds.length;
+  const allSelected = listeningBackends.length > 0 && selectedLiveCount === listeningBackends.length && selectedLiveCount === selectedIds.length;
 
   const [progressTail, setProgressTail] = React.useState(false);
   const showProgress = !!isTransitioning || progressTail;
@@ -209,32 +210,59 @@ export function Header({
                 <DropdownMenuLabel>{backendT("viewBackends")}</DropdownMenuLabel>
                 {listeningBackends.length > 1 && (
                   <DropdownMenuCheckboxItem
-                    checked={allSelected || (selectedLiveCount > 0 ? "indeterminate" : false)}
+                    checked={allSelected}
                     onSelect={event => event.preventDefault()}
-                    onCheckedChange={checked => onBackendSelectionChange(checked ? "all" : null)}
+                    onCheckedChange={checked => {
+                      if (checked) onBackendSelectionChange("all");
+                      else if (listeningBackends[0]) onBackendSelectionChange([listeningBackends[0].id]);
+                    }}
                   >
                     {backendT("selectAllListening")}
                   </DropdownMenuCheckboxItem>
                 )}
-                <DropdownMenuSeparator />
-                {selectableBackends.map(backend => (
-                  <DropdownMenuCheckboxItem
-                    key={backend.id}
-                    checked={selectedIds.includes(backend.id)}
-                    onSelect={event => event.preventDefault()}
-                    onCheckedChange={checked => {
-                      const next = checked ? [...selectedIds, backend.id] : selectedIds.filter(id => id !== backend.id);
-                      if (next.length) onBackendSelectionChange(next);
-                    }}
-                  >
-                    <span className="flex-1 truncate">{backend.name}</span>
-                    {!backend.listening ? (
-                      <span className="text-xs text-muted-foreground">{backendT("notCollecting")}</span>
-                    ) : backend.health?.status === "unhealthy" && (
-                      <AlertTriangle className="size-3 text-destructive" aria-label={backendT("unhealthy")} />
-                    )}
-                  </DropdownMenuCheckboxItem>
-                ))}
+                {listeningBackends.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {listeningBackends.map(backend => (
+                      <DropdownMenuCheckboxItem
+                        key={backend.id}
+                        checked={selectedIds.includes(backend.id)}
+                        onSelect={event => event.preventDefault()}
+                        onCheckedChange={checked => {
+                          const next = checked ? [...selectedIds, backend.id] : selectedIds.filter(id => id !== backend.id);
+                          if (next.length) onBackendSelectionChange(next);
+                        }}
+                      >
+                        <span className="flex-1 truncate">{backend.name}</span>
+                        {backend.health?.status === "unhealthy" && (
+                          <AlertTriangle className="size-3 text-destructive" aria-label={backendT("unhealthy")} />
+                        )}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </>
+                )}
+                {stoppedBackends.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                      {backendT("notCollecting")}
+                    </DropdownMenuLabel>
+                    {stoppedBackends.map(backend => (
+                      <DropdownMenuCheckboxItem
+                        key={backend.id}
+                        checked={selectedIds.includes(backend.id)}
+                        onSelect={event => event.preventDefault()}
+                        onCheckedChange={checked => {
+                          const next = checked ? [...selectedIds, backend.id] : selectedIds.filter(id => id !== backend.id);
+                          if (next.length) onBackendSelectionChange(next);
+                        }}
+                        className="text-muted-foreground"
+                      >
+                        <span className="flex-1 truncate">{backend.name}</span>
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onOpenBackendDialog}>
                   <Settings className="w-4 h-4 mr-2" />
@@ -244,60 +272,84 @@ export function Header({
             </DropdownMenu>
           )}
 
-          {/* Listening Indicators */}
+          {/* Interactive Listening Router Pills */}
           {listeningBackends.length > 0 && (
-            <TooltipProvider delayDuration={100}>
-            <div className="hidden md:flex items-center gap-1">
-              {listeningBackends.slice(0, 3).map((backend) => {
-                // Determine color based on health status
+            <TooltipProvider delayDuration={150}>
+            <div className="hidden md:flex items-center gap-1.5">
+              {listeningBackends.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onBackendSelectionChange("all")}
+                  aria-pressed={allSelected}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 h-6 text-[11px] font-medium transition-colors cursor-pointer",
+                    allSelected
+                      ? "border-primary/40 bg-primary/10 text-primary dark:bg-primary/20"
+                      : "border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  )}
+                >
+                  {backendT("combinedView")}
+                  <span className="tabular-nums opacity-75">({listeningBackends.length})</span>
+                </button>
+              )}
+              {listeningBackends.slice(0, 4).map((backend) => {
                 const healthStatus = backend.health?.status;
-                const badgeClasses = {
-                  healthy: "border-green-500/30 text-green-600 bg-green-50/50 dark:bg-green-500/15 dark:text-green-400 dark:border-green-500/25",
-                  unhealthy: "border-red-500/30 text-red-600 bg-red-50/50 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/25",
-                  unknown: "border-gray-500/30 text-gray-500 bg-gray-50/50 dark:bg-gray-500/15 dark:text-gray-400 dark:border-gray-500/25",
-                };
-                const iconClasses = {
-                  healthy: "text-green-500 dark:text-green-400",
+                const status = healthStatus || "unknown";
+                const isSelected = selectedIds.includes(backend.id);
+                const isSolo = isSelected && selectedIds.length === 1;
+                const dotClasses = {
+                  healthy: "text-emerald-500 dark:text-emerald-400",
                   unhealthy: "text-red-500 dark:text-red-400",
-                  unknown: "text-gray-400 dark:text-gray-500",
+                  unknown: "text-muted-foreground",
                 };
-                const status = healthStatus || 'unknown';
-                const tooltipText = backend.health?.message || 
-                  (status === 'healthy' ? 'Connected' : status === 'unhealthy' ? 'Connection failed' : 'Checking...');
-                
+                const tooltipText = backend.health?.message ||
+                  (status === "healthy" ? "Connected" : status === "unhealthy" ? "Connection failed" : "Checking...");
+
                 return (
-                    <Tooltip key={backend.id}>
-                      <TooltipTrigger asChild>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] h-5 gap-1 px-1.5 cursor-pointer",
-                            badgeClasses[status]
-                          )}
-                        >
-                          <Radio className={cn("w-2 h-2", iconClasses[status])} />
-                          {backend.name}
-                        </Badge>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" className="text-xs">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">{backend.name}</span>
-                          <span className={cn(
-                            "text-[10px]",
-                            status === 'healthy' ? "text-green-500" : 
-                            status === 'unhealthy' ? "text-red-500" : "text-gray-400"
-                          )}>
-                            {tooltipText}
-                            {backend.health?.latency && ` (${backend.health.latency}ms)`}
-                          </span>
-                        </div>
-                      </TooltipContent>
-                    </Tooltip>
+                  <Tooltip key={backend.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isSolo && listeningBackends.length > 1) {
+                            onBackendSelectionChange("all");
+                          } else {
+                            onBackendSelectionChange([backend.id]);
+                          }
+                        }}
+                        aria-pressed={isSelected}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 h-6 text-[11px] transition-colors cursor-pointer",
+                          isSolo
+                            ? "border-emerald-500/50 bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300"
+                            : isSelected
+                              ? "border-emerald-500/30 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-500/15 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25"
+                              : "border-border bg-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                        )}
+                      >
+                        <Radio className={cn("w-2.5 h-2.5 shrink-0", dotClasses[status])} />
+                        <span className="max-w-[140px] truncate">{backend.name}</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="text-xs">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-medium">{backend.name}</span>
+                        <span className={cn(
+                          "text-[10px]",
+                          status === "healthy" ? "text-emerald-500" :
+                          status === "unhealthy" ? "text-red-500" : "text-muted-foreground"
+                        )}>
+                          {tooltipText}
+                          {backend.health?.latency ? ` (${backend.health.latency}ms)` : ""}
+                        </span>
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
                 );
               })}
-              {listeningBackends.length > 3 && (
+              {listeningBackends.length > 4 && (
                 <Badge variant="outline" className="text-[10px] h-5 px-1.5">
-                  +{listeningBackends.length - 3}
+                  +{listeningBackends.length - 4}
                 </Badge>
               )}
             </div>

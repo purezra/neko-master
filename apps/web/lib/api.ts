@@ -6,6 +6,9 @@ import type {
   DiagnosticConnectionsPage,
   DiagnosticProxies,
   DiagnosticHealthState,
+  HonkOutbounds,
+  HonkUsageHistory,
+  HonkRuntimeUsage,
   StatsSummary,
   DomainStats,
   DomainUsageRow,
@@ -209,6 +212,12 @@ export interface Backend {
   health?: BackendHealth;
   created_at: string;
   updated_at: string;
+}
+
+export interface BackendVersion {
+  component: string;
+  version: string;
+  source: "live" | "recorded";
 }
 
 export interface GatewayProviderProxy {
@@ -679,8 +688,8 @@ export const api = {
   getGatewayProxies: (backendId?: number) =>
     fetchJson<GatewayProxiesResponse>(buildUrl(`${API_BASE}/gateway/proxies`, { backendId })),
 
-  getDiagnosticConnections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId) =>
-    fetchJson<DiagnosticConnectionsPage>(buildUrl(`${API_BASE}/gateway/diagnostics/connections`, { backendId, minutes, search, offset, service })),
+  getDiagnosticConnections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId, outbound?: string) =>
+    fetchJson<DiagnosticConnectionsPage>(buildUrl(`${API_BASE}/gateway/diagnostics/connections`, { backendId, minutes, search, offset, service, outbound })),
   getDiagnosticProxies: (backendId: number) =>
     fetchJson<DiagnosticProxies>(buildUrl(`${API_BASE}/gateway/diagnostics/proxies`, { backendId })),
   selectDiagnosticProxy: (backendId: number, group: string, name: string) =>
@@ -716,6 +725,28 @@ export const api = {
     
   testBackend: (url: string, token?: string, type?: BackendType) =>
     fetchJson<{ success: boolean; message: string }>(`${API_BASE}/backends/test`, 'POST', { url, token, type }),
+
+  detectBackend: (target: string, token?: string) =>
+    fetchJson<{
+      detected: Array<{
+        url: string;
+        type: BackendType;
+        engine: string;
+        version: string | null;
+        requiresAuth: boolean;
+        setupRequired?: boolean;
+        latencyMs: number;
+      }>;
+    }>(`${API_BASE}/backends/detect`, 'POST', { target, token }),
+
+  getHonkOutbounds: (backendId: number) =>
+    fetchJson<HonkOutbounds>(buildUrl(`${API_BASE}/gateway/diagnostics/honk-outbounds`, { backendId })),
+  getHonkUsage: (backendId: number, range: { start: string; end: string; provider?: string; group?: string; source?: "connection" | "outbound" }) =>
+    fetchJson<HonkUsageHistory>(buildUrl(`${API_BASE}/gateway/diagnostics/honk-usage`, { backendId, ...range })),
+  getHonkRuntimeUsage: (backendId: number, granularity: "hour" | "day" = "day", tzOffsetMinutes = 0) =>
+    fetchJson<HonkRuntimeUsage>(buildUrl(`${API_BASE}/gateway/diagnostics/honk-usage/runtime`, { backendId, granularity, tzOffsetMinutes })),
+  getBackendVersions: (id: number) =>
+    fetchJson<{ versions: BackendVersion[] }>(`${API_BASE}/backends/${id}/versions`),
 
   testBackendById: (id: number) =>
     fetchJson<{ success: boolean; message: string }>(`${API_BASE}/backends/${id}/test`, 'POST'),

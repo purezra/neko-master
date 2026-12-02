@@ -14,7 +14,7 @@ import { ComparisonContent } from "@/components/features/stats/comparison-conten
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InsightThreePanelSkeleton } from "@/components/ui/insight-skeleton";
-import { api, DEVICE_LIST_MAX, type TimeRange } from "@/lib/api";
+import { api, DEVICE_LIST_MAX, type Backend, type TimeRange } from "@/lib/api";
 import { getDevicesQueryKey, getDomainsQueryKey, getGlanceQueryKey, getProxiesQueryKey } from "@/lib/stats-query-keys";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
@@ -44,6 +44,7 @@ interface ContentProps {
   autoRefresh: boolean;
   activeBackendId?: number;
   activeBackendName: string;
+  selectedBackends?: Backend[];
   backendStatus: BackendStatus;
   onNavigate?: (tab: string) => void;
   onTimeRangeChange?: (range: TimeRange, preset: TimePreset) => void;
@@ -241,6 +242,7 @@ export function Content({
   autoRefresh,
   activeBackendId,
   activeBackendName,
+  selectedBackends,
   backendStatus,
   onNavigate,
   onTimeRangeChange,
@@ -312,6 +314,7 @@ export function Content({
             onViewChange={onGatewayViewChange}
             timeRange={timeRange}
             activeBackendId={activeBackendId}
+            selectedBackends={selectedBackends}
             autoRefresh={autoRefresh}
           />
         );

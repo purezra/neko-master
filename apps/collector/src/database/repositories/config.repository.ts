@@ -233,6 +233,23 @@ export class ConfigRepository extends BaseRepository {
     return this.db.prepare(`DELETE FROM airport_usage_snapshots WHERE backend_id = ? AND hour < ?`).run(backendId, cutoffHour).changes;
   }
 
+  /** Removes Honk usage facts and hourly metadata for a cleanup window. */
+  private deleteHonkUsage(backendId: number | null, cutoffHour: string | null): void {
+    const tables = ['honk_provider_snapshots', 'honk_usage_minutes', 'honk_usage_coverage'] as const;
+    for (const table of tables) {
+      if (backendId === null && cutoffHour === null) this.db.prepare(`DELETE FROM ${table}`).run();
+      else if (backendId === null) this.db.prepare(`DELETE FROM ${table} WHERE ${table === 'honk_provider_snapshots' ? 'hour' : 'minute'} < ?`).run(cutoffHour);
+      else if (cutoffHour === null) this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ?`).run(backendId);
+      else this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ? AND ${table === 'honk_provider_snapshots' ? 'hour' : 'minute'} < ?`).run(backendId, cutoffHour);
+    }
+    if (cutoffHour === null) {
+      for (const table of ['honk_outbound_state', 'honk_sampler_state', 'honk_nodes']) {
+        if (backendId === null) this.db.prepare(`DELETE FROM ${table}`).run();
+        else this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ?`).run(backendId);
+      }
+    }
+  }
+
   // Data cleanup
   cleanupOldData(backendId: number | null, days: number): {
     deletedConnections: number; deletedLogs: number; deletedDomains: number;
@@ -277,6 +294,7 @@ export class ConfigRepository extends BaseRepository {
         // Airport snapshots are subscription metadata keyed by hour, not traffic facts,
         // so they were missed here before: clearing data must clear them too.
         this.deleteAirportSnapshots(backendId, null);
+        this.deleteHonkUsage(backendId, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         const minuteCutoff = cutoff.toISOString().slice(0, 16) + ':00';
@@ -293,6 +311,7 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs WHERE backend_id = ? AND minute < ?`).run(backendId, healthCutoff);
         this.db.prepare(`DELETE FROM gateway_logs WHERE backend_id = ? AND ts < ?`).run(backendId, cutoff.toISOString());
         this.deleteAirportSnapshots(backendId, hourCutoff);
+        this.deleteHonkUsage(backendId, hourCutoff);
       }
     } else {
       if (days === 0) {
@@ -324,6 +343,7 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs`).run();
         this.db.prepare(`DELETE FROM gateway_logs`).run();
         this.deleteAirportSnapshots(null, null);
+        this.deleteHonkUsage(null, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         const minuteCutoff = cutoff.toISOString().slice(0, 16) + ':00';
@@ -340,6 +360,7 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs WHERE minute < ?`).run(healthCutoff);
         this.db.prepare(`DELETE FROM gateway_logs WHERE ts < ?`).run(cutoff.toISOString());
         this.deleteAirportSnapshots(null, hourCutoff);
+        this.deleteHonkUsage(null, hourCutoff);
       }
     }
 
@@ -389,6 +410,7 @@ export class ConfigRepository extends BaseRepository {
 
   deleteOldHourlyStats(cutoff: string): number {
     this.deleteAirportSnapshots(null, cutoff);
+    this.deleteHonkUsage(null, cutoff);
     // hourly_dim/hourly_country back all >6h range queries (resolveFactTable),
     // so they must follow the hourly retention window, not the minute one.
     this.db.prepare(`DELETE FROM hourly_dim_stats WHERE hour < ?`).run(cutoff);

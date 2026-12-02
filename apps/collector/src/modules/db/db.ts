@@ -7,6 +7,7 @@ import { getAllSchemaStatements } from '../../database/schema.js';
 import { migrateMatchedRuleFacts } from '../../database/matched-rule-migration.js';
 import { cleanupMisattributedRuleNames } from '../../database/rule-name-cleanup.js';
 import { AirportRepository } from '../../database/repositories/airport.repository.js';
+import { HonkUsageRepository } from '../../database/repositories/honk-usage.repository.js';
 import {
   AuthRepository,
   SurgeRepository,
@@ -94,6 +95,7 @@ export class StatsDatabase {
 
   public readonly repos: {
     airport: AirportRepository;
+    honkUsage: HonkUsageRepository;
     auth: AuthRepository;
     surge: SurgeRepository;
     timeseries: TimeseriesRepository;
@@ -118,6 +120,7 @@ export class StatsDatabase {
 
     this.repos = {
       airport: new AirportRepository(this.db),
+      honkUsage: new HonkUsageRepository(this.db),
       auth: new AuthRepository(this.db),
       surge: new SurgeRepository(this.db),
       timeseries: new TimeseriesRepository(this.db),

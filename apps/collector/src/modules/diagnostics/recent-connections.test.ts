@@ -42,6 +42,17 @@ describe('RecentConnections', () => {
     expect(store.query(2, 1, '', 0, 1_000_000).total).toBe(1);
   });
 
+  it('matches an outbound only at the routed root, even when the same name occurs in an inner hop', () => {
+    const store = new RecentConnections();
+    store.observe(1, [
+      connection('routed', { chains: ['leaf', 'Nested', 'Proxy'] }),
+      connection('nested', { chains: ['leaf', 'Proxy', 'Other'] }),
+      connection('direct', { chains: ['DIRECT'] }),
+    ], 1_000_000);
+    expect(store.query(1, 1, '', 0, 1_000_001, undefined, 'Proxy').connections.map(row => row.id)).toEqual(['routed']);
+    expect(store.query(1, 1, '', 0, 1_000_001, undefined, 'DIRECT').connections.map(row => row.id)).toEqual(['direct']);
+  });
+
   it('starts the response wait when upload is first observed, not when an idle connection was seen', () => {
     const store = new RecentConnections();
     store.observe(1, [connection()], 1_000_000);

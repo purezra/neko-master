@@ -21,6 +21,96 @@ export const SCHEMA = {
       PRIMARY KEY (backend_id, provider, hour)
     );
   `,
+
+  // Honk provider quota metadata, one latest snapshot per provider per UTC hour.
+  HONK_PROVIDER_SNAPSHOTS: `
+    CREATE TABLE IF NOT EXISTS honk_provider_snapshots (
+      backend_id INTEGER NOT NULL,
+      provider_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      hour TEXT NOT NULL,
+      observed_at TEXT NOT NULL,
+      node_count INTEGER NOT NULL DEFAULT 0,
+      upload_bytes INTEGER,
+      download_bytes INTEGER,
+      total_bytes INTEGER,
+      expires_at TEXT,
+      status TEXT NOT NULL DEFAULT 'ok',
+      PRIMARY KEY (backend_id, provider_id, hour)
+    );
+  `,
+  // Latest auditable node -> subscription/provider mapping (never inferred from node names).
+  HONK_NODES: `
+    CREATE TABLE IF NOT EXISTS honk_nodes (
+      backend_id INTEGER NOT NULL,
+      node_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      protocol TEXT,
+      subscription_tag TEXT,
+      provider_id TEXT,
+      provider TEXT NOT NULL DEFAULT '',
+      group_ids TEXT NOT NULL DEFAULT '[]',
+      observed_at TEXT NOT NULL,
+      PRIMARY KEY (backend_id, node_id)
+    );
+  `,
+  // Last cumulative outbound counters per backend; used to compute monotonic deltas.
+  HONK_OUTBOUND_STATE: `
+    CREATE TABLE IF NOT EXISTS honk_outbound_state (
+      backend_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      counter_since TEXT,
+      instance_id TEXT,
+      upload_bytes INTEGER NOT NULL DEFAULT 0,
+      download_bytes INTEGER NOT NULL DEFAULT 0,
+      total_connections INTEGER NOT NULL DEFAULT 0,
+      active_connections INTEGER NOT NULL DEFAULT 0,
+      observed_at TEXT NOT NULL,
+      PRIMARY KEY (backend_id, kind, name)
+    );
+  `,
+  // Minute buckets of attributed Honk usage deltas.
+  HONK_USAGE_MINUTES: `
+    CREATE TABLE IF NOT EXISTS honk_usage_minutes (
+      backend_id INTEGER NOT NULL,
+      minute TEXT NOT NULL,
+      source TEXT NOT NULL,
+      provider TEXT NOT NULL DEFAULT '',
+      policy_group TEXT NOT NULL DEFAULT '',
+      outbound_kind TEXT NOT NULL DEFAULT '',
+      attribution TEXT NOT NULL,
+      upload INTEGER NOT NULL DEFAULT 0,
+      download INTEGER NOT NULL DEFAULT 0,
+      connections INTEGER NOT NULL DEFAULT 0,
+      resets INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (backend_id, minute, source, provider, policy_group, outbound_kind, attribution)
+    );
+  `,
+  // Per-minute sampler coverage and partial/reset markers.
+  HONK_USAGE_COVERAGE: `
+    CREATE TABLE IF NOT EXISTS honk_usage_coverage (
+      backend_id INTEGER NOT NULL,
+      minute TEXT NOT NULL,
+      observed_at TEXT NOT NULL,
+      status TEXT NOT NULL,
+      reset INTEGER NOT NULL DEFAULT 0,
+      partial INTEGER NOT NULL DEFAULT 0,
+      reason TEXT,
+      PRIMARY KEY (backend_id, minute)
+    );
+  `,
+  // Latest sampler status per backend.
+  HONK_SAMPLER_STATE: `
+    CREATE TABLE IF NOT EXISTS honk_sampler_state (
+      backend_id INTEGER PRIMARY KEY,
+      observed_at TEXT,
+      counter_since TEXT,
+      instance_id TEXT,
+      last_error TEXT,
+      updated_at TEXT NOT NULL
+    );
+  `,
   // User metadata, retained independently of traffic retention. Never written by probes.
   DEVICE_PROFILES: `
     CREATE TABLE IF NOT EXISTS device_profiles (
@@ -561,6 +651,12 @@ export const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_surge_policy_backend ON surge_policy_cache(backend_id);`,
   `CREATE INDEX IF NOT EXISTS idx_surge_policy_updated ON surge_policy_cache(updated_at);`,
 
+
+  // Honk usage indexes
+  `CREATE INDEX IF NOT EXISTS idx_honk_usage_minutes_backend_minute ON honk_usage_minutes(backend_id, minute);`,
+  `CREATE INDEX IF NOT EXISTS idx_honk_usage_minutes_backend_provider ON honk_usage_minutes(backend_id, provider, minute);`,
+  `CREATE INDEX IF NOT EXISTS idx_honk_usage_coverage_backend_minute ON honk_usage_coverage(backend_id, minute);`,
+  `CREATE INDEX IF NOT EXISTS idx_honk_provider_snapshots_backend_hour ON honk_provider_snapshots(backend_id, hour);`,
   // Gateway failure log indexes
   `CREATE INDEX IF NOT EXISTS idx_gateway_logs_backend_ts ON gateway_logs(backend_id, ts);`,
   `CREATE INDEX IF NOT EXISTS idx_gateway_logs_backend_group ON gateway_logs(backend_id, group_name);`,
@@ -588,6 +684,12 @@ export const DEFAULT_AUTH_CONFIG = `
 export function getAllSchemaStatements(): string[] {
   return [
     SCHEMA.AIRPORT_USAGE_SNAPSHOTS,
+    SCHEMA.HONK_PROVIDER_SNAPSHOTS,
+    SCHEMA.HONK_NODES,
+    SCHEMA.HONK_OUTBOUND_STATE,
+    SCHEMA.HONK_USAGE_MINUTES,
+    SCHEMA.HONK_USAGE_COVERAGE,
+    SCHEMA.HONK_SAMPLER_STATE,
     SCHEMA.DOMAIN_STATS,
     SCHEMA.IP_STATS,
     SCHEMA.PROXY_STATS,

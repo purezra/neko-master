@@ -189,6 +189,9 @@ export class BackendRepository {
     this.db.exec('BEGIN TRANSACTION');
     try {
       this.db.prepare('DELETE FROM airport_usage_snapshots WHERE backend_id = ?').run(id);
+      for (const table of ['honk_provider_snapshots', 'honk_nodes', 'honk_outbound_state', 'honk_usage_minutes', 'honk_usage_coverage', 'honk_sampler_state']) {
+        this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ?`).run(id);
+      }
       this.db.prepare('DELETE FROM gateway_logs WHERE backend_id = ?').run(id);
       // Device labels are configuration: keep them when clearing traffic,
       // explicitly remove them when deleting the backend (foreign keys are off).

@@ -21,6 +21,11 @@ export function buildRuleName(input: RuleNameInput): string {
     return lastChain;
   }
 
+  // Honk can report a rule and its chosen group before it has a resolved leaf.
+  if (rule === 'honk' && lastChain && lastChain !== 'DIRECT' && lastChain !== 'REJECT') {
+    return lastChain;
+  }
+
   if (rule) {
     return rulePayload ? `${rule}(${rulePayload})` : rule;
   }

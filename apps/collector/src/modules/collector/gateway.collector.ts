@@ -220,7 +220,9 @@ export class GatewayCollector {
       this.onError?.(error instanceof Error ? error : new Error(String(error)));
       this.reconnectAttempts++;
     }
-    const delay = this.reconnectAttempts === 0 ? 1000 : calculateBackoffDelay(
+    const parsedPoll = Number.parseInt(process.env.GATEWAY_POLL_INTERVAL_MS || "1000", 10);
+    const pollInterval = Number.isFinite(parsedPoll) ? Math.min(10_000, Math.max(250, parsedPoll)) : 1000;
+    const delay = this.reconnectAttempts === 0 ? pollInterval : calculateBackoffDelay(
       this.reconnectAttempts - 1,
       this.reconnectInterval,
       this.maxReconnectInterval,
@@ -619,6 +621,14 @@ export function createCollector(
           existing.lastUpload = conn.upload;
           existing.lastDownload = conn.download;
           existing.lastSeen = now;
+
+          if (type === "honk") {
+            // Flow evidence can arrive after the first connection snapshot.
+            existing.domain = domain;
+            existing.chains = chains;
+            existing.rule = rule;
+            existing.rulePayload = rulePayload;
+          }
 
           if (uploadDelta > 0 || downloadDelta > 0) {
             const connections = existing.counted ? 0 : 1;

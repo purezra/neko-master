@@ -72,7 +72,7 @@ export default function DashboardPage() {
     activeTab === "routing" || activeTab === "devices");
   const detailBackend = activeBackend ??
     selectedBackends.find(backend => backend.id === detailBackendId) ?? selectedBackends[0];
-  const coverageTypes = new Set(selectedBackends.map(backend => backend.type));
+  const showDetailBackendSwitch = isCombined && !(activeTab === "gateway" && gatewayView === "diagnostics");
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -117,11 +117,6 @@ export default function DashboardPage() {
         />
 
         <div className="p-4 lg:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto">
-          {(["honk", "dae"] as const).filter(type => coverageTypes.has(type)).map(type => (
-            <p key={type} className="mb-4 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">
-              {backendT(type === "honk" ? "honkCoverage" : "daeCoverage")}
-            </p>
-          ))}
           {showCombinedTraffic ? (
             <CombinedTrafficView
               backends={selectedBackends}
@@ -137,7 +132,7 @@ export default function DashboardPage() {
             />
           ) : (
             <>
-              {isCombined && (
+              {showDetailBackendSwitch && (
                 <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={backendT("detailBackend")}>
                   <span className="mr-1 text-sm text-muted-foreground">{backendT("detailBackend")}</span>
                   {selectedBackends.map(backend => (
@@ -167,6 +162,7 @@ export default function DashboardPage() {
                 autoRefresh={autoRefresh}
                 activeBackendId={detailBackend?.id}
                 activeBackendName={detailBackend?.name ?? ""}
+                selectedBackends={selectedBackends}
                 backendStatus={isCombined && detailBackend
                   ? detailBackend.health?.status ?? (detailBackend.listening ? "healthy" : "unhealthy")
                   : backendStatus}

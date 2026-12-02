@@ -10,7 +10,7 @@ const backends = [
 
 describe("dashboard backend scope", () => {
   it("uses the configured default and supports all live or explicitly checked backends", () => {
-    expect(resolveSelectedBackends(backends, null).map(({ id }) => id)).toEqual([3]);
+    expect(resolveSelectedBackends(backends, null).map(({ id }) => id)).toEqual([3, 4]);
     expect(resolveSelectedBackends(backends, parseBackendSelection("all")).map(({ id }) => id)).toEqual([3, 4]);
     expect(resolveSelectedBackends(backends, parseBackendSelection("1,3")).map(({ id }) => id)).toEqual([1, 3]);
     expect(resolveSelectedBackends(backends, parseBackendSelection("4,4,99,junk")).map(({ id }) => id)).toEqual([4]);
