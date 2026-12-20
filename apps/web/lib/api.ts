@@ -18,6 +18,7 @@ import type {
   RuleStats,
   CountryStats,
   TrafficTrendPoint,
+  HourlyPolicyGroupsResponse,
   ProxyTrafficStats,
   DeviceStats,
   DeviceProfile,
@@ -439,6 +440,11 @@ export const api = {
       persistedOnly: range?.persistedOnly,
     })),
     
+  getHourlyPolicyGroups: (backendId: number, hours = 24) =>
+    fetchJson<HourlyPolicyGroupsResponse>(
+      buildUrl(`${API_BASE}/stats/hourly-policy-groups`, { backendId, hours }),
+    ),
+
   getTrafficTrendAggregated: (backendId?: number, minutes = 30, bucketMinutes = 1, range?: TimeRange, tzOffsetMinutes?: number) =>
     fetchJson<TrafficTrendPoint[]>(
       buildUrl(`${API_BASE}/stats/trend/aggregated`, {

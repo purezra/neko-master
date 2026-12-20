@@ -96,6 +96,10 @@ export const diagnosticKeys = {
   proxies: (backendId: number) => ["gateway-diagnostics", "proxies", { backendId }] as const,
 };
 
+export function getHourlyPolicyGroupsQueryKey(backendId: number, hours = 24) {
+  return ["stats", "hourly-policy-groups", { backendId, hours }] as const;
+}
+
 export function getDomainUsageQueryKey(backendId: number, domain: string, range: TimeRange) {
   return ["stats", "domain-usage", { backendId, domain, start: range.start, end: range.end }] as const;
 }

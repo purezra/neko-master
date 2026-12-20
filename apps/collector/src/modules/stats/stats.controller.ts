@@ -883,6 +883,17 @@ const statsController: FastifyPluginAsync = async (fastify: FastifyInstance): Pr
     return await service.getHourlyStatsWithRouting(backendId, timeRange, hoursNum);
   });
 
+  // Get hourly traffic broken down by top-level policy group (default: last 24 hours)
+  fastify.get('/hourly-policy-groups', async (request, reply) => {
+    const backendId = getBackendId(request, service);
+    if (backendId === null || !service.hasBackend(backendId)) {
+      return reply.status(404).send({ error: 'No backend specified or active' });
+    }
+    const query = request.query as Record<string, string | undefined>;
+    const hoursNum = service.parseLimit(query.hours, 24, 48);
+    return service.getHourlyPolicyGroups(backendId, hoursNum);
+  });
+
   // Get traffic trend for a specific backend
   fastify.get('/trend', async (request, reply) => {
     const backendId = getBackendId(request, service);

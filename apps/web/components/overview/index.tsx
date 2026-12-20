@@ -11,6 +11,7 @@ import { DomainUsageDialog } from "./domain-usage-dialog";
 import { EntityUsageDialog } from "./entity-usage-dialog";
 import { getEntityTrendRange } from "@/lib/entity-trend";
 import { TrafficTrendChart } from "@/components/features/stats/charts/trend-chart";
+import { HourlyPolicyGroupsChart } from "@/components/features/stats/charts/hourly-policy-groups-chart";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { useTrafficTrend } from "@/hooks/api/use-traffic-trend";
 import { type TimeRange } from "@/lib/api";
@@ -297,6 +298,13 @@ export function OverviewTab({
         isLoading={trendLoading || (trendFetching && (!trendData || trendData.length === 0))}
         emptyHint={backendStatus === "unhealthy" ? dashboardT("backendUnavailableHint") : undefined}
       />
+
+      {activeBackendId !== undefined && (
+        <HourlyPolicyGroupsChart
+          backendIds={[activeBackendId]}
+          autoRefresh={autoRefresh}
+        />
+      )}
       
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Top Domains */}

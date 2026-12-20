@@ -4,6 +4,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { StatsCards } from "@/components/features/stats";
 import { TrafficTrendChart } from "@/components/features/stats/charts/trend-chart";
+import { HourlyPolicyGroupsChart } from "@/components/features/stats/charts/hourly-policy-groups-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -126,6 +127,10 @@ export function CombinedTrafficView({
               emptyHint={t("combinedNoData")}
             />
           )}
+          <HourlyPolicyGroupsChart
+            backendIds={backends.map(backend => backend.id)}
+            autoRefresh={autoRefresh}
+          />
         </>
       )}
       <Card>

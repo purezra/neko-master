@@ -23,7 +23,7 @@ import type {
 } from './stats.types.js';
 import { ClickHouseReader } from '../clickhouse/clickhouse.reader.js';
 import { resolveComparisonRanges } from './comparison-range.js';
-import type { AirportUsageDetail, DeviceTrafficFilters, DomainUsageRow, EntityUsageRow } from '@neko-master/shared';
+import type { AirportUsageDetail, DeviceTrafficFilters, DomainUsageRow, EntityUsageRow, HourlyPolicyGroupsResponse } from '@neko-master/shared';
 import type { ResolvedDeviceTrafficFilters } from './device-traffic-filter.js';
 import type { DeviceDomainComparisonOptions, DeviceDomainComparison } from '@neko-master/shared';
 import type { ComparisonRange, DeviceProfile, TrafficComparison, TrafficComparisonRow, TrafficEntityDimension, EntityDailyTrend, DeviceTrafficDetailPage } from '@neko-master/shared';
@@ -1805,6 +1805,10 @@ export class StatsService {
       return base;
     }
     return this.realtimeStore.mergeTrend(backendId, base, minutes, bucketMinutes, undefined, tzOffsetMinutes);
+  }
+
+  getHourlyPolicyGroups(backendId: number, hours = 24): HourlyPolicyGroupsResponse {
+    return this.db.repos.timeseries.getHourlyPolicyGroups(backendId, hours);
   }
 
   /**

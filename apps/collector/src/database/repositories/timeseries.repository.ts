@@ -5,7 +5,7 @@
  * traffic in range, traffic trend and aggregated trend.
  */
 import type Database from 'better-sqlite3';
-import type { HourlyStats, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow } from '@neko-master/shared';
+import type { HourlyStats, HourlyPolicyGroupRow, HourlyPolicyGroupsResponse, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow } from '@neko-master/shared';
 import { BaseRepository } from './base.repository.js';
 import { usageBreakdownSQL } from '../../modules/stats/usage-breakdown.js';
 
@@ -80,6 +80,66 @@ export class TimeseriesRepository extends BaseRepository {
       LIMIT ?
     `);
     return stmt.all(backendId, hours) as HourlyStats[];
+  }
+
+  /**
+   * Returns per-hour traffic grouped by top-level policy group (the final hop of
+   * `chain`, falling back to `rule`) over the last `hours` complete UTC hours
+   * ending at the current UTC hour.
+   */
+  getHourlyPolicyGroups(backendId: number, hours = 24, nowMs = Date.now()): HourlyPolicyGroupsResponse {
+    const count = Math.min(48, Math.max(1, Math.trunc(hours)));
+    const endHourMs = Math.floor(nowMs / 3_600_000) * 3_600_000;
+    const startHourMs = endHourMs - (count - 1) * 3_600_000;
+    const hourKeys: string[] = [];
+    const hourIsos: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const ms = startHourMs + i * 3_600_000;
+      const iso = new Date(ms).toISOString();
+      hourKeys.push(iso.slice(0, 13) + ':00:00');
+      hourIsos.push(iso.slice(0, 13) + ':00:00.000Z');
+    }
+
+    const rawRows = this.db.prepare(`
+      SELECT hour, chain, rule, SUM(upload) AS upload, SUM(download) AS download
+      FROM hourly_dim_stats
+      WHERE backend_id = ? AND hour >= ? AND hour <= ?
+      GROUP BY hour, chain, rule
+    `).all(backendId, hourKeys[0], hourKeys[hourKeys.length - 1]) as Array<{
+      hour: string;
+      chain: string;
+      rule: string;
+      upload: number;
+      download: number;
+    }>;
+
+    const aggregated = new Map<string, HourlyPolicyGroupRow>();
+    for (const row of rawRows) {
+      const upload = Number(row.upload ?? 0);
+      const download = Number(row.download ?? 0);
+      if (upload <= 0 && download <= 0) continue;
+      const chainParts = (row.chain || '').split(' > ').map(part => part.trim()).filter(Boolean);
+      const group = chainParts.length > 0 ? chainParts[chainParts.length - 1] : (row.rule || 'DIRECT').trim() || 'DIRECT';
+      const hourIso = row.hour.endsWith('Z') ? row.hour : `${row.hour}.000Z`;
+      const key = `${hourIso}\u0000${group}`;
+      const existing = aggregated.get(key);
+      if (existing) {
+        existing.upload += upload;
+        existing.download += download;
+      } else {
+        aggregated.set(key, { hour: hourIso, group, upload, download });
+      }
+    }
+
+    const rows = [...aggregated.values()].sort(
+      (a, b) => a.hour.localeCompare(b.hour) || (b.upload + b.download) - (a.upload + a.download) || a.group.localeCompare(b.group),
+    );
+    return {
+      start: hourIsos[0],
+      end: new Date(endHourMs + 3_600_000).toISOString(),
+      hours: hourIsos,
+      rows,
+    };
   }
 
   getTodayTraffic(backendId: number): { upload: number; download: number } {

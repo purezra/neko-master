@@ -86,6 +86,20 @@ export interface HourlyStats {
   connections: number;
 }
 
+export interface HourlyPolicyGroupRow {
+  hour: string;
+  group: string;
+  upload: number;
+  download: number;
+}
+
+export interface HourlyPolicyGroupsResponse {
+  start: string;
+  end: string;
+  hours: string[];
+  rows: HourlyPolicyGroupRow[];
+}
+
 export interface TrafficTrendPoint {
   time: string;
   upload: number;

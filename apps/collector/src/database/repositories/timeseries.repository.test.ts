@@ -109,4 +109,37 @@ describe('TimeseriesRepository daily trend buckets', () => {
     expect(hourly.reduce((sum, point) => sum + point.upload, 0)).toBe(4);
     expect(hourly.reduce((sum, point) => sum + point.download, 0)).toBe(6);
   });
+
+  it('aggregates last 24 hours by top-level policy group from chain tail', () => {
+    const nowMs = Date.parse('2026-10-09T15:30:00Z');
+    db.batchUpdateTrafficStats(backendId, [
+      {
+        domain: 'api.openai.com', ip: '1.1.1.1',
+        chain: 'JP-01 > jp_a1 > openai', chains: ['JP-01', 'jp_a1', 'openai'],
+        rule: 'honk(openai)', rulePayload: '', upload: 100, download: 400,
+        timestampMs: Date.parse('2026-10-09T14:10:00Z'),
+      },
+      {
+        domain: 'chat.openai.com', ip: '1.1.1.2',
+        chain: 'SG-01 > sg_a1 > openai', chains: ['SG-01', 'sg_a1', 'openai'],
+        rule: 'honk(openai)', rulePayload: '', upload: 50, download: 150,
+        timestampMs: Date.parse('2026-10-09T14:40:00Z'),
+      },
+      {
+        domain: 'cn.example.com', ip: '2.2.2.2',
+        chain: 'DIRECT', chains: ['DIRECT'],
+        rule: 'honk(domain(geosite: cn))', rulePayload: '', upload: 30, download: 70,
+        timestampMs: Date.parse('2026-10-09T15:05:00Z'),
+      },
+    ]);
+
+    const result = db.repos.timeseries.getHourlyPolicyGroups(backendId, 24, nowMs);
+    expect(result.hours).toHaveLength(24);
+    expect(result.hours[0]).toBe('2026-10-08T16:00:00.000Z');
+    expect(result.hours[23]).toBe('2026-10-09T15:00:00.000Z');
+    expect(result.rows).toEqual([
+      { hour: '2026-10-09T14:00:00.000Z', group: 'openai', upload: 150, download: 550 },
+      { hour: '2026-10-09T15:00:00.000Z', group: 'DIRECT', upload: 30, download: 70 },
+    ]);
+  });
 });

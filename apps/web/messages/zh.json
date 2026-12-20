@@ -33,7 +33,7 @@
       "comparison": "时段对比",
       "proxies": "代理",
       "health": "健康",
-      "diagnostics": "连接诊断",
+      "diagnostics": "实时连接与机场",
       "export": "导出数据"
     },
     "search": {
@@ -1340,5 +1340,19 @@
     "retry": "重试",
     "exporting": "导出中…",
     "exportFailed": "导出失败，请稍后重试。"
+  },
+  "hourlyPolicyGroups": {
+    "title": "过去 24 小时策略组时段分布",
+    "subtitle": "每小时展示流量占比 Top 5 的策略组堆叠柱状图（悬停查看详情，点击下方图例可高亮追踪单个策略组）",
+    "modeBytes": "按流量",
+    "modePercent": "按占比 %",
+    "includeDirect": "含直连",
+    "proxyOnly": "仅代理",
+    "other": "其他",
+    "hourTotal": "本小时合计",
+    "empty": "过去 24 小时暂无策略组小时级流量数据。",
+    "error": "读取过去 24 小时策略组分布失败",
+    "retry": "重试",
+    "loading": "正在加载过去 24 小时策略组分布"
   }
 }

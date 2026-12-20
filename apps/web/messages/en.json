@@ -33,7 +33,7 @@
       "comparison": "Compare",
       "proxies": "Proxies",
       "health": "Health",
-      "diagnostics": "Diagnostics",
+      "diagnostics": "Live & Airports",
       "export": "Export Data"
     },
     "search": {
@@ -1340,5 +1340,19 @@
     "retry": "Retry",
     "exporting": "Exporting…",
     "exportFailed": "Export failed. Please try again later."
+  },
+  "hourlyPolicyGroups": {
+    "title": "24h Hourly Policy Group Breakdown",
+    "subtitle": "Top 5 policy groups per hour over the past 24 hours (hover a bar for exact shares; click a legend chip to highlight)",
+    "modeBytes": "Traffic",
+    "modePercent": "Share %",
+    "includeDirect": "With DIRECT",
+    "proxyOnly": "Proxy only",
+    "other": "Other",
+    "hourTotal": "Hour total",
+    "empty": "No hourly policy-group traffic recorded in the past 24 hours yet.",
+    "error": "Failed to load 24h hourly policy-group breakdown",
+    "retry": "Retry",
+    "loading": "Loading 24h hourly policy-group breakdown"
   }
 }
