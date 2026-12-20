@@ -184,11 +184,11 @@ describe('Honk usage sampler, persistence and queries', () => {
     expect(findRow('connection', '', 'direct', 'unknown')).toBeUndefined();
     expect(findRow('outbound', 'Airport1', 'HK 01', 'mapped')).toMatchObject({ upload: 50, download: 60, connections: 2 });
     expect(findRow('outbound', 'Airport1', 'hk_a1', 'mapped')).toMatchObject({ upload: 10, download: 20 });
-    expect(findRow('outbound', '', 'gemini', 'ambiguous')).toMatchObject({ upload: 10, download: 40 });
+    expect(findRow('outbound', 'Airport1', 'gemini', 'partial')).toMatchObject({ upload: 10, download: 40 });
     expect(findRow('outbound', '', 'ghost', 'unknown')).toMatchObject({ upload: 2, download: 3 });
     expect(findRow('outbound', '', 'Dup', 'ambiguous')).toMatchObject({ upload: 1, download: 2 });
     expect(history.unknown).toMatchObject({ upload: 12, download: 23 });
-    expect(history.ambiguous).toMatchObject({ upload: 11, download: 42 });
+    expect(history.ambiguous).toMatchObject({ upload: 1, download: 2 });
     expect(history.providers).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: 'Airport1', providerId: 'p1', latest: expect.objectContaining({ uploadBytes: 1000 }) }),
     ]));
@@ -230,6 +230,21 @@ describe('Honk usage sampler, persistence and queries', () => {
       .toMatchObject({ provider: 'Airport1', attribution: 'partial', upload: 30, download: 40 });
     // Daily totals sum top-level policy groups and built-ins only, never nested node counters.
     expect(history.daily).toEqual([{ day: '2026-12-20', upload: 52, download: 103, totalBytes: 155 }]);
+  });
+
+  it('prefers the TCP selection when a score group picks different airports per transport', async () => {
+    state.groups.push({ id: 'g4', name: 'proxy', policy: { kind: 'score' }, member_count: 2, selection: { tcp_member_id: 'g1', udp_member_id: 'g2' } });
+    state.outbounds.push(outbound('proxy', 'group', '0', '0', '0'));
+    const service = new HonkUsageService(db);
+    await service.sample(backend, { force: true });
+    incrementState(state);
+    state.outbounds.push(outbound('proxy', 'group', '30', '40', '2'));
+    await service.sample(backend, { force: true });
+    const history = await service.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z');
+    // TCP selects hk_a1 (Airport1), UDP selects jp_a2 (Airport2): the group counter goes to the TCP airport.
+    expect(history.rows.find(row => row.source === 'outbound' && row.group === 'proxy'))
+      .toMatchObject({ provider: 'Airport1', attribution: 'partial', upload: 30, download: 40 });
+    expect(history.ambiguous).toMatchObject({ upload: 1, download: 2 });
   });
 
   it('keeps sampler state backend-isolated and deletes Honk rows on backend removal', async () => {
@@ -368,7 +383,7 @@ describe('Honk usage diagnostics API', () => {
     expect(all.json()).toMatchObject({
       coverage: { expectedMinutes: 2, coveredMinutes: 2, complete: true },
       unknown: { upload: 12, download: 23 },
-      ambiguous: { upload: 11, download: 42 },
+      ambiguous: { upload: 1, download: 2 },
       providers: expect.arrayContaining([expect.objectContaining({ provider: 'Airport1', providerId: 'p1' })]),
       nodes: expect.arrayContaining([expect.objectContaining({ id: 'n1', provider: 'Airport1' })]),
     });

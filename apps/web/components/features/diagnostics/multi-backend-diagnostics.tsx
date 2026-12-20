@@ -173,6 +173,145 @@ interface AirportPeriodSummary {
   groups: Array<{ name: string; totalBytes: number }>;
 }
 
+interface FlowLink {
+  source: string;
+  target: string;
+  value: number;
+}
+
+function UsageFlowDiagram({
+  rows,
+  backendLabel,
+  providerLabel,
+  groupLabel,
+  otherGroupLabel,
+  emptyLabel,
+  detailTitle,
+  detailHint,
+  detailUpload,
+  detailDownload,
+  detailTotal,
+  detailBackends,
+  detailClose,
+}: {
+  rows: Array<{ backend: Backend; row: HonkUsageRow }>;
+  backendLabel: string;
+  providerLabel: string;
+  groupLabel: string;
+  otherGroupLabel: string;
+  emptyLabel: string;
+  detailTitle: string;
+  detailHint: string;
+  detailUpload: string;
+  detailDownload: string;
+  detailTotal: string;
+  detailBackends: string;
+  detailClose: string;
+}) {
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const flow = useMemo(() => {
+    const groupTotals = new Map<string, number>();
+    for (const { row } of rows) {
+      if (row.totalBytes > 0) groupTotals.set(row.group || otherGroupLabel, (groupTotals.get(row.group || otherGroupLabel) ?? 0) + row.totalBytes);
+    }
+    const visibleGroups = new Set([...groupTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([name]) => name));
+    const links = new Map<string, FlowLink>();
+    const backendNames = new Set<string>();
+    const providerNames = new Set<string>();
+    const groupNames = new Set<string>();
+    const add = (source: string, target: string, value: number) => {
+      if (value <= 0) return;
+      const key = `${source}\u0000${target}`;
+      const current = links.get(key);
+      links.set(key, current ? { ...current, value: current.value + value } : { source, target, value });
+    };
+    for (const { backend, row } of rows) {
+      const provider = row.provider || otherGroupLabel;
+      const group = row.group && visibleGroups.has(row.group) ? row.group : otherGroupLabel;
+      const backendName = shortRouterName(backend.name);
+      backendNames.add(backendName);
+      providerNames.add(provider);
+      groupNames.add(group);
+      add(backendName, provider, row.totalBytes);
+      add(provider, group, row.totalBytes);
+    }
+    const allLinks = [...links.values()].sort((a, b) => b.value - a.value);
+    const backends = [...backendNames];
+    const providers = [...providerNames];
+    const groups = [...groupNames];
+    return { links: allLinks, columns: [backends, providers, groups] };
+  }, [otherGroupLabel, rows]);
+
+  if (!flow.links.length) return <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{emptyLabel}</p>;
+
+  const width = 980;
+  const rowHeight = 38;
+  const height = Math.max(340, Math.max(...flow.columns.map(column => column.length)) * rowHeight + 70);
+  const positions = new Map<string, { x: number; y: number; column: number }>();
+  flow.columns.forEach((column, columnIndex) => {
+    column.forEach((name, index) => positions.set(`${columnIndex}:${name}`, { x: [24, 366, 708][columnIndex], y: 38 + index * rowHeight, column: columnIndex }));
+  });
+  const maxValue = flow.links[0]?.value ?? 1;
+  const detail = useMemo(() => {
+    if (!selectedGroup) return null;
+    const matching = rows.filter(({ row }) => (row.group || otherGroupLabel) === selectedGroup);
+    if (!matching.length) return null;
+    const upload = matching.reduce((sum, item) => sum + item.row.upload, 0);
+    const download = matching.reduce((sum, item) => sum + item.row.download, 0);
+    return {
+      upload,
+      download,
+      total: upload + download,
+      backends: [...new Set(matching.map(item => shortRouterName(item.backend.name)))],
+    };
+  }, [otherGroupLabel, rows, selectedGroup]);
+  return (
+    <div className="space-y-3">
+    <div className="overflow-x-auto rounded-xl border border-border bg-muted/10 p-2">
+      <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[760px]" role="img" aria-label={`${backendLabel} → ${providerLabel} → ${groupLabel}`}>
+        <text x="24" y="20" className="fill-muted-foreground text-[12px]">{backendLabel}</text>
+        <text x="366" y="20" className="fill-muted-foreground text-[12px]">{providerLabel}</text>
+        <text x="708" y="20" className="fill-muted-foreground text-[12px]">{groupLabel}</text>
+        {flow.links.map(link => {
+          const source = positions.get(`0:${link.source}`) ?? positions.get(`1:${link.source}`);
+          const target = positions.get(`1:${link.target}`) ?? positions.get(`2:${link.target}`);
+          if (!source || !target) return null;
+          const x1 = source.x + 220;
+          const x2 = target.x;
+          const y1 = source.y + 13;
+          const y2 = target.y + 13;
+          const related = !selectedGroup || link.source === selectedGroup || link.target === selectedGroup;
+          return <path key={`${link.source}-${link.target}`} d={`M ${x1} ${y1} C ${x1 + 90} ${y1}, ${x2 - 90} ${y2}, ${x2} ${y2}`} fill="none" stroke="var(--primary)" strokeOpacity={related ? 0.28 + 0.55 * (link.value / maxValue) : 0.06} strokeWidth={Math.max(2, 2 + 14 * (link.value / maxValue))} />;
+        })}
+        {flow.columns.flatMap((column, columnIndex) => column.map(name => {
+          const position = positions.get(`${columnIndex}:${name}`)!;
+          const total = flow.links.filter(link => link.source === name || link.target === name).reduce((sum, link) => sum + link.value, 0);
+          const isGroup = columnIndex === 2;
+          const isSelected = isGroup && selectedGroup === name;
+          return <g key={`${columnIndex}:${name}`} role={isGroup ? "button" : undefined} tabIndex={isGroup ? 0 : undefined} aria-label={isGroup ? name : undefined} onClick={isGroup ? () => setSelectedGroup(name) : undefined} onKeyDown={isGroup ? event => { if (event.key === "Enter" || event.key === " ") setSelectedGroup(name); } : undefined} className={isGroup ? "cursor-pointer" : undefined}>
+            <rect x={position.x} y={position.y} width="220" height="26" rx="6" fill="var(--card)" stroke={isSelected ? "var(--primary)" : "var(--border)"} strokeWidth={isSelected ? 2 : 1} />
+            <text x={position.x + 8} y={position.y + 17} className="fill-foreground text-[11px]">{name}</text>
+            <text x={position.x + 212} y={position.y + 17} textAnchor="end" className="fill-muted-foreground text-[10px]">{formatBytes(total)}</text>
+          </g>;
+        }))}
+      </svg>
+    </div>
+    {detail && selectedGroup && <div className="rounded-xl border border-primary/30 bg-card p-4 shadow-xs">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h4 className="font-semibold">{detailTitle}: {selectedGroup}</h4><p className="text-xs text-muted-foreground">{detailHint}</p></div>
+        <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => setSelectedGroup(null)}>{detailClose}</button>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+        <div><p className="text-muted-foreground">{detailUpload}</p><p className="mt-1 font-semibold tabular-nums">{formatBytes(detail.upload)}</p></div>
+        <div><p className="text-muted-foreground">{detailDownload}</p><p className="mt-1 font-semibold tabular-nums">{formatBytes(detail.download)}</p></div>
+        <div><p className="text-muted-foreground">{detailTotal}</p><p className="mt-1 font-semibold tabular-nums">{formatBytes(detail.total)}</p></div>
+        <div><p className="text-muted-foreground">{detailBackends}</p><p className="mt-1 truncate font-medium" title={detail.backends.join(", ")}>{detail.backends.join(", ")}</p></div>
+      </div>
+    </div>}
+    </div>
+  );
+}
+
 function summarizeAirports(
   entries: Array<{ backend: Backend; row: HonkUsageRow }>,
   sourceFilter: SourceFilter,
@@ -691,6 +830,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
   const [anchor, setAnchor] = useState(() => Date.now());
   const [provider, setProvider] = useState("all");
   const [group, setGroup] = useState("all");
+  const [usageView, setUsageView] = useState<"table" | "flow">("table");
   const [source, setSource] = useState<SourceFilter>("outboundGroups");
   const range = useMemo(() => ({
     start: new Date(anchor - RANGE_HOURS[rangeKey] * 3_600_000).toISOString(),
@@ -868,6 +1008,16 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                 </p>
               )}
 
+              {(() => {
+                const unknownBytes = allEntries.filter(({ row }) => row.attribution === "unknown").reduce((sum, entry) => sum + entry.row.totalBytes, 0);
+                const ambiguousBytes = allEntries.filter(({ row }) => row.attribution === "ambiguous").reduce((sum, entry) => sum + entry.row.totalBytes, 0);
+                if (!unknownBytes && !ambiguousBytes) return null;
+                return <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  <span>{t("unknownTotals", { bytes: formatBytes(unknownBytes) })}</span>
+                  <span>{t("ambiguousTotals", { bytes: formatBytes(ambiguousBytes) })}</span>
+                </div>;
+              })()}
+
               {/* Section 3: Clean Breakdown Table */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -876,6 +1026,10 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                     <span className="text-xs text-muted-foreground">{tm("rowsCount", { count: filteredRows.length })}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5" role="group" aria-label={tm("usageView")}>
+                      <button type="button" aria-pressed={usageView === "table"} onClick={() => setUsageView("table")} className={cn("rounded px-2 py-1 text-xs", usageView === "table" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}>{tm("tableView")}</button>
+                      <button type="button" aria-pressed={usageView === "flow"} onClick={() => setUsageView("flow")} className={cn("rounded px-2 py-1 text-xs", usageView === "flow" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}>{tm("flowView")}</button>
+                    </div>
                     <Select value={provider} onValueChange={setProvider}>
                       <SelectTrigger className="h-8 w-36 text-xs" aria-label={t("providerFilter")}><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -898,7 +1052,23 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                   </div>
                 </div>
 
-                {filteredRows.length ? (
+                {usageView === "flow" ? (
+                  <UsageFlowDiagram
+                    rows={filteredRows}
+                    backendLabel={tm("flowBackend")}
+                    providerLabel={tm("flowProvider")}
+                    groupLabel={tm("flowGroup")}
+                    otherGroupLabel={tm("flowOther")}
+                    emptyLabel={tm("flowEmpty")}
+                    detailTitle={tm("flowDetailTitle")}
+                    detailHint={tm("flowDetailHint")}
+                    detailUpload={t("upload")}
+                    detailDownload={t("download")}
+                    detailTotal={t("totalUsage")}
+                    detailBackends={tm("flowDetailBackends")}
+                    detailClose={tm("flowDetailClose")}
+                  />
+                ) : filteredRows.length ? (
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <Table aria-label={tm("detailsTitle")}>
                       <TableHeader>
@@ -910,7 +1080,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                           <TableHead className="text-right">{t("upload")}</TableHead>
                           <TableHead className="text-right">{t("download")}</TableHead>
                           <TableHead className="text-right">{t("totalUsage")}</TableHead>
-                          <TableHead className="text-right">{t("connections")}</TableHead>
+                          <TableHead className="text-right">{t("sampledConnections")}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>

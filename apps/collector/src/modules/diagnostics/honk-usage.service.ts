@@ -156,10 +156,15 @@ function providerFromLeaves(leaves: HonkNodeMapping[], partial: boolean): { prov
 }
 
 /**
- * Honk only exposes the latest selection for a group. Groups that directly own
- * nodes can be attributed statically; groups-of-groups are followed through the
- * current selection chain and marked partial because the chosen airport may
- * have changed during the counter window.
+ * Honk only exposes the latest selection for a group, and scores TCP and UDP
+ * separately, so `tcp_member_id` and `udp_member_id` can point at different
+ * airports. Group counters are not split by transport, so follow one current
+ * selection path, preferring TCP (proxied QUIC is blocked, so proxied bytes
+ * are almost all TCP). A group that directly owns nodes is attributed statically
+ * only when all of its nodes belong to the same airport; a mixed-airport group
+ * (e.g. the merged r_* groups) follows its selection like any group-of-groups.
+ * Anything reached through a chain is marked partial because the chosen airport
+ * may have changed during the counter window.
  */
 function resolveGroupProvider(
   group: HonkGroup,
@@ -168,31 +173,56 @@ function resolveGroupProvider(
   directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
 ): { provider: string; attribution: ProviderAttribution } {
   const direct = directByGroupId.get(group.id) ?? [];
-  if (direct.length) return providerFromLeaves(direct, false);
-  const leaves: HonkNodeMapping[] = [];
-  const seenGroups = new Set<string>();
-  const walk = (id: string | null | undefined, depth: number): boolean => {
-    if (!id || depth > 16) return false;
-    const node = nodeById.get(id);
-    if (node) { leaves.push(node); return true; }
-    const sub = groupsById.get(id);
-    if (!sub || seenGroups.has(sub.id)) return false;
-    seenGroups.add(sub.id);
-    let resolved = false;
-    for (const memberId of new Set([sub.selection?.tcp_member_id, sub.selection?.udp_member_id]
-      .filter((value): value is string => typeof value === 'string' && value !== ''))) {
-      resolved = walk(memberId, depth + 1) || resolved;
-    }
-    seenGroups.delete(sub.id);
-    return resolved;
-  };
-  let resolved = false;
-  for (const memberId of new Set([group.selection?.tcp_member_id, group.selection?.udp_member_id]
-    .filter((value): value is string => typeof value === 'string' && value !== ''))) {
-    resolved = walk(memberId, 0) || resolved;
+  if (direct.length) {
+    const staticResult = providerFromLeaves(direct, false);
+    if (staticResult.attribution !== 'ambiguous') return staticResult;
   }
-  if (!resolved || !leaves.length) return { provider: '', attribution: 'unknown' };
-  return providerFromLeaves(leaves, true);
+  const selected = providerFromSelection(group, groupsById, nodeById, directByGroupId, new Set(), 0);
+  if (selected) return selected;
+  if (direct.length) return providerFromLeaves(direct, false);
+  return { provider: '', attribution: 'unknown' };
+}
+
+function providerFromSelection(
+  group: HonkGroup,
+  groupsById: ReadonlyMap<string, HonkGroup>,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
+  seenGroups: Set<string>,
+  depth: number,
+): { provider: string; attribution: ProviderAttribution } | null {
+  if (depth > 16 || seenGroups.has(group.id)) return null;
+  seenGroups.add(group.id);
+  const selection = group.selection;
+  const memberIds = [selection?.tcp_member_id, selection?.udp_member_id]
+    .filter((value): value is string => typeof value === 'string' && value !== '');
+  for (const memberId of new Set(memberIds)) {
+    const node = nodeById.get(memberId);
+    if (node) {
+      if (node.provider) {
+        seenGroups.delete(group.id);
+        return { provider: node.provider, attribution: 'partial' };
+      }
+      continue;
+    }
+    const sub = groupsById.get(memberId);
+    if (!sub) continue;
+    const subDirect = directByGroupId.get(sub.id) ?? [];
+    if (subDirect.length) {
+      const fixed = providerFromLeaves(subDirect, false);
+      if (fixed.attribution === 'mapped' || fixed.attribution === 'partial') {
+        seenGroups.delete(group.id);
+        return { provider: fixed.provider, attribution: 'partial' };
+      }
+    }
+    const nested = providerFromSelection(sub, groupsById, nodeById, directByGroupId, seenGroups, depth + 1);
+    if (nested?.provider) {
+      seenGroups.delete(group.id);
+      return { provider: nested.provider, attribution: 'partial' };
+    }
+  }
+  seenGroups.delete(group.id);
+  return null;
 }
 
 function connectionAttribution(

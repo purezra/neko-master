@@ -34,6 +34,9 @@ if (process.env.NODE_ENV === "development" && process.env.API_URL) {
 
 // Base Next.js config
 const nextConfig: NextConfig = {
+  // Allow access from the LAN IP in dev mode (Next.js blocks cross-origin
+  // dev resources by default, which breaks browser loading via the board's IP)
+  allowedDevOrigins: [process.env.DEV_HOST || '192.168.1.160'],
   reactStrictMode: true,
   devIndicators: false,
   images: {
