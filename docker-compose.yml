@@ -1,6 +1,7 @@
 services:
   neko-master:
-    image: foru17/neko-master:latest
+    image: neko-master:latest
+    build: .
     container_name: neko-master
     restart: unless-stopped
     ports:

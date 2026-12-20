@@ -6,33 +6,28 @@
 
 <p align="center">
   <b>See your network traffic clearly.</b><br>
-  <span>Real-time monitoring · Traffic auditing · Multi-gateway support</span>
+  <span>Real-time monitoring · Traffic analytics · Connection troubleshooting · Multi-gateway support</span>
 </p>
 
 <p align="center">
-  <b>English</b> | <a href="./README.zh.md">中文</a>
+  <b>English</b> | <a href="./README.zh.md">中文</a> | <a href="./README.ja.md">日本語</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/foru17/neko-master/stargazers"><img src="https://img.shields.io/github/stars/foru17/neko-master?style=flat-square&color=yellow" alt="Stars"></a>
-  <a href="https://hub.docker.com/r/foru17/neko-master"><img src="https://img.shields.io/docker/pulls/foru17/neko-master?style=flat-square&color=blue&logo=docker" alt="Docker Pulls"></a>
-  <a href="https://hub.docker.com/r/foru17/neko-master"><img src="https://img.shields.io/docker/v/foru17/neko-master?style=flat-square&label=Docker&color=2496ED" alt="Docker Version"></a>
-  <a href="https://hub.docker.com/r/foru17/neko-master"><img src="https://img.shields.io/docker/image-size/foru17/neko-master/latest?style=flat-square&logo=docker" alt="Image Size"></a>
-  <a href="https://github.com/foru17/neko-master/blob/main/LICENSE"><img src="https://img.shields.io/github/license/foru17/neko-master?style=flat-square&color=green" alt="License"></a>
-  <img src="https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=node.js">
-  <a href="https://github.com/foru17/neko-master/actions/workflows/docker-build.yml"><img src="https://img.shields.io/github/actions/workflow/status/foru17/neko-master/docker-build.yml?style=flat-square&label=Docker%20CI" alt="Docker CI"></a>
+  <a href="https://github.com/purezra/neko-master/stargazers"><img src="https://img.shields.io/github/stars/purezra/neko-master?style=flat-square&color=yellow" alt="Stars"></a>
+  <a href="https://github.com/purezra/neko-master/blob/main/LICENSE"><img src="https://img.shields.io/github/license/purezra/neko-master?style=flat-square&color=green" alt="License"></a>
+  <img src="https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=node.js" alt="Node.js 22">
+  <a href="https://github.com/purezra/neko-master/actions/workflows/docker-build.yml"><img src="https://img.shields.io/github/actions/workflow/status/purezra/neko-master/docker-build.yml?style=flat-square&label=Docker%20CI" alt="Docker CI"></a>
   <a href="./docs/architecture.en.md"><img src="https://img.shields.io/badge/docs-architecture-0ea5e9?style=flat-square" alt="Architecture Docs"></a>
 </p>
 
 > [!IMPORTANT]
 > **Disclaimer**
 >
-> This project is a traffic analysis and visualization tool
-> for local gateway environments.
+> This project is a traffic analysis and visualization tool for local gateway environments.
 >
-> It does not provide any network access service,
-> proxy subscription, or cross-network connectivity.
-> All data is collected from the user's own network environment.
+> It does not provide any network access service, proxy subscription, or cross-network connectivity.
+> All data is collected from your own network environment.
 >
 > This project is open-sourced under the MIT License. We assume no responsibility for any consequences resulting from the use of this software. Please use it in compliance with applicable laws and regulations.
 
@@ -55,73 +50,97 @@
   </tr>
 </table>
 
-## About the Name
+## About FlowLens
 
-**FlowLens (观流)** brings network traffic, connection routes and proxy health into one view.
+**FlowLens (观流)** puts network traffic, connection routes and proxy health into a single view.
 
-FlowLens is maintained by purezra and builds on [Neko Master](https://github.com/foru17/neko-master).
-It is a lightweight analytics dashboard designed for modern gateway environments.
+FlowLens is maintained by [purezra](https://github.com/purezra) and builds on [Neko Master](https://github.com/foru17/neko-master) by [foru17](https://github.com/foru17). The original project remains credited separately.
 
-## 🆕 What's new in 1.5.0
+It is a lightweight, self-hosted analytics panel for home and edge gateway environments:
 
-- **Airport usage trend** — *Compare → Airport usage*: remaining / used curves for every subscription, a 7- or 30-day window, one-click switching between the two, and clickable segments between adjacent days that show which domains and devices consumed that slice.
-- **Gateway error logs** — *Gateway → Error logs*: the collector subscribes to the mihomo `/logs` stream itself, so history survives the router's 1 MB `/tmp/openclash.log` rotation. Filter by group / error kind / owner / device, then export a JSON or Markdown report in one click.
-- **Navigation 10 → 7** — Domains / IP / Regions merged into **Flow**, Rules / Proxies into **Routing**, Health / Diagnostics into **Gateway**. Old `?tab=` links are mapped automatically.
-- **Three more light palettes** — Atom One Light, Solarized Light and Rosé Pine Dawn, listed with the existing light themes above the dark ones, each audited for contrast on the new airport and error-log surfaces.
-- **Cleanup + accuracy fixes** — ~1.5k lines of unreferenced components removed, plus fixes for airport snapshot retention, sampler cooldown, latest-hour attribution and ClickHouse chunking. Details in [CHANGELOG.md](./CHANGELOG.md).
+- **One panel, many proxy kernels.** Connect directly to Clash / Mihomo (OpenClash, Nikki), sing-box, Surge, and daeuniverse-native dae / Honk gateways — or deploy the Go agent for remote ones.
+- **Runs where it is always on.** A NAS, an ARM single-board computer (LubanCat, Raspberry Pi), or an x86 mini PC. Docker images are built for both `linux/amd64` and `linux/arm64`.
+- **Built for the LAN.** It polls the controllers of your routers over the local network, keeps everything in SQLite by default, and can move long-term traffic facts to optional ClickHouse.
+
+## ✨ Highlights
+
+- **Proxy kernel auto-detection** — type a router IP (or full URL) and let FlowLens probe the common controller ports (`9527` for Honk / dae, `9090` / `9091` for Clash / Mihomo / OpenClash / Nikki / sing-box, `6171` for Surge). It reports the detected engine and version, and tells you when credentials or first-time Doona setup are still required.
+- **daeuniverse-native support** — first-class backends for **dae** and **Honk** through the Doona `/api/v1` API, including read-only connection diagnostics, Honk outbound counters, subscription quota snapshots, and a provider × policy-group usage history with attribution and coverage tracking.
+- **Multi-backend diagnostics** — when more than one router is selected, watch live connections across all of them, filter by router / device / policy group, group by device or policy, choose a 0.5 s / 1 s / 2 s refresh cadence, and merge airport quota snapshots across routers that share the same subscriptions.
+- **Connection troubleshooting** — inspect recent connections with their hit rules and actual policy chains, run node latency tests, switch nodes in selector groups, and disconnect individual connections (writes are limited to Clash-compatible / sing-box gateways; dae / Honk are read-only).
+- **Airport usage trend** — remaining / used curves per subscription with clickable day segments that attribute consumption to domains and devices.
+- **Gateway error logs** — the collector subscribes to the mihomo `/logs` stream itself, keeps history even after `/tmp/openclash.log` rotates, and exports JSON / Markdown reports.
+- **Eight color palettes** — four light and four dark themes plus system-follow, a seven-entry navigation, PWA install, and Chinese / English UI.
 
 ## 📋 Table of Contents
 
-- [✨ Features](#-features)
-- [🧭 Interface Tour](#-interface-tour)
-- [📚 Deep Dives](#-deep-dives)
-- [🚀 Quick Start](#-quick-start)
-- [🤖 Agent Deployment](#-agent-deployment)
-- [📖 First Use](#-first-use)
-- [🔧 Port Conflict Resolution](#-port-conflict-resolution)
-- [🐳 Docker Configuration](#-docker-configuration)
-- [🗄️ ClickHouse (Optional)](#-clickhouse-optional)
-- [🌐 Reverse Proxy & Tunnel](#-reverse-proxy--tunnel)
-- [🔐 Authentication & Security](#-authentication--security)
-- [❓ FAQ](#-faq)
-- [🏗️ Architecture Guide](#-architecture-guide)
-- [🤝 Feedback & Issues](#-feedback--issues)
-- [📁 Project Structure](#-project-structure)
-- [🛠️ Tech Stack](#-tech-stack)
-- [📄 License](#-license)
+- [About FlowLens](#about-flowlens)
+- [Highlights](#-highlights)
+- [Features](#-features)
+- [Supported Gateways](#supported-gateways)
+- [Interface Tour](#-interface-tour)
+- [Deep Dives](#-deep-dives)
+- [Quick Start](#-quick-start)
+- [First Use](#-first-use)
+- [Agent Deployment](#-agent-deployment)
+- [Configuration](#-configuration)
+- [Reverse Proxy & Tunnel](#-reverse-proxy--tunnel)
+- [ClickHouse (Optional)](#-clickhouse-optional)
+- [Authentication & Security](#-authentication--security)
+- [Data, Retention & Backup](#-data-retention--backup)
+- [Port Conflict Resolution](#-port-conflict-resolution)
+- [FAQ](#-faq)
+- [Architecture Guide](#-architecture-guide)
+- [Feedback & Issues](#-feedback--issues)
+- [Project Structure](#-project-structure)
+- [Tech Stack](#-tech-stack)
+- [Contributing](#-contributing)
+- [License](#-license)
 
 ## ✨ Features
 
-Everything below shares one backend selector and one time range, so switching views never
-re-scopes what you are looking at.
+Every view shares the same backend selector and time range, so switching views never re-scopes what you are looking at.
 
-| Area                      | What it does                                                                                                                                                                                    |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 📊 **Overview**           | Real-time up/down throughput with live speed, the traffic trend chart, and Top domains / proxies / regions — each row expands into its own detail view                                           |
-| 🔍 **Compare**            | Any two time ranges side by side, plus the airport usage trend with per-segment domain × device attribution                                                                                      |
-| 🌐 **Flow**               | Traffic by domain (with associated IPs), by IP (ASN + geo) and by region on a world map; the three views keep the same scope                                                                     |
-| 📱 **Devices**            | Per-device totals, editable names and groups, device ⇄ domain ⇄ rule drilldowns, and a daily trend per device                                                                                    |
-| 🛣️ **Routing**            | Rule-side aggregation by top-level policy group (multi-hop chains collapse into the last hop) and proxy-side aggregation by full `proxy.chain`, plus the interactive rule-chain DAG                |
-| ❤️ **Gateway**            | Health trend across all backends, connection-level diagnostics for the current backend, and the error log with JSON / Markdown export                                                            |
-| 💾 **Export**             | JSON / CSV / XLSX for every entity, with scope selection, paging, per-device sheets and export history                                                                                            |
-| 🗄️ **Storage**            | SQLite by default; optional ClickHouse for long retention, with dual-write and automatic read routing                                                                                            |
-| 🤖 **Agent**              | Go probe for Clash / mihomo / Surge gateways that cannot expose their controller to the dashboard directly                                                                                      |
-| 🔐 **Access**             | Token authentication, per-backend data isolation and a read-only showcase mode                                                                                                                  |
-| 🌙 **Everyday**           | PWA install, 8 color palettes (4 light / 4 dark) plus system-follow, Chinese + English UI                                                                                                       |
+| Area | What it does |
+| --- | --- |
+| 📊 **Overview** | Real-time up/down throughput and live speed, traffic trend chart with a traffic / speed toggle, and Top domains / proxies / regions — open any row (or press Enter) for its daily history or detail view |
+| 🔍 **Compare** | Today vs yesterday, this week vs last week, or a custom period vs the preceding period, plus the airport usage trend and device / domain comparison dialogs |
+| 🌐 **Flow** | Traffic by domain (with associated IPs), by IP (ASN + geolocation) and by region on a world map; all three keep the same scope |
+| 📱 **Devices** | Per-device totals, editable display names and groups, device ⇄ domain ⇄ rule drilldowns, and a daily trend per device |
+| 🛣️ **Routing** | Rule-side aggregation by top-level policy group (multi-hop chains collapse into the last hop) and proxy-side aggregation by full `proxy.chain`, plus the interactive rule-chain DAG |
+| ❤️ **Gateway** | Health trend across all backends, connection diagnostics (single backend or aggregated multi-backend), Honk outbound stats, and the error log with JSON / Markdown export |
+| 🧩 **Backends** | Clash / Mihomo, sing-box, Surge, dae and Honk direct backends plus Agent mode; kernel auto-detection; live and recorded version info; per-backend data isolation |
+| 💾 **Export** | JSON / CSV / XLSX export for every entity, with scope selection, paging, per-device sheets and export history |
+| 🗄️ **Storage** | SQLite by default; optional ClickHouse for long retention, with dual-write and automatic read routing |
+| 🔐 **Access** | Token authentication, fixed cookie secret, per-backend isolation and a read-only showcase mode |
+| 🌙 **Everyday** | PWA install, 8 color palettes (4 light / 4 dark) plus system-follow, and Chinese + English UI |
+
+## Supported Gateways
+
+| Gateway / Kernel | Backend type | How it connects | What FlowLens gets |
+| --- | --- | --- | --- |
+| Clash / Mihomo (OpenClash, Nikki) | `Clash / Mihomo` | WebSocket + REST (typically port `9090`) | Real-time traffic, rules / proxies, provider snapshots, gateway error log stream, connection diagnostics with node switching, latency tests and disconnect |
+| sing-box | `sing-box` | Clash-compatible API (typically port `9090`) | Traffic, rules / proxies, connection diagnostics |
+| Surge v5+ | `Surge` | HTTP API polling (typically port `6171`, `x-key` auth, ~2 s refresh) | Traffic, rules, proxies; gateway error log; direct diagnostics are not available |
+| dae (Doona) | `dae / Doona` | daeuniverse native `/api/v1` (typically port `9527`) | Userspace TCP traffic, connections, read-only diagnostics |
+| Honk (Doona) | `Honk / Doona` | daeuniverse native `/api/v1` (typically port `9527`) | Userspace TCP + UDP traffic, connections, read-only diagnostics, Honk outbound counters, subscription quota snapshots and provider × policy-group usage history |
+| Agent (remote gateway) | `Clash / Mihomo` or `Surge` | Go probe runs near the gateway and reports to the panel over HTTP | Traffic, rules, proxies from remote or unreachable gateways; local diagnostics and Honk usage are not available |
+
+> **Coverage notes**: Honk counts userspace TCP and UDP connections — kernel-bypass traffic and connections that end inside a sampling interval may be missed. dae counts userspace TCP connections; UDP and kernel-bypassed traffic are not included in device, domain and node traffic. The gateway error log stream currently comes from mihomo-compatible controllers.
 
 ## 🧭 Interface Tour
 
 Seven entries in the sidebar:
 
-| Entry                | Sub-views                                   | Notes                                                                                                  |
-| -------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Overview 概览**    | —                                           | Realtime cards, trend, Top lists                                                                       |
-| **Compare 时段对比** | Ranges · Airport usage                      | Baseline comparison and the subscription curves                                                        |
-| **Flow 流向**        | Domains · IP · Regions                      | Regions keeps the map visible at all times                                                             |
-| **Devices 设备**     | —                                           | Device list, profiles, drilldowns                                                                      |
-| **Routing 路由分析** | Rules · Proxies                             | Rule and proxy numbers are two different aggregations and are never summed                             |
-| **Gateway 网关状态** | Health · Diagnostics · Error logs           | Health spans all backends; diagnostics and error logs cover the selected backend                        |
-| **Export 导出数据**  | —                                           | Reuses the query scope of the other views                                                              |
+| Entry | Sub-views | Notes |
+| --- | --- | --- |
+| **Overview** | — | Realtime cards, trend, Top lists |
+| **Compare** | Ranges · Airport usage | Baseline comparison and the subscription curves |
+| **Flow** | Domains · IP · Regions | Regions keeps the map visible at all times |
+| **Devices** | — | Device list, names & groups, drilldowns |
+| **Routing** | Rules · Proxies | Rule and proxy numbers are two different aggregations and are never summed |
+| **Gateway** | Health · Diagnostics · Error logs | Health spans all backends; diagnostics and error logs cover the selected backend (diagnostics becomes an aggregated multi-backend view when several backends are selected) |
+| **Export** | — | Reuses the query scope of the other views |
 
 ## 📚 Deep Dives
 
@@ -132,131 +151,76 @@ Seven entries in the sidebar:
 
 ## 🚀 Quick Start
 
-### Option 1: Docker Compose (Recommended)
+### Where to run it
 
-> The repository's built-in `docker-compose.yml` maps `3000/3001/3002` by default.
-> Scenarios A/B below are minimal templates for common deployments.
+FlowLens is a long-running service that must reach your routers' controllers over the LAN and write to persistent storage:
 
-#### Scenario A: Minimal deployment (only expose 3000)
+- **NAS** (Synology, QNAP, Unraid, fnOS) — the best fit: always on, plenty of disk for SQLite / ClickHouse, simple backups, Docker support.
+- **ARM single-board computer** (LubanCat, Raspberry Pi) — perfect for one to three routers with SQLite. Keep the data directory on a USB SSD / HDD rather than an SD card or eMMC, and back up `stats.db`.
+- **x86 mini PC / soft router** — small footprint; fine to co-locate with other home services. Prefer running only the Go agent on the router OS itself.
+- **VPS / remote server** — possible for centralized management, but the panel cannot reach LAN controllers directly; use Agent mode and enable authentication.
+- **Not recommended**: running the full panel on the router itself, or on a machine that sleeps.
 
-```yaml
-services:
-  neko-master:
-    image: foru17/neko-master:latest
-    container_name: neko-master
-    restart: unless-stopped
-    ports:
-      - "3000:3000" # Web UI
-    volumes:
-      - ./data:/app/data
-      # Local MMDB (optional, files should be downloaded into ./geoip)
-      - ./geoip:/app/data/geoip:ro
-    environment:
-      - NODE_ENV=production
-      - DB_PATH=/app/data/stats.db
-      - COOKIE_SECRET=${COOKIE_SECRET}
-```
-
-> Recommended in `.env` (same directory as `docker-compose.yml`):
-> `COOKIE_SECRET=<at least 32-byte random string>` (generate with `openssl rand -hex 32`)
-
-> This mode is fully upgrade-compatible and works out of the box.
-> If WS is not routed, the app falls back to HTTP polling automatically.
-
-#### Scenario B: Real-time WebSocket (recommended with reverse proxy)
-
-```yaml
-services:
-  neko-master:
-    image: foru17/neko-master:latest
-    container_name: neko-master
-    restart: unless-stopped
-    ports:
-      - "3000:3000" # Web UI
-      - "3002:3002" # WebSocket (for Nginx / Tunnel forwarding)
-    volumes:
-      - ./data:/app/data
-      # Local MMDB (optional, files should be downloaded into ./geoip)
-      - ./geoip:/app/data/geoip:ro
-    environment:
-      - NODE_ENV=production
-      - DB_PATH=/app/data/stats.db
-      - COOKIE_SECRET=${COOKIE_SECRET}
-```
-
-Then run:
+### Option 1: Docker Compose (recommended)
 
 ```bash
-docker compose up -d
+git clone https://github.com/purezra/neko-master.git
+cd neko-master
+
+# 1. Configure ports and COOKIE_SECRET (generate one with: openssl rand -hex 32)
+cp .env.example .env
+
+# 2. Build the image locally and start
+docker compose up -d --build
 ```
 
-Open <http://localhost:3000> to get started.
+Open <http://localhost:3000>.
 
-If you use the repository's built-in Compose file (default `3000/3001/3002`), run the same command.
+> This fork builds its own image from the bundled `Dockerfile` (multi-stage, portable to `linux/amd64` / `linux/arm64`). Prebuilt Docker Hub images published under the upstream project track upstream Neko Master and do not include this fork's changes.
+>
+> The bundled `docker-compose.yml` maps `3000/3001/3002` and includes ClickHouse behind the `clickhouse` profile (off by default).
 
 ### Option 2: Docker Run
 
 ```bash
+git clone https://github.com/purezra/neko-master.git
+cd neko-master
+docker build -t neko-master:latest .
+
 # Generate a fixed cookie secret first (for session persistence)
 export COOKIE_SECRET="$(openssl rand -hex 32)"
-```
 
-```bash
-# Minimal (only 3000)
+# Minimal (only 3000 exposed)
 docker run -d \
   --name neko-master \
   -p 3000:3000 \
-  -v $(pwd)/data:/app/data \
+  -v "$(pwd)/data:/app/data" \
   -e COOKIE_SECRET="$COOKIE_SECRET" \
   --restart unless-stopped \
-  foru17/neko-master:latest
+  neko-master:latest
 
-# Real-time WS (with reverse proxy)
+# Real-time WS (for direct WS access or reverse-proxy forwarding)
 docker run -d \
   --name neko-master \
   -p 3000:3000 \
   -p 3002:3002 \
-  -v $(pwd)/data:/app/data \
+  -v "$(pwd)/data:/app/data" \
   -e COOKIE_SECRET="$COOKIE_SECRET" \
   --restart unless-stopped \
-  foru17/neko-master:latest
+  neko-master:latest
 ```
 
-Open <http://localhost:3000> to get started.
+Open <http://localhost:3000>.
 
-> The frontend uses same-origin `/api` by default, so port 3001 is usually not required externally.
-> For real-time WS, your reverse proxy/tunnel must be able to reach port `3002`. If not, the app falls back to ~5s HTTP polling.
+> The frontend uses same-origin `/api` by default, so port 3001 is usually not required externally. If WS is not routed, realtime updates fall back to ~5 s HTTP polling.
 
-> For `docker run`, change external ports using `-p` mappings directly.
-> Only if you use direct WS access (no reverse proxy) and external WS port is not `3002`, also pass `-e WS_EXTERNAL_PORT=<external-ws-port>`.
->
-> Local MMDB lookup mode (optional): mount `-v $(pwd)/geoip:/app/data/geoip:ro`,
-> then switch source to Local in `Settings -> Preferences -> IP Lookup Source`.
+### Option 3: Source Code
 
-### Option 3: One-Click Script
-
-Automatically detects port conflicts and configures everything:
-
-```bash
-# Using curl
-curl -fsSL https://raw.githubusercontent.com/foru17/neko-master/main/setup.sh | bash
-
-# Or using wget
-wget -qO- https://raw.githubusercontent.com/foru17/neko-master/main/setup.sh | bash
-```
-
-The script will automatically:
-
-- ✅ Download `docker-compose.yml`
-- ✅ Check if default ports (3000/3001/3002) are in use
-- ✅ Suggest available alternative ports
-- ✅ Create configuration file and start the service
-
-### Option 4: Source Code
+Requires Node.js 22 and pnpm 9.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/foru17/neko-master.git
+git clone https://github.com/purezra/neko-master.git
 cd neko-master
 
 # 2. Install dependencies
@@ -269,22 +233,75 @@ cp apps/collector/.env.example apps/collector/.env
 pnpm dev
 ```
 
-Open <http://localhost:3000> to configure.
+Open <http://localhost:3000>.
 
-> In source mode: collector listens on `3001/3002`, web listens on `3000` by default.
-> If you changed `API_PORT` (not 3001), set `API_URL` accordingly (for example `API_URL=http://localhost:4001`) so web `/api` rewrite targets the correct API.
-> `apps/collector/.env.local` takes precedence over `apps/collector/.env`.
+For a production deployment from source, build everything first and start the processes separately:
+
+```bash
+pnpm --filter @neko-master/shared build
+pnpm --filter @neko-master/collector build
+pnpm --filter @neko-master/web build
+
+pnpm --filter @neko-master/collector start   # 3001 API + 3002 WS
+pnpm --filter @neko-master/web start         # 3000 Web UI
+```
+
+> In source mode the collector listens on `3001/3002` and web listens on `3000` by default. If you changed `API_PORT`, set `API_URL` accordingly (for example `API_URL=http://localhost:4001`) so the web `/api` rewrite targets the correct API. `apps/collector/.env.local` takes precedence over `apps/collector/.env`. After pulling this fork, rebuild both apps and restart the collector and web processes.
+
+## 📖 First Use
+
+![First Use](./assets/neko-master-setup.png)
+
+### Step 1 — open the dashboard
+
+Open <http://localhost:3000>. The **Gateway Configuration** dialog appears on first visit.
+
+### Step 2 — add a gateway
+
+You can add a gateway in direct mode or let FlowLens detect it:
+
+1. Click **Add Backend**.
+2. **Auto-detect**: enter a router IP (for example `192.168.1.1`) or a full address, then click auto-detect. FlowLens probes the common ports and lists what it finds:
+   - `9527` — Honk / dae (Doona native API)
+   - `9090`, `9091` — Clash / Mihomo (OpenClash, Nikki) / sing-box
+   - `6171` — Surge
+3. Pick the detected kernel. If the dialog reports that credentials are required, fill in the token and test again. If it reports that Doona setup is required, initialize the admin account in Doona first.
+4. **Manual** entry works the same way: choose the type, host, port and token.
+
+| Gateway | Settings to enable | Token format |
+| --- | --- | --- |
+| OpenClash / Nikki / Mihomo | External control on port `9090` (default) | Controller `secret` (leave empty if unset) |
+| sing-box | Clash-compatible API (usually `9090`) | API secret if configured |
+| Surge v5+ | `http-api` (for example `0.0.0.0:6171`), optional `http-api-web-dashboard` | HTTP API password (`x-key`) |
+| dae / Honk (Doona) | Doona's dae / Honk API on port `9527`; initialize the Doona admin first | Doona `username:password`, or a Honk / dae API token |
+
+> The backend list also shows **version info**: the live engine version returned by the gateway API (`/api/v1/version` for Honk / dae, `/version` for Clash / Mihomo / sing-box), plus recorded package versions from `BACKEND_RECORDED_VERSIONS` for components the controller API does not expose (for example Nikki or OpenClash packages installed on OpenWrt).
+
+### Surge HTTP API example
+
+Enable the HTTP remote API in your Surge configuration:
+
+```ini
+[General]
+http-api = 0.0.0.0:6171
+http-api-tls = false
+http-api-web-dashboard = true
+```
+
+Then add a **Surge** backend with the router IP, API port and password.
+
+> Surge uses HTTP polling (~2 s refresh) instead of a WebSocket stream and does not support direct connection diagnostics.
 
 ## 🤖 Agent Deployment
 
-Use Agent mode when you want one centralized FlowLens service and multiple remote devices (OpenWrt, Linux, macOS) collecting local gateway data. The agent runs near the gateway, pulls data, and reports to the panel — the panel never connects to the gateway directly.
+Use **Agent mode** when you want one centralized FlowLens service and multiple remote devices (OpenWrt, Linux, macOS) collecting local gateway data. The agent runs near the gateway, pulls data, and reports to the panel — the panel never connects to the gateway directly.
 
-Supported gateway types: **Clash / Mihomo** (WebSocket real-time) and **Surge v5+** (HTTP polling).
+Supported agent gateway types: **Clash / Mihomo** (WebSocket real-time) and **Surge v5+** (HTTP polling).
 
-### Quick Install (UI-generated command)
+### Quick install (UI-generated command)
 
-1. In the dashboard, go to `Settings → Backends`, add an `Agent` backend, select gateway type
-2. Click **"View Agent Script"** and copy the one-line install command, then run it on the target host:
+1. In the dashboard, go to **Settings → Backends**, add a backend and choose **Agent** mode, then select the gateway type.
+2. Click **View Agent Script** and copy the one-line install command, then run it on the target host:
 
 ```bash
 # Clash / Mihomo gateway example
@@ -302,7 +319,7 @@ curl -fsSL https://raw.githubusercontent.com/foru17/neko-master/main/apps/agent/
         NEKO_BACKEND_ID='2' \
         NEKO_BACKEND_TOKEN='ag_yyy' \
         NEKO_GATEWAY_TYPE='surge' \
-        NEKO_GATEWAY_URL='http://127.0.0.1:9091' \
+        NEKO_GATEWAY_URL='http://127.0.0.1:6171' \
         sh
 ```
 
@@ -316,128 +333,30 @@ nekoagent restart <instance> # restart
 nekoagent upgrade            # global upgrade (CLI + binary)
 ```
 
-> The script auto-detects an existing installation — if `neko-agent` is already present, it only adds the new instance without re-downloading.
-> Multiple instances can run on the same host (different `NEKO_INSTANCE_NAME`), each pointing to a different gateway.
+> The script auto-detects an existing installation — if `neko-agent` is already present, it only adds the new instance without re-downloading. Multiple instances can run on the same host (different `NEKO_INSTANCE_NAME`), each pointing to a different gateway. Agent binaries are distributed from the upstream project's `agent-v*` GitHub releases.
 
-### Agent Documentation
+### Agent documentation
 
 - [Overview](./docs/agent/overview.en.md): architecture, Direct vs Agent comparison, security model
 - [Quick Start](./docs/agent/quick-start.en.md): end-to-end setup from UI to running agent
-- [Install Guide](./docs/agent/install.en.md): install methods, systemd / launchd autostart
+- [Install Guide](./docs/agent/install.en.md): install methods, systemd / launchd / OpenWrt autostart
 - [Configuration](./docs/agent/config.en.md): full flag and env variable reference
 - [Release Flow](./docs/agent/release.en.md): versioning and compatibility policy
 - [Troubleshooting](./docs/agent/troubleshooting.en.md): common errors and fixes
 
-## 📖 First Use
-
-![First Use](./assets/neko-master-setup.png)
-
-### Connect Clash / Mihomo
-
-1. Open <http://localhost:3000>
-2. The **Gateway Configuration** dialog will appear on first visit
-3. Fill in your network gateway (e.g., OpenClash) connection info:
-   - **Name**: Custom name (e.g., "Home Gateway")
-   - **Type**: Select `Clash / Mihomo`
-   - **Host**: Gateway backend address (e.g., `192.168.101.1`)
-   - **Port**: Gateway backend port (e.g., `9090`)
-   - **Token**: Fill if Secret is configured, otherwise leave empty
-4. Click "Add Backend" to save
-5. The system will automatically start collecting and analyzing traffic data
-
-> 💡 **Get Gateway Address**: Go to your gateway control panel (e.g., OpenClash) → Enable "External Control" → Copy API address
-
-### Connect Surge
-
-![Surge HTTP API Configuration](./assets/neko-master-surge.png)
-
-FlowLens supports connecting to Surge gateways for complete rule chain visualization and traffic analysis.
-
-#### 1. Enable Surge HTTP API
-
-Enable HTTP remote API in your Surge configuration:
-
-```ini
-[General]
-http-api = 127.0.0.1:9091
-http-api-tls = false
-http-api-web-dashboard = true
-```
-
-Or configure via Surge's graphical interface:
-
-- **HTTP Remote API**: `Settings` → `General` → `HTTP Remote API`
-- **Port**: Default `9091`
-- **Authentication**: Recommended to set a password for enhanced security
-
-#### 2. Add Surge Backend in FlowLens
-
-1. Open FlowLens settings dialog
-2. Click "Add Backend"
-3. Fill in the connection info:
-   - **Name**: Custom name (e.g., "Surge Home")
-   - **Type**: Select `Surge`
-   - **Host**: IP address where Surge is running (e.g., `192.168.1.1` or `127.0.0.1`)
-   - **Port**: HTTP API port (default `9091`)
-   - **Token**: HTTP API password (if configured)
-4. Click "Test Connection" to verify the configuration
-5. Save the configuration
-
-> 💡 **Note**: Surge uses HTTP polling to fetch data (compared to Clash's WebSocket real-time stream), with a data refresh delay of approximately 2 seconds.
-
-## 🔧 Port Conflict Resolution
-
-If you see "port already in use" error, here are the solutions:
-
-### Solution 1: Use .env File
-
-Create a `.env` file in the same directory as `docker-compose.yml`:
-
-```env
-WEB_EXTERNAL_PORT=8080    # Change Web UI port
-API_EXTERNAL_PORT=8081    # Change API port
-WS_EXTERNAL_PORT=8082     # Change WebSocket external port (only for direct access)
-COOKIE_SECRET=your-long-random-secret   # Strongly recommended to keep fixed
-```
-
-Then restart:
-
-```bash
-docker compose down
-docker compose up -d
-```
-
-Now access <http://localhost:8080>
-
-### Solution 2: Directly Modify docker-compose.yml
-
-```yaml
-ports:
-  - "8080:3000" # External 8080 → Internal 3000
-  - "8082:3002" # External 8082 → Internal 3002 (for proxy/tunnel WS forwarding)
-```
-
-> Note: if you use direct WS access (no reverse proxy) and external WS port is not `3002`, set `WS_EXTERNAL_PORT=<external-ws-port>`.
-
-### Solution 3: Use One-Click Script
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/foru17/neko-master/main/setup.sh | bash
-```
-
-The script will automatically detect and suggest available ports.
-
-## 🐳 Docker Configuration
+## ⚙️ Configuration
 
 ### Ports
 
-| Port |  Purpose  | External Required | Description                                                                                                 |
-| :--: | :-------: | :---------------: | :---------------------------------------------------------------------------------------------------------- |
-| 3000 |  Web UI   |        ✅         | Frontend entry point                                                                                        |
-| 3001 |    API    |     Optional      | Frontend uses same-origin `/api` by default; usually no public exposure needed (default Compose maps it)  |
-| 3002 | WebSocket |     Optional      | Real-time push endpoint; recommended for reverse proxy/tunnel forwarding only (default Compose maps it)    |
+| Port | Purpose | External required | Description |
+| :--: | :---: | :---: | --- |
+| 3000 | Web UI | ✅ | Frontend entry point |
+| 3001 | API | Optional | The frontend uses same-origin `/api` by default; usually no public exposure is needed (mapped by the bundled Compose file) |
+| 3002 | WebSocket | Optional | Real-time push endpoint; recommended for reverse proxy / tunnel forwarding (mapped by the bundled Compose file) |
 
-### Environment Variables (Deployment)
+### Environment Variables
+
+Deployment variables:
 
 | Variable | Default | Purpose | When to set |
 | :-- | :-- | :-- | :-- |
@@ -449,79 +368,136 @@ The script will automatically detect and suggest available ports.
 | `API_EXTERNAL_PORT` | `3001` | External API port mapping in `docker-compose.yml` | Direct external API access needed |
 | `WS_EXTERNAL_PORT` | `3002` | External WS port mapping in `docker-compose.yml`; also used for direct WS port inference | Direct WS access without proxy and external WS port changed |
 | `NEXT_PUBLIC_API_URL` | empty | Override frontend API base URL (e.g. `https://api.example.com`) | API is not same-origin `/api` |
-| `NEXT_PUBLIC_WS_URL` | empty | Override frontend WS URL (absolute URL or `/custom_ws`) | Custom WS path/domain |
-| `NEXT_PUBLIC_WS_PORT` | `3002` | WS direct-connection fallback port (**build-time only — setting this at Docker runtime has no effect**; use `WS_EXTERNAL_PORT` instead) | Only for custom source builds |
-| `API_URL` | `http://localhost:3001` | Next.js `/api` rewrite target (mainly source/custom builds) | API listen address changed |
-| `COOKIE_SECRET` | auto-generated | Cookie signing secret; if not fixed, sessions can be invalidated after restart when data dir is not persisted | Strongly recommended in production |
-| `AGENT_HEARTBEAT_TIMEOUT_MS` | `90000` | How long (ms, minimum `15000`) an agent may go without a heartbeat/report before it is shown offline (backend list, health checks, manual test). Defaults to 3 × the agent's 30s heartbeat interval | Agents flap online/offline on slow links |
-| `LOG_LEVEL` | `info` | Collector log level: `error`, `warn`, `info`, or `debug` (case-insensitive); `console.error` is always emitted | Reduce collector log volume or enable debug output |
-| `BACKEND_TLS_INSECURE` | empty | Set to `1` to skip TLS certificate verification for gateway APIs only (Surge `http-api-tls`, mihomo `external-controller-tls` with self-signed certs). Logs a warning at startup | Gateway uses HTTPS with a self-signed / IP-mismatched certificate |
+| `NEXT_PUBLIC_WS_URL` | empty | Override frontend WS URL (absolute URL or `/custom_ws`) | Custom WS path / domain |
+| `NEXT_PUBLIC_WS_PORT` | `3002` | WS direct-connection fallback port (**build-time only — no runtime effect in prebuilt images**; use `WS_EXTERNAL_PORT` instead) | Only for custom source builds |
+| `API_URL` | `http://localhost:3001` | Next.js `/api` rewrite target (mainly source / custom builds) | API listen address changed |
+| `COOKIE_SECRET` | auto-generated | Cookie signing secret; if not fixed, sessions can be invalidated after restart when the data dir is not persisted | Strongly recommended in production |
+| `CORS_ORIGIN` | empty | Comma-separated allowed origins for cross-origin credentialed requests. Empty rejects all cross-origin requests; same-origin deployments need nothing | Dashboard and collector are served from different origins |
+| `AGENT_HEARTBEAT_TIMEOUT_MS` | `90000` | How long (ms, minimum `15000`) an agent may go without a heartbeat/report before it is shown offline | Agents flap online/offline on slow links |
+| `LOG_LEVEL` | `info` | Collector log level: `error`, `warn`, `info`, or `debug`; `console.error` is always emitted | Reduce collector log volume or enable debug output |
+| `BACKEND_TLS_INSECURE` | empty | Set to `1` to skip TLS certificate verification for gateway APIs only (Surge `http-api-tls`, mihomo `external-controller-tls` with self-signed certs) | Gateway uses HTTPS with a self-signed / IP-mismatched certificate |
+| `BACKEND_RECORDED_VERSIONS` | empty | JSON map of extra component versions per backend, keyed by `type@api-root-url` (see `.env.example`) | Record installed packages (Nikki, OpenClash, …) the controller API does not report |
 | `GEOIP_LOOKUP_PROVIDER` | `online` | IP geolocation source (`online` / `local`) | Default to local MMDB lookup |
-| `GEOIP_ONLINE_API_URL` | `https://api.ipinfo.es/ipinfo` | Online IP geolocation API endpoint (must be compatible with `ipinfo.my` response schema) | Set only when you deploy a compatible endpoint |
-| `FORCE_ACCESS_CONTROL_OFF` | `false` | Force disable access control (emergency recovery) | Temporary use only when token is lost |
+| `GEOIP_ONLINE_API_URL` | `https://api.ipinfo.es/ipinfo` | Online IP geolocation API endpoint (must be compatible with the response schema) | Set only when you deploy a compatible endpoint |
+| `FORCE_ACCESS_CONTROL_OFF` | `false` | Force disable access control (emergency recovery) | Temporary use only when the token is lost |
 | `SHOWCASE_SITE_MODE` | `false` | Read-only showcase mode (blocks sensitive write operations) | Public demo sites only |
 
-### Advanced Tuning Variables (Optional)
+Advanced tuning variables (optional):
 
 | Variable | Default | Description |
 | :-- | :-- | :-- |
 | `FLUSH_INTERVAL_MS` | `30000` | Buffer flush interval for collector writes |
 | `FLUSH_MAX_BUFFER_SIZE` | `5000` | Max buffer entries before early flush |
 | `REALTIME_MAX_MINUTES` | `180` | Realtime in-memory window size (minutes) |
-| `REALTIME_RANGE_END_TOLERANCE_MS` | `120000` | End-time tolerance for range queries |
 | `SURGE_POLICY_SYNC_INTERVAL_MS` | `600000` | Surge policy sync interval |
+| `GATEWAY_POLL_INTERVAL_MS` | `1000` | Polling interval for gateways that use HTTP polling (Surge, agents) |
+| `HONK_USAGE_POLL_MS` | `10000` | Background sampling interval for Honk subscriptions / outbound counters |
+| `HONK_USAGE_MIN_INTERVAL_MS` | `1000` | Minimum interval between Honk usage samples |
+| `WS_HEARTBEAT_INTERVAL_MS` | `10000` | Gateway WS ping / liveness check cadence |
+| `WS_HEARTBEAT_TIMEOUT_MS` | `30000` | Silence timeout before a gateway WS connection is restarted |
+| `WS_MAX_RECONNECT_INTERVAL_MS` | `60000` | Maximum exponential-backoff reconnect delay |
 | `DB_RANGE_QUERY_CACHE_TTL_MS` | `8000` | Range-query cache TTL |
 | `DB_HISTORICAL_QUERY_CACHE_TTL_MS` | `300000` | Historical-query cache TTL |
 | `DB_RANGE_QUERY_CACHE_MAX_ENTRIES` | `1024` | Max range-query cache entries |
-| `DB_RANGE_QUERY_CACHE_DISABLED` | empty | Set `1` to disable range-query cache |
+| `DB_RANGE_QUERY_CACHE_DISABLED` | empty | Set `1` to disable the range-query cache |
 | `DEBUG_SURGE` | `false` | Enable Surge collector debug logs (`true`) |
 
-### API / WS Resolution Priority
+### API / WS resolution priority
 
 1. API client base: `runtime-config.API_URL` → `NEXT_PUBLIC_API_URL` → same-origin `/api`
 2. `/api` server-side rewrite target: `API_URL` (default `http://localhost:3001`, applied in Next.js rewrites)
-3. WS URL: `runtime-config.WS_URL` → `NEXT_PUBLIC_WS_URL` → auto candidates (when `runtime-config.WS_PORT` is set, direct port is preferred; otherwise `/_cm_ws` is tried first)
+3. WS URL: `runtime-config.WS_URL` → `NEXT_PUBLIC_WS_URL` → auto candidates (when `runtime-config.WS_PORT` is set, the direct port is preferred; otherwise `/_cm_ws` is tried first)
 4. WS port: `runtime-config.WS_PORT` (from `WS_EXTERNAL_PORT`) → `NEXT_PUBLIC_WS_PORT` → `3002`
-5. In normal deployments, `NEXT_PUBLIC_WS_URL` is usually unnecessary unless you use a custom WS path/domain
+5. In normal deployments, `NEXT_PUBLIC_WS_URL` is usually unnecessary unless you use a custom WS path or domain
 
-### Production Environment Baseline (Recommended)
+### Production environment baseline (recommended)
 
 ```env
 NODE_ENV=production
 DB_PATH=/app/data/stats.db
 COOKIE_SECRET=<at least 32-byte random string>
+
 # Optional: default to local MMDB lookup
 # GEOIP_LOOKUP_PROVIDER=local
+
 # Keep false in normal operation
 # FORCE_ACCESS_CONTROL_OFF=false
 ```
 
-Use `openssl rand -hex 32` to generate `COOKIE_SECRET`.
+Generate the cookie secret with `openssl rand -hex 32`. Also:
 
-Additional recommendations:
+1. Mount persistent storage (`./data:/app/data`) to avoid data loss.
+2. For local MMDB lookup, mount `./geoip:/app/data/geoip:ro` and switch the source in **Settings → Preferences → IP Lookup Source**. Required files: `GeoLite2-City.mmdb` (required), `GeoLite2-ASN.mmdb` (required), `GeoLite2-Country.mmdb` (optional). Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>.
+3. Set `WS_EXTERNAL_PORT` if you use direct WS access on a non-default external port.
 
-1. Mount persistent storage (for example `./data:/app/data`) to avoid data and secret loss.
-2. If using direct WS access and external WS port is not `3002`, set `WS_EXTERNAL_PORT` accordingly.
-3. If API port/address changes in source deployment, update `API_URL` as well.
-4. For local MMDB lookup, mount `./geoip:/app/data/geoip:ro` and switch source in `Settings -> Preferences -> IP Lookup Source`.
-5. MMDB files are large and are not bundled in the image. Download and place them in `./geoip` with fixed names:
-   `GeoLite2-City.mmdb`, `GeoLite2-ASN.mmdb` (required), and `GeoLite2-Country.mmdb` (optional).
-   Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>.
+## 🌐 Reverse Proxy & Tunnel
 
-> Advanced Agent details (install, config, release, compatibility) are maintained under `docs/agent/*`.
+Recommended approach: keep Web and WS under the same domain, with path routing: `/` → `3000`, `/_cm_ws` → `3002`.
+
+### Nginx standard example
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name flowlens.example.com;
+
+  location / {
+    proxy_pass http://<flowlens-host>:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  location ^~ /_cm_ws {
+    proxy_pass http://<flowlens-host>:3002;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 86400;
+    proxy_send_timeout 86400;
+    proxy_buffering off;
+  }
+}
+```
+
+### Cloudflare Tunnel standard example
+
+`~/.cloudflared/config.yml`:
+
+```yaml
+tunnel: <your-tunnel-name-or-id>
+credentials-file: /path/to/<credentials>.json
+
+ingress:
+  - hostname: flowlens.example.com
+    path: /_cm_ws*
+    service: http://localhost:3002
+  - hostname: flowlens.example.com
+    path: /*
+    service: http://localhost:3000
+  - service: http_status:404
+```
+
+For Zero Trust dashboard-managed routes (token mode), configure the same two routes and keep `/_cm_ws*` above `/*`.
+
+> Key notes: do not use `ws` (without a leading slash) as the WS path — it can overmatch `/_next/static/...` and cause `426 Upgrade Required`. The WS route must be above the catch-all `/*`. Mapping only `3000` still works, but realtime falls back to HTTP polling (~5 s). `beacon.min.js` failures are unrelated to app API / WS data flow. No extra `/api` reverse-proxy rule is needed in most setups; the app handles internal forwarding to `3001`.
 
 ## 🗄️ ClickHouse (Optional)
 
-SQLite is FlowLens's default storage engine and works well for most users.
-Consider enabling ClickHouse if you need:
+SQLite is FlowLens's default storage engine and works well for most users. Consider enabling ClickHouse if you need:
 
-- Very large datasets (hundreds of thousands of domain/IP entries)
+- Very large datasets (hundreds of thousands of domain / IP entries)
 - Fast aggregation queries over long time ranges (≥ 7 days)
-- Separation of historical stats from configuration/metadata storage
+- Separation of historical stats from configuration / metadata storage
 
-> ClickHouse is entirely optional. SQLite remains as the configuration and metadata store regardless of whether ClickHouse is enabled.
+> ClickHouse is entirely optional. SQLite remains the configuration and metadata store regardless of whether ClickHouse is enabled.
 
-### Architecture Overview
+### How it works
 
 When ClickHouse is enabled, the system enters **dual-write mode**:
 
@@ -533,85 +509,25 @@ BatchBuffer.flush()
            └── Buffer tables → SummingMergeTree async merge
 ```
 
-Read source is controlled by `STATS_QUERY_SOURCE` (default: `sqlite`).
+Read source is controlled by `STATS_QUERY_SOURCE` (default: `sqlite`). After `CH_UNHEALTHY_THRESHOLD` consecutive write failures, the system automatically marks ClickHouse as unhealthy and resumes SQLite writes — even with `CH_ONLY_MODE=1` — then re-marks it healthy once it recovers.
 
-### Enabling ClickHouse (Docker)
+### Enable ClickHouse with Docker Compose
 
-#### Step 1: Start the ClickHouse container
-
-The repository's built-in `docker-compose.yml` already includes a ClickHouse service, gated by
-`profiles: [clickhouse]` so it does not start by default. From the repository root, run:
+The bundled `docker-compose.yml` includes a ClickHouse service behind `profiles: [clickhouse]`:
 
 ```bash
+# 1. Start ClickHouse alongside FlowLens
 docker compose --profile clickhouse up -d
+
+# 2. Add these to .env and restart:
+# CH_ENABLED=1
+# CH_WRITE_ENABLED=1
+# STATS_QUERY_SOURCE=auto   # sqlite (default) / auto (smart routing) / clickhouse (force)
 ```
 
-> ClickHouse data is persisted to `./data/clickhouse`, separate from the main app data directory.
-
-If you use a **custom `docker-compose.yml`** (such as Scenario A/B above), add the ClickHouse
-service block manually:
-
-```yaml
-services:
-  neko-master:
-    # ... your existing config ...
-    environment:
-      # append to existing environment section:
-      - CH_ENABLED=${CH_ENABLED:-0}
-      - CH_HOST=${CH_HOST:-clickhouse}
-      - CH_PORT=${CH_PORT:-8123}
-      - CH_DATABASE=${CH_DATABASE:-neko_master}
-      - CH_USER=${CH_USER:-neko}
-      - CH_PASSWORD=${CH_PASSWORD:-neko_master}
-      - CH_WRITE_ENABLED=${CH_WRITE_ENABLED:-0}
-      - STATS_QUERY_SOURCE=${STATS_QUERY_SOURCE:-sqlite}
-    networks:
-      - neko-master-network
-
-  clickhouse:
-    image: clickhouse/clickhouse-server:24.8
-    container_name: neko-master-clickhouse
-    restart: unless-stopped
-    profiles: ["clickhouse"]
-    ports:
-      - "${CH_EXTERNAL_HTTP_PORT:-8123}:8123"
-      - "${CH_EXTERNAL_NATIVE_PORT:-9000}:9000"
-    volumes:
-      - ./data/clickhouse:/var/lib/clickhouse
-    environment:
-      - CLICKHOUSE_DB=${CH_DATABASE:-neko_master}
-      - CLICKHOUSE_USER=${CH_USER:-neko}
-      - CLICKHOUSE_PASSWORD=${CH_PASSWORD:-neko_master}
-      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
-    networks:
-      - neko-master-network
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
-networks:
-  neko-master-network:
-    driver: bridge
-```
-
-#### Step 2: Configure environment variables
-
-Add to your `.env` (same directory as `docker-compose.yml`):
+ClickHouse data is persisted to `./data/clickhouse`, separate from the main app data directory. The default connection settings match the bundled Compose file:
 
 ```env
-# Enable ClickHouse connection
-CH_ENABLED=1
-
-# Enable dual-write
-CH_WRITE_ENABLED=1
-
-# Read source: sqlite (default) / auto (smart routing) / clickhouse (force)
-STATS_QUERY_SOURCE=auto
-
-# ClickHouse connection (defaults match docker-compose.yml, no change needed)
 CH_HOST=clickhouse
 CH_PORT=8123
 CH_DATABASE=neko_master
@@ -619,13 +535,7 @@ CH_USER=neko
 CH_PASSWORD=neko_master
 ```
 
-Restart:
-
-```bash
-docker compose --profile clickhouse up -d
-```
-
-### ClickHouse Environment Variables
+### ClickHouse environment variables
 
 | Variable | Default | Description |
 | :-- | :-- | :-- |
@@ -647,34 +557,13 @@ docker compose --profile clickhouse up -d
 | `CH_EXTERNAL_HTTP_PORT` | `8123` | ClickHouse HTTP external port (Compose mapping) |
 | `CH_EXTERNAL_NATIVE_PORT` | `9000` | ClickHouse Native external port (Compose mapping) |
 
-> **Health & Fallback**: After `CH_UNHEALTHY_THRESHOLD` consecutive write failures, the system automatically marks ClickHouse as unhealthy and resumes SQLite writes—even when `CH_ONLY_MODE=1`. Once ClickHouse recovers, it is re-marked healthy and logged.
+### Migration path for existing users
 
-### Migration Guide for Existing Users
+Upgrading from SQLite-only? Your SQLite file (`./data/stats.db`) is fully preserved. Recommended steps:
 
-> Upgrading from a SQLite-only version? **Your data is safe.**
-> The SQLite file (`./data/stats.db`) is fully preserved. Here is the recommended gradual migration path:
-
-#### Phase 1: Dual-write (observation period, recommended starting point)
-
-```env
-CH_ENABLED=1
-CH_WRITE_ENABLED=1
-STATS_QUERY_SOURCE=sqlite   # Keep reading from SQLite while CH accumulates data
-```
-
-Start and watch `[ClickHouse Writer]` logs to confirm successful writes.
-
-#### Phase 2: Switch read source
-
-```env
-STATS_QUERY_SOURCE=auto        # Smart routing: recent data from CH, historical from SQLite
-# or
-STATS_QUERY_SOURCE=clickhouse  # Force all reads to ClickHouse
-```
-
-#### Phase 3 (optional): Migrate historical data
-
-To move historical SQLite stats into ClickHouse:
+1. **Dual-write (observation)** — `CH_ENABLED=1`, `CH_WRITE_ENABLED=1`, `STATS_QUERY_SOURCE=sqlite`. Watch `[ClickHouse Writer]` logs to confirm writes.
+2. **Switch reads** — `STATS_QUERY_SOURCE=auto` (smart routing) or `clickhouse` (force).
+3. **Migrate history (optional)**
 
 ```bash
 # Standard migration (truncate CH then re-import, with consistency check)
@@ -687,19 +576,9 @@ To move historical SQLite stats into ClickHouse:
 ./scripts/ch-migrate-docker.sh --from 2026-02-01T00:00:00Z --to 2026-02-20T00:00:00Z
 ```
 
-#### Phase 4 (optional): CH-only mode
+4. **CH-only mode (optional)** — once stable, set `CH_ONLY_MODE=1`. Even then, ClickHouse failures automatically fall back to SQLite writes.
 
-Once ClickHouse is running stably, stop SQLite stats writes:
-
-```env
-CH_ONLY_MODE=1
-```
-
-> Even with `CH_ONLY_MODE=1`, if ClickHouse becomes unhealthy the system automatically falls back to SQLite writes—no data loss.
-
-### Reverting to SQLite-only
-
-You can always roll back completely:
+To revert to SQLite-only:
 
 ```env
 CH_ENABLED=0
@@ -710,194 +589,55 @@ STATS_QUERY_SOURCE=sqlite
 
 Restart and everything returns to pure SQLite mode. Historical data remains intact.
 
----
-
-## 🌐 Reverse Proxy & Tunnel
-
-Recommended approach: keep Web and WS under the same domain, with path routing:
-`/` → `3000`, `/_cm_ws` → `3002`.
-
-### Nginx Standard Example
-
-```nginx
-server {
-  listen 443 ssl http2;
-  server_name neko.example.com;
-
-  location / {
-    proxy_pass http://<neko-master-host>:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
-
-  location ^~ /_cm_ws {
-    proxy_pass http://<neko-master-host>:3002;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_read_timeout 86400;
-    proxy_send_timeout 86400;
-    proxy_buffering off;
-  }
-}
-```
-
-Optional env override:
-
-```env
-# Not required by default (already /_cm_ws)
-# NEXT_PUBLIC_WS_URL=/custom_ws
-```
-
-### Cloudflare Tunnel Standard Example
-
-`~/.cloudflared/config.yml`:
-
-```yaml
-tunnel: <your-tunnel-name-or-id>
-credentials-file: /path/to/<credentials>.json
-
-ingress:
-  - hostname: neko.example.com
-    path: /_cm_ws*
-    service: http://localhost:3002
-  - hostname: neko.example.com
-    path: /*
-    service: http://localhost:3000
-  - service: http_status:404
-```
-
-Run:
-
-```bash
-cloudflared tunnel --config ~/.cloudflared/config.yml run <your-tunnel-name-or-id>
-```
-
-For Zero Trust dashboard-managed routes (token mode), configure the same two routes and keep `/_cm_ws*` above `/*`.
-
-### Key Notes
-
-1. Do not use `ws` (without leading slash) as WS path; it can overmatch and cause `/_next/static/...` → `426 Upgrade Required`
-2. WS route must be above catch-all `/*`
-3. `NEXT_PUBLIC_WS_URL` is optional by default; if customized, restart frontend/container after changes
-4. Mapping only `3000` still works, but falls back to HTTP polling (~5s), with less real-time responsiveness
-5. `beacon.min.js` failures (Cloudflare analytics script) are typically unrelated to app API/WS data flow
-6. No extra `/api` reverse-proxy rule is required in most setups; frontend uses same-origin `/api` and app handles internal forwarding to `3001`
-
-> Note: `/_next/static/... 426 Upgrade Required` is common in **misconfigured reverse proxy / tunnel** setups; it is uncommon in direct local access without a proxy.
-
-### Multi-Architecture Support
-
-Docker images support both `linux/amd64` and `linux/arm64`.
-
-### Data Persistence
-
-Data is stored in `/app/data` inside the container. Mount it to host to prevent data loss:
-
-```yaml
-volumes:
-  - ./data:/app/data
-```
-
-### Update to Latest
-
-```bash
-# Pull the latest image and restart
-docker compose pull
-docker compose up -d
-```
-
 ## 🔐 Authentication & Security
 
 FlowLens supports access authentication to protect dashboard data.
-
-### Production Security Baseline
 
 1. Set a fixed `COOKIE_SECRET` (otherwise sessions may be invalidated after restart).
 2. Do not keep `FORCE_ACCESS_CONTROL_OFF=true` enabled in normal operation.
 3. Use `SHOWCASE_SITE_MODE=true` only for public demo environments (write operations are restricted).
 
-Example:
+### Enable / disable authentication
 
-```env
-COOKIE_SECRET=<at least 32-byte random string>
-# FORCE_ACCESS_CONTROL_OFF=false
-# SHOWCASE_SITE_MODE=false
+1. Open the dashboard and click **Settings** in the lower-left sidebar.
+2. Go to the **Security** tab.
+3. Enable / disable access control and set your token.
+
+### Forgot token (emergency reset)
+
+Temporarily set `FORCE_ACCESS_CONTROL_OFF=true` (Docker Compose: add it under `environment:` in `docker-compose.yml`; docker run: pass `-e FORCE_ACCESS_CONTROL_OFF=true`), restart, reset the token in **Settings → Security**, then remove the variable immediately and restart again.
+
+## 💾 Data, Retention & Backup
+
+- Container data lives in `/app/data`. Mount it to the host (`./data:/app/data`) to persist `stats.db` and the auto-generated cookie secret.
+- Retention is configured in the dashboard under **Settings → Preferences → Data retention** (preset profiles or custom day counts for each stats table). Gateway error log retention is a separate setting (default 7 days, 1–30 days).
+- **Backup**:
+
+```bash
+cp -r ./data ./data-backup-$(date +%Y%m%d)
 ```
 
-### Enable / Disable Authentication
+- **Restore**:
 
-1. Open dashboard and click "Settings" in the lower-left sidebar.
-2. Go to the "Security" tab.
-3. Enable/disable access control and set your token.
+```bash
+docker compose down
+cp -r ./data-backup-YYYYMMDD/. ./data/
+docker compose up -d
+```
 
-### Forgot Token (Emergency Reset)
+## 🔧 Port Conflict Resolution
 
-If you forgot the token, temporarily set `FORCE_ACCESS_CONTROL_OFF=true` to enter emergency mode.
+If you see a "port already in use" error:
 
-#### Docker Compose
+### Solution 1: Use the `.env` file
 
-1. Add to `docker-compose.yml`:
-
-   ```yaml
-   environment:
-     - FORCE_ACCESS_CONTROL_OFF=true
-   ```
-
-2. Restart:
-
-   ```bash
-   docker compose up -d
-   ```
-
-3. Open dashboard and reset token in "Settings -> Security".
-4. Remove this env var immediately after reset, then restart again.
-
-#### Docker CLI
-
-1. Stop and remove container:
-
-   ```bash
-   docker stop neko-master
-   docker rm neko-master
-   ```
-
-2. Re-run with emergency flag:
-
-   ```bash
-   docker run -d \
-     --name neko-master \
-     -p 3000:3000 \
-     -v $(pwd)/data:/app/data \
-     -e FORCE_ACCESS_CONTROL_OFF=true \
-     foru17/neko-master:latest
-   ```
-
-3. Reset token, then remove this flag and restart normally.
-
-
-## ❓ FAQ
-
-### Q: Can I run normally with only `3000:3000` exposed?
-
-**A:** Yes. Core features still work.
-If WS is not routed, the app automatically falls back to HTTP polling.
-For full realtime experience, route `/_cm_ws` to `3002`.
-
-### Q: Port conflict or inaccessible after port changes?
-
-**A:** Create/update `.env` (same directory as `docker-compose.yml`):
+Create / edit `.env` next to `docker-compose.yml`:
 
 ```env
-WEB_EXTERNAL_PORT=8080
-API_EXTERNAL_PORT=8081
-WS_EXTERNAL_PORT=8082
+WEB_EXTERNAL_PORT=8080    # Web UI port
+API_EXTERNAL_PORT=8081    # API port
+WS_EXTERNAL_PORT=8082     # External WS port (only needed for direct WS access)
+COOKIE_SECRET=your-long-random-secret
 ```
 
 Then restart:
@@ -907,71 +647,69 @@ docker compose down
 docker compose up -d
 ```
 
-### Q: Why does login/session disappear after restart?
+Now access <http://localhost:8080>.
 
-**A:** Usually because `COOKIE_SECRET` is not fixed or data directory is not persisted.
+### Solution 2: Modify `docker-compose.yml` directly
 
-1. Set a fixed `COOKIE_SECRET`
-2. Mount `./data:/app/data`
+```yaml
+ports:
+  - "8080:3000" # External 8080 → Internal 3000
+  - "8082:3002" # External 8082 → Internal 3002 (for proxy/tunnel WS forwarding)
+```
+
+> If you use direct WS access (no reverse proxy) and the external WS port is not `3002`, set `WS_EXTERNAL_PORT=<external-ws-port>`.
+
+## ❓ FAQ
+
+### Q: Can I run normally with only `3000:3000` exposed?
+
+**A:** Yes. Core features still work. If WS is not routed, the app automatically falls back to ~5 s HTTP polling. For the full realtime experience, route `/_cm_ws` to `3002`.
+
+### Q: Where is the best place to run the panel?
+
+**A:** On an always-on machine in the same LAN as your routers — a NAS (Docker) is the most convenient, followed by an ARM SBC (LubanCat, Raspberry Pi) or an x86 mini PC. Avoid running the full panel on the router itself; deploy the Go agent there if needed. Use a real disk (SSD/HDD) for `stats.db` rather than SD cards or eMMC, and back it up regularly. Move to NAS / x86 plus optional ClickHouse when you need months of retention or many backends.
+
+### Q: Port conflict or inaccessible after port changes?
+
+**A:** Create / update `.env` (`WEB_EXTERNAL_PORT`, `API_EXTERNAL_PORT`, `WS_EXTERNAL_PORT`) and restart with `docker compose down && docker compose up -d`.
+
+### Q: Why does login / session disappear after restart?
+
+**A:** Usually because `COOKIE_SECRET` is not fixed or the data directory is not persisted. Set a fixed `COOKIE_SECRET` and mount `./data:/app/data`.
 
 ### Q: Which files are required for local MMDB lookup?
 
-**A:** Create `./geoip` in your project directory (same level as `docker-compose.yml` is recommended), then place:
+**A:** Create `./geoip` next to `docker-compose.yml` and place `GeoLite2-City.mmdb` (required), `GeoLite2-ASN.mmdb` (required), `GeoLite2-Country.mmdb` (optional). Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>. Keep the mount `./geoip:/app/data/geoip:ro`.
 
-1. `GeoLite2-City.mmdb` (required)
-2. `GeoLite2-ASN.mmdb` (required)
-3. `GeoLite2-Country.mmdb` (optional)
+### Q: Auto-detect found nothing — what should I check?
 
-Recommended source: <https://github.com/P3TERX/GeoLite.mmdb>.
-Inside the container, the fixed lookup path is `/app/data/geoip`, so keep:
-`./geoip:/app/data/geoip:ro`. To update later, just replace files in host `./geoip`.
+**A:** Make sure the router is reachable from the panel host and that the proxy kernel's controller API is enabled. Auto-detect probes `9527` (Honk / dae), `9090` / `9091` (Clash / Mihomo / sing-box) and `6171` (Surge); if your kernel listens elsewhere, enter the full address with its port. For Honk / dae, initialize the Doona admin first if the dialog says setup is required.
 
 ### Q: Failed to connect OpenClash / gateway?
 
-**A:** Check:
-
-1. External control is enabled on gateway side
-2. Host/port is correct
-3. Token/Secret is correct (if configured)
-4. Container network can reach gateway
+**A:** Check that external control is enabled on the gateway, the host / port are correct, the token / secret matches, and the container can reach the gateway over the network. If the gateway uses HTTPS with a self-signed certificate (Surge `http-api-tls`, mihomo `external-controller-tls`), set `BACKEND_TLS_INSECURE=1`.
 
 ### Q: How to backup and restore data?
 
-**A:** Backup first:
-
-```bash
-cp -r ./data ./data-backup-$(date +%Y%m%d)
-```
-
-Restore:
-
-```bash
-docker compose down
-cp -r ./data-backup-YYYYMMDD/. ./data/
-docker compose up -d
-```
+**A:** Back up `./data` (see [Data, Retention & Backup](#-data-retention--backup)).
 
 ## 🏗️ Architecture Guide
 
-If you want to quickly understand the system design depth, read in this order:
+Read in this order to understand the system design:
 
-1. **System Architecture Diagram**: end-to-end layering and module responsibilities → [docs/architecture.en.md](./docs/architecture.en.md)
-2. **Data Flow**: Clash / Surge collection pipelines and aggregation
+1. **System Architecture**: end-to-end layering and module responsibilities → [docs/architecture.en.md](./docs/architecture.en.md)
+2. **Data Flow**: Clash / Mihomo, sing-box, Surge, dae / Honk and Agent collection pipelines
 3. **Data Model & Storage**: SQLite schema, ClickHouse Buffer tables, retention policy
-4. **Realtime Channel Design**: `RealtimeStore` merge strategy and WS push
+4. **Realtime Channel**: `RealtimeStore` merge strategy and WS push
 5. **ClickHouse Module**: dual-write architecture, health fallback, read routing
 
 Full documentation index: [docs/README.md](./docs/README.md)
 
-> This documentation covers the core design of collection, aggregation, caching, realtime push, and multi-backend management.
-
 ## 🤝 Feedback & Issues
 
-This project uses GitHub Issue Templates (Bug / Feature / Support).
+This project uses GitHub Issue templates (Bug / Feature / Support). Please include at least:
 
-Please include at least:
-
-1. Deployment method (Compose / Docker Run / Source)
+1. Deployment method (Docker Compose / Docker Run / Source)
 2. Version info (image tag or commit)
 3. Key env vars (masked, e.g. `COOKIE_SECRET=***`)
 4. Reproduction steps and expected vs actual behavior
@@ -981,18 +719,19 @@ Please include at least:
 
 ```
 flowlens/
-├── docker-compose.yml      # Docker Compose config
+├── docker-compose.yml      # Docker Compose config (builds locally)
 ├── Dockerfile              # Docker image build
-├── setup.sh                # One-click setup script
+├── .env.example            # Environment template
+├── setup.sh                # Setup helper script
 ├── docker-start.sh         # Docker container startup script
 ├── start.sh                # Source code dev startup script
 ├── docs/                   # Documentation (see docs/README.md)
 │   ├── README.md           # Documentation index (English default)
 │   ├── README.zh.md        # Documentation index (Chinese)
-│   ├── README.en.md        # Documentation index (English mirror)
 │   ├── architecture.md     # System architecture (Chinese)
 │   ├── architecture.en.md  # System architecture (English)
 │   ├── features/           # Feature deep dives (airport usage, gateway logs)
+│   ├── fork-features.md    # Fork-specific implementation notes
 │   ├── release-checklist.md
 │   ├── agent/              # Agent docs (bilingual)
 │   │   ├── overview.md / overview.en.md
@@ -1008,8 +747,8 @@ flowlens/
 │   ├── collector/          # Data collection service (Node.js + WebSocket)
 │   │   └── src/
 │   │       ├── database/schema.ts          # Single source of truth for table DDL
-│   │       ├── database/repositories/      # traffic-writer, rule, backend, gateway-log ...
-│   │       └── modules/                    # collector, realtime, stats, clickhouse, cleanup
+│   │       ├── database/repositories/      # traffic-writer, rule, backend, honk-usage, gateway-log ...
+│   │       └── modules/                    # collector, realtime, stats, diagnostics, clickhouse, cleanup
 │   ├── agent/              # Agent daemon (Go)
 │   └── web/                # Next.js frontend app
 │       ├── app/[locale]/dashboard/         # Dashboard routes
@@ -1036,27 +775,27 @@ flowlens/
 
 Contributions are welcome!
 
-- 🐛 [Submit Bug](https://github.com/foru17/neko-master/issues/new)
-- 💡 [Request Feature](https://github.com/foru17/neko-master/issues/new)
-- 🔧 [Contribute Code](https://github.com/foru17/neko-master/pulls)
+- 🐛 [Submit Bug](https://github.com/purezra/neko-master/issues/new)
+- 💡 [Request Feature](https://github.com/purezra/neko-master/issues/new)
+- 🔧 [Contribute Code](https://github.com/purezra/neko-master/pulls)
 
-Before opening a PR, read [CONTRIBUTING.md](./CONTRIBUTING.md) (workflow, checks, i18n/dark-mode requirements).
+Before opening a PR, read [CONTRIBUTING.md](./CONTRIBUTING.md) (workflow, checks, i18n / dark-mode requirements).
 
 **Developing with an AI coding tool?** (Claude Code, Copilot, Cursor, Codex, ...) Point it at [AGENTS.md](./AGENTS.md) — conventions, key contracts, and the project map — plus the task-specific workflow guides in [`.claude/skills/`](./.claude/skills/). Claude Code picks both up automatically.
 
 ## 📄 License
 
-[MIT](LICENSE) © [foru17](https://github.com/foru17)
+[MIT](LICENSE) © [foru17](https://github.com/foru17). Fork maintained by [purezra](https://github.com/purezra).
 
 ---
 
 ## ⭐ Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=foru17/neko-master&type=date&legend=top-left)](https://www.star-history.com/#foru17/neko-master&type=date&legend=top-left)
+[![Star History Chart](https://api.star-history.com/svg?repos=purezra/neko-master&type=date&legend=top-left)](https://www.star-history.com/#purezra/neko-master&type=date&legend=top-left)
 
 ---
 
 <p align="center">
-  <sub>Made with ❤️ by <a href="https://github.com/foru17">@foru17</a></sub><br>
+  <sub>Based on <a href="https://github.com/foru17/neko-master">Neko Master</a> by <a href="https://github.com/foru17">@foru17</a> · Maintained by <a href="https://github.com/purezra">purezra</a></sub><br>
   <sub>If this project helps you, please consider giving it a ⭐</sub>
 </p>
