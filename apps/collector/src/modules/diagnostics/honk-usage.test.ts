@@ -161,6 +161,9 @@ describe('Honk usage sampler, persistence and queries', () => {
     expect(db.repos.honkUsage.getNodes(backend.id)).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'n1', provider: 'Airport1', subscriptionTag: 'Airport1', providerId: 'p1' }),
     ]));
+    expect(db.repos.honkUsage.getGroups(backend.id)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'g3', name: 'gemini', selection: expect.objectContaining({ tcp_member_id: 'g1' }) }),
+    ]));
     expect(db.repos.honkUsage.getLatestProviderSnapshots(backend.id)).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: 'Airport1', providerId: 'p1', uploadBytes: 1000, downloadBytes: 2000, totalBytes: 100000 }),
     ]));
@@ -191,6 +194,26 @@ describe('Honk usage sampler, persistence and queries', () => {
     expect(history.ambiguous).toMatchObject({ upload: 1, download: 2 });
     expect(history.providers).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: 'Airport1', providerId: 'p1', latest: expect.objectContaining({ uploadBytes: 1000 }) }),
+    ]));
+    expect(history.groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'g3', name: 'gemini' }),
+    ]));
+    expect(history.groupDiagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        group: 'hk_a1', provider: 'Airport1', attribution: 'mapped', reason: 'direct-members',
+        nodes: [expect.objectContaining({ id: 'n1', provider: 'Airport1', member: true, selected: false })],
+      }),
+      expect.objectContaining({
+        group: 'gemini', provider: 'Airport1', attribution: 'partial', reason: 'nested-selection',
+        path: ['gemini', 'hk_a1'],
+        nodes: expect.arrayContaining([
+          expect.objectContaining({ id: 'n1', provider: 'Airport1', member: true, selected: true }),
+          expect.objectContaining({ id: 'n2', provider: 'Airport2', member: true, selected: false }),
+        ]),
+      }),
+      expect.objectContaining({
+        group: 'ghost', groupId: null, attribution: 'unknown', reason: 'group-missing',
+      }),
     ]));
 
     const filtered = await service.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z',
@@ -245,6 +268,42 @@ describe('Honk usage sampler, persistence and queries', () => {
     expect(history.rows.find(row => row.source === 'outbound' && row.group === 'proxy'))
       .toMatchObject({ provider: 'Airport1', attribution: 'partial', upload: 30, download: 40 });
     expect(history.ambiguous).toMatchObject({ upload: 1, download: 2 });
+  });
+
+  it('explains mixed-provider and missing-provider groups in group diagnostics', async () => {
+    state.nodes = ([
+      ...state.nodes,
+      { id: 'n6', name: 'inline node', protocol: 'vless', subscription_tag: null, provider_id: null, group_ids: ['g6'] },
+    ] as Array<Record<string, unknown>>).map(node => node.id === 'n1' || node.id === 'n2'
+      ? { ...node, group_ids: [...(node.group_ids as string[]), 'g5'] }
+      : node);
+    state.groups.push(
+      { id: 'g5', name: 'mixed', policy: { kind: 'selector' }, member_count: 2, selection: null },
+      { id: 'g6', name: 'inline-only', policy: { kind: 'selector' }, member_count: 1, selection: { tcp_member_id: 'n6', udp_member_id: null } },
+    );
+    state.outbounds.push(outbound('mixed', 'group', '0', '0', '0'), outbound('inline-only', 'group', '0', '0', '0'));
+    const service = new HonkUsageService(db);
+    await service.sample(backend, { force: true });
+    db.repos.honkUsage.addUsage(backend.id, '2026-12-20T10:00:00', [
+      { source: 'outbound', provider: '', policyGroup: 'mixed', outboundKind: 'group', attribution: 'ambiguous', upload: 1, download: 2, connections: 1, resets: 0 },
+      { source: 'outbound', provider: '', policyGroup: 'inline-only', outboundKind: 'group', attribution: 'unknown', upload: 1, download: 2, connections: 1, resets: 0 },
+      { source: 'outbound', provider: '', policyGroup: 'direct', outboundKind: 'builtin', attribution: 'builtin', upload: 1, download: 2, connections: 1, resets: 0 },
+    ]);
+    const history = await service.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z');
+    expect(history.groupDiagnostics.find(item => item.group === 'mixed')).toMatchObject({
+      attribution: 'ambiguous', reason: 'mixed-providers', provider: '',
+      nodes: expect.arrayContaining([
+        expect.objectContaining({ id: 'n1', provider: 'Airport1' }),
+        expect.objectContaining({ id: 'n2', provider: 'Airport2' }),
+      ]),
+    });
+    expect(history.groupDiagnostics.find(item => item.group === 'inline-only')).toMatchObject({
+      attribution: 'unknown', reason: 'no-provider-id', provider: '',
+      nodes: [expect.objectContaining({ id: 'n6', name: 'inline node', provider: '', member: true, selected: false })],
+    });
+    expect(history.groupDiagnostics.find(item => item.group === 'direct')).toMatchObject({
+      attribution: 'builtin', reason: 'builtin-outbound', provider: '', nodes: [],
+    });
   });
 
   it('keeps sampler state backend-isolated and deletes Honk rows on backend removal', async () => {

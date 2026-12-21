@@ -54,6 +54,19 @@ export const SCHEMA = {
       PRIMARY KEY (backend_id, node_id)
     );
   `,
+  // Latest Honk policy-group metadata (membership is derived from honk_nodes.group_ids).
+  HONK_GROUPS: `
+    CREATE TABLE IF NOT EXISTS honk_groups (
+      backend_id INTEGER NOT NULL,
+      group_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      exit TEXT,
+      tcp_member_id TEXT,
+      udp_member_id TEXT,
+      observed_at TEXT NOT NULL,
+      PRIMARY KEY (backend_id, group_id)
+    );
+  `,
   // Last cumulative outbound counters per backend; used to compute monotonic deltas.
   HONK_OUTBOUND_STATE: `
     CREATE TABLE IF NOT EXISTS honk_outbound_state (
@@ -686,6 +699,7 @@ export function getAllSchemaStatements(): string[] {
     SCHEMA.AIRPORT_USAGE_SNAPSHOTS,
     SCHEMA.HONK_PROVIDER_SNAPSHOTS,
     SCHEMA.HONK_NODES,
+    SCHEMA.HONK_GROUPS,
     SCHEMA.HONK_OUTBOUND_STATE,
     SCHEMA.HONK_USAGE_MINUTES,
     SCHEMA.HONK_USAGE_COVERAGE,

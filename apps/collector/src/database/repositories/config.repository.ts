@@ -243,7 +243,7 @@ export class ConfigRepository extends BaseRepository {
       else this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ? AND ${table === 'honk_provider_snapshots' ? 'hour' : 'minute'} < ?`).run(backendId, cutoffHour);
     }
     if (cutoffHour === null) {
-      for (const table of ['honk_outbound_state', 'honk_sampler_state', 'honk_nodes']) {
+      for (const table of ['honk_outbound_state', 'honk_sampler_state', 'honk_nodes', 'honk_groups']) {
         if (backendId === null) this.db.prepare(`DELETE FROM ${table}`).run();
         else this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ?`).run(backendId);
       }

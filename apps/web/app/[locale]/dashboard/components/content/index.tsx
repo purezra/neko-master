@@ -67,6 +67,7 @@ const OverviewContent = memo(function OverviewContent({
   timePreset,
   autoRefresh,
   activeBackendId,
+  selectedBackends,
   onNavigate,
   backendStatus,
   isLoading,
@@ -78,6 +79,7 @@ const OverviewContent = memo(function OverviewContent({
   timePreset: TimePreset;
   autoRefresh: boolean;
   activeBackendId?: number;
+  selectedBackends?: Backend[];
   onNavigate?: (tab: string) => void;
   backendStatus: BackendStatus;
   isLoading?: boolean;
@@ -163,6 +165,7 @@ const OverviewContent = memo(function OverviewContent({
         timePreset={timePreset}
         autoRefresh={autoRefresh}
         activeBackendId={activeBackendId}
+        honkBackendIds={selectedBackends?.filter(backend => backend.type === "honk").map(backend => backend.id)}
         onNavigate={onNavigate}
         backendStatus={backendStatus}
         isLoading={cardsLoading}
@@ -266,6 +269,7 @@ export function Content({
             timePreset={timePreset}
             autoRefresh={autoRefresh}
             activeBackendId={activeBackendId}
+            selectedBackends={selectedBackends}
             onNavigate={onNavigate}
             backendStatus={backendStatus}
             isLoading={isLoading}

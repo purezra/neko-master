@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { diagnosticKeys } from "@/lib/stats-query-keys";
-import { formatBytes } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
 
 const RANGE_HOURS = { "1": 1, "6": 6, "24": 24, "168": 168, "720": 720 } as const;
 type RangeKey = keyof typeof RANGE_HOURS;
@@ -37,23 +37,65 @@ function kindLabelKey(kind: string) {
   }
 }
 
-function summarizeAirports(rows: HonkUsageRow[], sourceFilter: SourceFilter) {
-  const baseRows = sourceFilter === "connection"
-    ? rows.filter(row => row.source === "connection")
-    : rows.filter(row => row.source === "outbound" && row.kind === "group");
-  const byProvider = new Map<string, { upload: number; download: number; groups: Map<string, number> }>();
-  for (const row of baseRows) {
+type SummaryStateKind = "provider" | "unknown" | "ambiguous" | "builtin";
+
+interface AirportSummaryItem {
+  key: string;
+  kind: SummaryStateKind;
+  provider: string;
+  upload: number;
+  download: number;
+  totalBytes: number;
+  groups: Array<{ name: string; totalBytes: number }>;
+}
+
+function summaryBaseRows(rows: HonkUsageRow[], sourceFilter: SourceFilter): HonkUsageRow[] {
+  if (sourceFilter === "connection") return rows.filter(row => row.source === "connection");
+  if (sourceFilter === "outbound" || sourceFilter === "all") {
+    return rows.filter(row => row.source === "outbound" && row.kind !== "node");
+  }
+  return rows.filter(row => row.source === "outbound" && (row.kind === "group" || row.kind === "builtin"));
+}
+
+function summarizeAirports(rows: HonkUsageRow[], sourceFilter: SourceFilter): AirportSummaryItem[] {
+  const byKey = new Map<string, {
+    kind: SummaryStateKind;
+    provider: string;
+    upload: number;
+    download: number;
+    groups: Map<string, number>;
+  }>();
+  for (const row of summaryBaseRows(rows, sourceFilter)) {
     if (row.totalBytes <= 0) continue;
-    const key = row.provider || "";
-    const entry = byProvider.get(key) ?? { upload: 0, download: 0, groups: new Map<string, number>() };
+    let key: string;
+    let kind: SummaryStateKind;
+    let provider = "";
+    if (row.provider) {
+      key = `provider:${row.provider}`;
+      kind = "provider";
+      provider = row.provider;
+    } else if (row.attribution === "builtin") {
+      key = "builtin";
+      kind = "builtin";
+    } else if (row.attribution === "ambiguous") {
+      key = "ambiguous";
+      kind = "ambiguous";
+    } else {
+      key = "unknown";
+      kind = "unknown";
+    }
+    const entry = byKey.get(key) ?? { kind, provider, upload: 0, download: 0, groups: new Map<string, number>() };
     entry.upload += row.upload;
     entry.download += row.download;
     if (row.group) entry.groups.set(row.group, (entry.groups.get(row.group) ?? 0) + row.totalBytes);
-    byProvider.set(key, entry);
+    byKey.set(key, entry);
   }
-  return [...byProvider.entries()]
-    .map(([provider, entry]) => ({
-      provider,
+  const rank: Record<SummaryStateKind, number> = { provider: 0, unknown: 1, ambiguous: 2, builtin: 3 };
+  return [...byKey.entries()]
+    .map(([key, entry]) => ({
+      key,
+      kind: entry.kind,
+      provider: entry.provider,
       upload: entry.upload,
       download: entry.download,
       totalBytes: entry.upload + entry.download,
@@ -61,7 +103,7 @@ function summarizeAirports(rows: HonkUsageRow[], sourceFilter: SourceFilter) {
         .map(([name, totalBytes]) => ({ name, totalBytes }))
         .sort((a, b) => b.totalBytes - a.totalBytes || a.name.localeCompare(b.name)),
     }))
-    .sort((a, b) => (a.provider ? 0 : 1) - (b.provider ? 0 : 1) || b.totalBytes - a.totalBytes || a.provider.localeCompare(b.provider));
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || b.totalBytes - a.totalBytes || a.key.localeCompare(b.key));
 }
 
 function AttributionBadge({ value }: { value: string }) {
@@ -118,10 +160,21 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
   ])].sort(), [data]);
   const groupOptions = useMemo(() => [...new Set((data?.rows.map(row => row.group) ?? []).filter(Boolean))].sort(), [data]);
   const airportSummary = useMemo(() => summarizeAirports(data?.rows ?? [], source), [data, source]);
+  const summaryTotals = useMemo(() => {
+    const totals: Record<SummaryStateKind, number> = { provider: 0, unknown: 0, ambiguous: 0, builtin: 0 };
+    for (const item of airportSummary) totals[item.kind] += item.totalBytes;
+    return totals;
+  }, [airportSummary]);
+  const summaryLabel = (item: AirportSummaryItem) => {
+    if (item.kind === "provider") return item.provider;
+    if (item.kind === "unknown") return t("unknownLabel");
+    if (item.kind === "ambiguous") return t("ambiguousLabel");
+    return t("builtinLabel");
+  };
   const filteredHistoryRows = useMemo(() => (data?.rows ?? []).filter(row => {
     if (provider !== "all" && row.provider !== provider) return false;
     if (group !== "all" && row.group !== group) return false;
-    if (source === "outboundGroups" && !(row.source === "outbound" && row.kind === "group")) return false;
+    if (source === "outboundGroups" && !(row.source === "outbound" && (row.kind === "group" || row.kind === "builtin"))) return false;
     if (source === "outbound" && row.source !== "outbound") return false;
     if (source === "connection" && row.source !== "connection") return false;
     return true;
@@ -287,13 +340,16 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
                   {data.partialReasons.map(reason => <Badge key={reason} variant="outline" className="font-mono text-[11px]">{reason}</Badge>)}
                 </div>
               )}
-              {(data.unknown.upload + data.unknown.download > 0 || data.ambiguous.upload + data.ambiguous.download > 0) && (
+              {(summaryTotals.unknown > 0 || summaryTotals.ambiguous > 0 || summaryTotals.builtin > 0) && (
                 <div className="flex flex-wrap gap-3 text-xs text-amber-700 dark:text-amber-400">
-                  {data.unknown.upload + data.unknown.download > 0 && (
-                    <span>{t("unknownTotals", { bytes: formatBytes(data.unknown.upload + data.unknown.download) })}</span>
+                  {summaryTotals.unknown > 0 && (
+                    <span>{t("unknownTotals", { bytes: formatBytes(summaryTotals.unknown) })}</span>
                   )}
-                  {data.ambiguous.upload + data.ambiguous.download > 0 && (
-                    <span>{t("ambiguousTotals", { bytes: formatBytes(data.ambiguous.upload + data.ambiguous.download) })}</span>
+                  {summaryTotals.ambiguous > 0 && (
+                    <span>{t("ambiguousTotals", { bytes: formatBytes(summaryTotals.ambiguous) })}</span>
+                  )}
+                  {summaryTotals.builtin > 0 && (
+                    <span>{t("builtinTotals", { bytes: formatBytes(summaryTotals.builtin) })}</span>
                   )}
                 </div>
               )}
@@ -306,12 +362,24 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
                 {airportSummary.length ? (
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {airportSummary.map(item => (
-                      <div key={item.provider || "__unattributed"} className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                      <div
+                        key={item.key}
+                        className={cn(
+                          "space-y-2 rounded-lg border p-3 text-sm",
+                          item.kind === "provider"
+                            ? "border-border bg-muted/20"
+                            : "border-amber-300/60 bg-amber-50/40 dark:border-amber-800/50 dark:bg-amber-950/20",
+                        )}
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button type="button" className="break-all font-semibold underline-offset-2 hover:underline"
-                            onClick={() => setProvider(item.provider ? (provider === item.provider ? "all" : item.provider) : "all")}>
-                            {item.provider || t("unattributedLabel")}
-                          </button>
+                          {item.kind === "provider" ? (
+                            <button type="button" className="break-all font-semibold underline-offset-2 hover:underline"
+                              onClick={() => setProvider(provider === item.provider ? "all" : item.provider)}>
+                              {summaryLabel(item)}
+                            </button>
+                          ) : (
+                            <span className="break-all font-semibold">{summaryLabel(item)}</span>
+                          )}
                           <span className="font-semibold tabular-nums">{formatBytes(item.totalBytes)}</span>
                         </div>
                         <p className="text-xs tabular-nums text-muted-foreground">
@@ -321,10 +389,10 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {item.groups.slice(0, 5).map(entry => (
                               <Button key={entry.name} size="sm"
-                                variant={group === entry.name && (provider === "all" || provider === item.provider) ? "default" : "outline"}
+                                variant={group === entry.name && (item.kind !== "provider" || provider === "all" || provider === item.provider) ? "default" : "outline"}
                                 className="h-6 rounded-full px-2 text-[11px]"
                                 onClick={() => {
-                                  if (item.provider) setProvider(item.provider);
+                                  if (item.kind === "provider") setProvider(item.provider);
                                   setGroup(group === entry.name ? "all" : entry.name);
                                 }}>
                                 {entry.name} · {formatBytes(entry.totalBytes)}

@@ -3,6 +3,7 @@ import type {
   HonkProviderSnapshot,
   HonkProviderHistory,
   HonkNodeMapping,
+  HonkGroup,
   HonkUsageDailyBucket,
   HonkUsageRow,
   HonkUsageSource,
@@ -143,6 +144,41 @@ export class HonkUsageRepository {
       provider: String(row.provider ?? ''),
       groupIds: parseGroupIds(row.group_ids),
     }));
+  }
+
+  saveGroups(backendId: number, observedAt: string, groups: HonkGroup[]): void {
+    const insert = this.db.prepare(`INSERT INTO honk_groups
+      (backend_id, group_id, name, exit, tcp_member_id, udp_member_id, observed_at)
+      VALUES (@backendId, @id, @name, @exit, @tcpMemberId, @udpMemberId, @observedAt)`);
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM honk_groups WHERE backend_id = ?').run(backendId);
+      for (const group of groups) {
+        insert.run({
+          backendId,
+          id: group.id,
+          name: group.name,
+          exit: group.exit,
+          tcpMemberId: group.selection?.tcp_member_id ?? null,
+          udpMemberId: group.selection?.udp_member_id ?? null,
+          observedAt,
+        });
+      }
+    })();
+  }
+
+  getGroups(backendId: number): HonkGroup[] {
+    const rows = this.db.prepare(`SELECT group_id, name, exit, tcp_member_id, udp_member_id
+      FROM honk_groups WHERE backend_id = ? ORDER BY name, group_id`).all(backendId) as Array<Record<string, unknown>>;
+    return rows.map(row => {
+      const tcp = row.tcp_member_id === null ? null : String(row.tcp_member_id);
+      const udp = row.udp_member_id === null ? null : String(row.udp_member_id);
+      return {
+        id: String(row.group_id),
+        name: String(row.name),
+        exit: row.exit === null ? null : String(row.exit),
+        selection: tcp === null && udp === null ? null : { tcp_member_id: tcp, udp_member_id: udp },
+      };
+    });
   }
 
   getOutboundStates(backendId: number): HonkOutboundStateRow[] {

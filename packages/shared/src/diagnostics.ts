@@ -144,6 +144,39 @@ export interface HonkUsageDailyBucket {
   totalBytes: number;
 }
 
+export type HonkGroupDiagnosisReason =
+  | 'direct-members'
+  | 'direct-partial'
+  | 'selected-node'
+  | 'nested-selection'
+  | 'mixed-providers'
+  | 'no-provider-id'
+  | 'no-selection'
+  | 'selection-unresolved'
+  | 'group-missing'
+  | 'builtin-outbound';
+
+export interface HonkGroupDiagnosticNode {
+  id: string;
+  name: string;
+  provider: string;
+  providerId: string | null;
+  subscriptionTag: string | null;
+  member: boolean;
+  selected: boolean;
+}
+
+export interface HonkGroupDiagnostic {
+  group: string;
+  groupId: string | null;
+  exit: string | null;
+  provider: string;
+  attribution: 'mapped' | 'partial' | 'unknown' | 'ambiguous' | 'builtin';
+  reason: HonkGroupDiagnosisReason;
+  path: string[];
+  nodes: HonkGroupDiagnosticNode[];
+}
+
 export interface HonkUsageCoverage {
   start: string;
   end: string;
@@ -175,6 +208,8 @@ export interface HonkUsageHistory {
   ambiguous: { upload: number; download: number; connections: number };
   providers: HonkProviderHistory[];
   nodes: HonkNodeMapping[];
+  groups: HonkGroup[];
+  groupDiagnostics: HonkGroupDiagnostic[];
   generatedAt: string;
 }
 

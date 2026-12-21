@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { StatsCards } from "@/components/features/stats";
 import { TrafficTrendChart } from "@/components/features/stats/charts/trend-chart";
 import { HourlyPolicyGroupsChart } from "@/components/features/stats/charts/hourly-policy-groups-chart";
+import { AirportUsageSummary } from "@/components/overview/airport-usage-summary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -125,6 +126,13 @@ export function CombinedTrafficView({
               granularity={bucket === 1440 ? "day" : "minute"}
               rangeEnd={range.end}
               emptyHint={t("combinedNoData")}
+            />
+          )}
+          {backends.some(backend => backend.type === "honk") && (
+            <AirportUsageSummary
+              backendIds={backends.filter(backend => backend.type === "honk").map(backend => backend.id)}
+              timeRange={range}
+              autoRefresh={autoRefresh}
             />
           )}
           <HourlyPolicyGroupsChart

@@ -1,5 +1,5 @@
 import { isAgentBackendUrl } from '@neko-master/shared';
-import type { HonkGroup, HonkNode, HonkNodeMapping, HonkProvider, HonkUsageAttribution, HonkUsageHistory, HonkUsageSource } from '@neko-master/shared';
+import type { HonkGroup, HonkGroupDiagnostic, HonkGroupDiagnosticNode, HonkGroupDiagnosisReason, HonkNode, HonkNodeMapping, HonkProvider, HonkUsageAttribution, HonkUsageHistory, HonkUsageSource } from '@neko-master/shared';
 import type { BackendConfig, StatsDatabase } from '../db/db.js';
 import {
   getHonkConnectionsSnapshot,
@@ -225,6 +225,211 @@ function providerFromSelection(
   return null;
 }
 
+
+function diagnosticNode(node: HonkNodeMapping, role: 'member' | 'selected'): HonkGroupDiagnosticNode {
+  return {
+    id: node.id,
+    name: node.name,
+    provider: node.provider,
+    providerId: node.providerId,
+    subscriptionTag: node.subscriptionTag,
+    member: role === 'member',
+    selected: role === 'selected',
+  };
+}
+
+function mergeDiagnosticNodes(...lists: HonkGroupDiagnosticNode[][]): HonkGroupDiagnosticNode[] {
+  const byId = new Map<string, HonkGroupDiagnosticNode>();
+  for (const list of lists) {
+    for (const node of list) {
+      const existing = byId.get(node.id);
+      if (existing) {
+        existing.member = existing.member || node.member;
+        existing.selected = existing.selected || node.selected;
+      } else {
+        byId.set(node.id, { ...node });
+      }
+    }
+  }
+  return [...byId.values()];
+}
+
+function selectionMemberIds(group: HonkGroup): string[] {
+  const selection = group.selection;
+  return [...new Set([selection?.tcp_member_id, selection?.udp_member_id]
+    .filter((value): value is string => typeof value === 'string' && value !== ''))];
+}
+
+interface SelectionTrace {
+  provider: string;
+  nested: boolean;
+  path: string[];
+  nodes: HonkGroupDiagnosticNode[];
+}
+
+function traceProviderSelection(
+  group: HonkGroup,
+  groupsById: ReadonlyMap<string, HonkGroup>,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
+  seenGroups: Set<string>,
+  depth: number,
+  path: string[],
+  nested: boolean,
+): SelectionTrace | null {
+  if (depth > 16 || seenGroups.has(group.id)) return null;
+  seenGroups.add(group.id);
+  for (const memberId of selectionMemberIds(group)) {
+    const node = nodeById.get(memberId);
+    if (node) {
+      if (node.provider) {
+        seenGroups.delete(group.id);
+        return { provider: node.provider, nested, path: [...path, node.name], nodes: [diagnosticNode(node, 'selected')] };
+      }
+      continue;
+    }
+    const sub = groupsById.get(memberId);
+    if (!sub) continue;
+    const subDirect = directByGroupId.get(sub.id) ?? [];
+    if (subDirect.length) {
+      const fixed = providerFromLeaves(subDirect, false);
+      if (fixed.attribution === 'mapped' || fixed.attribution === 'partial') {
+        seenGroups.delete(group.id);
+        return {
+          provider: fixed.provider,
+          nested: true,
+          path: [...path, sub.name],
+          nodes: subDirect.map(node => diagnosticNode(node, 'selected')),
+        };
+      }
+    }
+    const nestedTrace = traceProviderSelection(sub, groupsById, nodeById, directByGroupId, seenGroups, depth + 1, [...path, sub.name], true);
+    if (nestedTrace?.provider) {
+      seenGroups.delete(group.id);
+      return nestedTrace;
+    }
+  }
+  seenGroups.delete(group.id);
+  return null;
+}
+
+function collectSelectionCandidates(
+  group: HonkGroup,
+  groupsById: ReadonlyMap<string, HonkGroup>,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
+  depth: number,
+  seenGroups: Set<string>,
+  path: string[],
+  out: { nodes: HonkNodeMapping[]; referenced: boolean },
+): void {
+  if (depth > 16 || seenGroups.has(group.id)) return;
+  seenGroups.add(group.id);
+  for (const memberId of selectionMemberIds(group)) {
+    const node = nodeById.get(memberId);
+    if (node) {
+      out.referenced = true;
+      out.nodes.push(node);
+      continue;
+    }
+    const sub = groupsById.get(memberId);
+    if (!sub) continue;
+    out.referenced = true;
+    path.push(sub.name);
+    const subDirect = directByGroupId.get(sub.id) ?? [];
+    out.nodes.push(...subDirect);
+    collectSelectionCandidates(sub, groupsById, nodeById, directByGroupId, depth + 1, seenGroups, path, out);
+  }
+  seenGroups.delete(group.id);
+}
+
+function diagnoseGroup(
+  group: HonkGroup,
+  groupsById: ReadonlyMap<string, HonkGroup>,
+  nodeById: ReadonlyMap<string, HonkNodeMapping>,
+  directByGroupId: ReadonlyMap<string, HonkNodeMapping[]>,
+): HonkGroupDiagnostic {
+  const direct = directByGroupId.get(group.id) ?? [];
+  const directNodes = direct.map(node => diagnosticNode(node, 'member'));
+
+  if (direct.length) {
+    const staticResult = providerFromLeaves(direct, false);
+    if (staticResult.attribution !== 'ambiguous') {
+      const reason: HonkGroupDiagnosisReason = staticResult.attribution === 'unknown'
+        ? 'no-provider-id'
+        : staticResult.attribution === 'partial' ? 'direct-partial' : 'direct-members';
+      return {
+        group: group.name, groupId: group.id, exit: group.exit,
+        ...staticResult, reason, path: [group.name], nodes: directNodes,
+      };
+    }
+  }
+
+  const trace = traceProviderSelection(group, groupsById, nodeById, directByGroupId, new Set(), 0, [group.name], false);
+  if (trace) {
+    return {
+      group: group.name, groupId: group.id, exit: group.exit,
+      provider: trace.provider, attribution: 'partial',
+      reason: trace.nested ? 'nested-selection' : 'selected-node',
+      path: trace.path,
+      nodes: mergeDiagnosticNodes(directNodes, trace.nodes),
+    };
+  }
+
+  if (direct.length) {
+    const staticResult = providerFromLeaves(direct, false);
+    return {
+      group: group.name, groupId: group.id, exit: group.exit,
+      ...staticResult,
+      reason: staticResult.attribution === 'ambiguous' ? 'mixed-providers' : 'no-provider-id',
+      path: [group.name],
+      nodes: directNodes,
+    };
+  }
+
+  if (!selectionMemberIds(group).length) {
+    return {
+      group: group.name, groupId: group.id, exit: group.exit,
+      provider: '', attribution: 'unknown', reason: 'no-selection', path: [group.name], nodes: [],
+    };
+  }
+
+  const collected = { nodes: [] as HonkNodeMapping[], referenced: false };
+  const path = [group.name];
+  collectSelectionCandidates(group, groupsById, nodeById, directByGroupId, 0, new Set(), path, collected);
+  if (!collected.nodes.length) {
+    return {
+      group: group.name, groupId: group.id, exit: group.exit,
+      provider: '', attribution: 'unknown',
+      reason: collected.referenced ? 'no-selection' : 'selection-unresolved',
+      path, nodes: [],
+    };
+  }
+  const candidates = mergeDiagnosticNodes(collected.nodes.map(node => diagnosticNode(node, 'selected')));
+  const providers = uniqueProviders(collected.nodes.map(node => node.provider));
+  return {
+    group: group.name, groupId: group.id, exit: group.exit,
+    provider: '', attribution: 'unknown',
+    reason: providers.length > 1 ? 'mixed-providers' : 'no-provider-id',
+    path,
+    nodes: candidates,
+  };
+}
+
+function diagnoseGroups(groups: HonkGroup[], nodes: HonkNodeMapping[]): HonkGroupDiagnostic[] {
+  const groupsById = new Map(groups.map(group => [group.id, group]));
+  const nodeById = new Map(nodes.map(node => [node.id, node]));
+  const directByGroupId = new Map<string, HonkNodeMapping[]>();
+  for (const node of nodes) {
+    for (const groupId of node.groupIds) {
+      const list = directByGroupId.get(groupId) ?? [];
+      list.push(node);
+      directByGroupId.set(groupId, list);
+    }
+  }
+  return groups.map(group => diagnoseGroup(group, groupsById, nodeById, directByGroupId));
+}
+
 function connectionAttribution(
   row: HonkConnectionObservation,
   nodeById: ReadonlyMap<string, HonkNodeMapping>,
@@ -368,6 +573,10 @@ export class HonkUsageService {
     }
 
     const mappings: HonkNodeMapping[] = nodes ? nodeProviderMap(nodes, providers ?? []) : this.db.repos.honkUsage.getNodes(backend.id);
+    if (fetchResult.groups) {
+      this.db.repos.honkUsage.saveGroups(backend.id, observedAt, fetchResult.groups);
+    }
+    const groups = fetchResult.groups ?? this.db.repos.honkUsage.getGroups(backend.id);
     if (nodes) {
       this.db.repos.honkUsage.saveNodes(backend.id, observedAt, mappings);
     }
@@ -393,7 +602,6 @@ export class HonkUsageService {
       const stateRows = this.db.repos.honkUsage.getOutboundStates(backend.id);
       const previousState = new Map(stateRows.map(row => [`${row.kind}\u0000${row.name}`, row]));
       const nextStates: HonkOutboundStateRow[] = [];
-      const groups = fetchResult.groups ?? [];
       const groupsById = new Map(groups.map(group => [group.id, group]));
       const groupProvider = new Map<string, { provider: string; attribution: ProviderAttribution }>();
       for (const group of groups) {
@@ -613,6 +821,28 @@ export class HonkUsageService {
     const endHour = hourCeilKey(toMs);
     const providers = repo.groupProviderHistory(backend.id, startHour, endHour, filters.provider);
     const nodes = repo.getNodes(backend.id);
+    const groups = repo.getGroups(backend.id);
+    const usedGroups = new Set(rows.map(row => row.group).filter((name): name is string => Boolean(name)));
+    const groupedOutbound = new Set(rows.filter(row => row.source === 'outbound' && row.kind === 'group')
+      .map(row => row.group).filter((name): name is string => Boolean(name)));
+    const builtinOutbound = new Set(rows.filter(row => row.source === 'outbound' && row.kind === 'builtin')
+      .map(row => row.group).filter((name): name is string => Boolean(name)));
+    const groupDiagnostics = diagnoseGroups(groups, nodes).filter(item => usedGroups.has(item.group));
+    const knownDiagnostics = new Set(groupDiagnostics.map(item => item.group));
+    for (const groupName of usedGroups) {
+      if (knownDiagnostics.has(groupName)) continue;
+      if (builtinOutbound.has(groupName)) {
+        groupDiagnostics.push({
+          group: groupName, groupId: null, exit: null, provider: '', attribution: 'builtin',
+          reason: 'builtin-outbound', path: [groupName], nodes: [],
+        });
+      } else if (groupedOutbound.has(groupName)) {
+        groupDiagnostics.push({
+          group: groupName, groupId: null, exit: null, provider: '', attribution: 'unknown',
+          reason: 'group-missing', path: [groupName], nodes: [],
+        });
+      }
+    }
     return {
       backendId: backend.id,
       start: startIso,
@@ -642,6 +872,8 @@ export class HonkUsageService {
       ambiguous,
       providers,
       nodes,
+      groups,
+      groupDiagnostics,
       generatedAt: new Date().toISOString(),
     };
   }

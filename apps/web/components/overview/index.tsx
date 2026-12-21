@@ -12,6 +12,7 @@ import { EntityUsageDialog } from "./entity-usage-dialog";
 import { getEntityTrendRange } from "@/lib/entity-trend";
 import { TrafficTrendChart } from "@/components/features/stats/charts/trend-chart";
 import { HourlyPolicyGroupsChart } from "@/components/features/stats/charts/hourly-policy-groups-chart";
+import { AirportUsageSummary } from "./airport-usage-summary";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { useTrafficTrend } from "@/hooks/api/use-traffic-trend";
 import { type TimeRange } from "@/lib/api";
@@ -36,6 +37,7 @@ interface OverviewTabProps {
   timeRange: TimeRange;
   timePreset: TimePreset;
   activeBackendId?: number;
+  honkBackendIds?: number[];
   autoRefresh?: boolean;
   onNavigate?: (tab: string) => void;
   backendStatus?: "healthy" | "unhealthy" | "unknown";
@@ -114,6 +116,7 @@ export function OverviewTab({
   timeRange,
   timePreset,
   activeBackendId,
+  honkBackendIds,
   autoRefresh = true,
   onNavigate,
   backendStatus = "unknown",
@@ -298,6 +301,10 @@ export function OverviewTab({
         isLoading={trendLoading || (trendFetching && (!trendData || trendData.length === 0))}
         emptyHint={backendStatus === "unhealthy" ? dashboardT("backendUnavailableHint") : undefined}
       />
+
+      {honkBackendIds && honkBackendIds.length > 0 && (
+        <AirportUsageSummary backendIds={honkBackendIds} timeRange={timeRange} autoRefresh={autoRefresh} />
+      )}
 
       {activeBackendId !== undefined && (
         <HourlyPolicyGroupsChart

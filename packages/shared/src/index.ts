@@ -4,6 +4,7 @@ export type {
   HonkOutbounds, HonkOutboundCounter, HonkProvider, HonkProviderTraffic, HonkNode, HonkGroup,
   HonkRuntimeUsage, HonkTrafficHistory, HonkTrafficHistorySample, HonkUsageSource, HonkUsageAttribution,
   HonkUsageRow, HonkUsageDailyBucket, HonkProviderSnapshot, HonkProviderHistory, HonkNodeMapping, HonkUsageCoverage, HonkUsageHistory,
+  HonkGroupDiagnosisReason, HonkGroupDiagnosticNode, HonkGroupDiagnostic,
 } from './diagnostics.js';
 export type { DiagnosticServiceId, DiagnosticConnectionStatus, DiagnosticConnection, DiagnosticConnectionsPage, DiagnosticProxy, DiagnosticNode, DiagnosticProxies, DiagnosticHealthResult, DiagnosticHealthState } from './diagnostics.js';
 
