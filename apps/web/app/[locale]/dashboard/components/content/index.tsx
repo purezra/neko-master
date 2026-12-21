@@ -130,7 +130,9 @@ const OverviewContent = memo(function OverviewContent({
     sourceKey: String(activeBackendId ?? ""),
     enabled: isLiveWindow && !!activeBackendId,
   });
-  const cardsLoading = Boolean(isLoading || (glanceQuery.isLoading && !glance));
+  const cardsLoading = Boolean(
+    isLoading || (!!activeBackendId && !glance && !glanceQuery.error && glanceQuery.isPending),
+  );
   const glanceError = glanceQuery.error instanceof Error ? glanceQuery.error.message : null;
   const cardData: StatsSummary | null = glance
     ? {

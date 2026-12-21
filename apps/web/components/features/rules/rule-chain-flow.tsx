@@ -27,6 +27,8 @@ import {
   Activity,
   Maximize2,
   Minimize2,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -555,7 +557,7 @@ function FlowRenderer({
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
 }) {
-  const { fitView } = useReactFlow();
+  const { fitView, zoomIn, zoomOut } = useReactFlow();
   const { palette } = useThemePalette();
   const t = useTranslations("rules");
   const isDark = palette.mode === "dark";
@@ -887,7 +889,7 @@ function FlowRenderer({
       edgeTypes={edgeTypes}
       onInit={handleInit}
       colorMode={isDark ? "dark" : "light"}
-      attributionPosition="bottom-right"
+      proOptions={{ hideAttribution: true }}
       nodesDraggable={false}
       nodesConnectable={false}
       edgesFocusable={false}
@@ -896,10 +898,23 @@ function FlowRenderer({
       zoomOnDoubleClick={true}
       className="chain-flow-graph">
       <Background color={palette.colors.surface1} gap={20} size={1} />
-      <Controls showInteractive={false} showFitView={false}>
+      <Controls showZoom={false} showInteractive={false} showFitView={false}>
+        <ControlButton
+          onClick={() => zoomIn()}
+          title={t("zoomIn")}
+          aria-label={t("zoomIn")}>
+          <Plus className="h-4 w-4" />
+        </ControlButton>
+        <ControlButton
+          onClick={() => zoomOut()}
+          title={t("zoomOut")}
+          aria-label={t("zoomOut")}>
+          <Minus className="h-4 w-4" />
+        </ControlButton>
         <ControlButton
           onClick={onToggleFullscreen}
-          title={isFullscreen ? t("exitFullscreen") : t("fullscreen")}>
+          title={isFullscreen ? t("exitFullscreen") : t("fullscreen")}
+          aria-label={isFullscreen ? t("exitFullscreen") : t("fullscreen")}>
           {isFullscreen ? (
             <Minimize2 className="h-4 w-4" />
           ) : (
@@ -1056,8 +1071,7 @@ function RuleChainFlowContent({
       } else {
         setFallbackFullscreen(true);
       }
-    } catch (err) {
-      console.warn("Native fullscreen unavailable; opening expanded view:", err);
+    } catch {
       setFallbackFullscreen(true);
     }
   }, [fallbackFullscreen]);

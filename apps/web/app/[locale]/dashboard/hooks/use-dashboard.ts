@@ -489,7 +489,7 @@ export function useDashboard(): UseDashboardReturn {
     queryError,
     wsConnected,
     wsRealtimeActive,
-    isLoading: summaryQuery.isLoading || (backendsQuery.isLoading && !backends.length),
+    isLoading: isAuthLoading || summaryQuery.isLoading || (shouldFetch && backendsQuery.isPending && !backends.length),
     countriesLoading: needsCountries && countriesQuery.isLoading && !countryData.length,
     isTransitioning: (isSummaryTransitioning || isManualRefreshing) && !queryError,
 

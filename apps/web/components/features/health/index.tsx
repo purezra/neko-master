@@ -101,6 +101,8 @@ export function HealthContent({ timeRange }: HealthContentProps) {
           variant="ghost"
           size="icon"
           className="h-7 w-7"
+          aria-label={t("refresh")}
+          title={t("refresh")}
           onClick={() => refetch()}
           disabled={isFetching}>
           <RefreshCw className={cn("w-3.5 h-3.5", isFetching && "animate-spin")} />

@@ -167,13 +167,14 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-48 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
               <Input className="pl-9" value={search} maxLength={200} onChange={event => { setSearch(event.target.value); setOffset(0); }} placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} /></div>
-            <label className="flex items-center gap-2 text-sm">{t("recent")}<Input type="number" min={1} max={5} step={1} value={minutesInput} className="w-20" aria-invalid={!validMinutes}
+            <label className="flex items-center gap-2 text-sm">{t("recent")}<Input type="number" min={1} max={5} step={1} value={minutesInput} className={validMinutes ? "w-20" : "w-20 border-destructive focus-visible:ring-destructive"} aria-invalid={!validMinutes} aria-describedby={!validMinutes ? "diagnostics-minutes-error" : undefined}
               onChange={event => { const value = event.target.value; setMinutesInput(value); if (/^[1-5]$/.test(value)) { setMinutes(Number(value)); setOffset(0); } }} />{t("minutes")}</label>
             <Badge variant="outline">{t(autoRefresh ? "live" : "paused")}</Badge>
             {outbound && <Button size="sm" variant="secondary" onClick={() => { setOutbound(undefined); setOffset(0); }}>
               {t("clearOutbound", { name: outbound })}
             </Button>}
           </div>
+          {!validMinutes && <p id="diagnostics-minutes-error" role="alert" className="text-sm text-destructive">{t("invalidMinutes")}</p>}
           <div role="group" aria-label={t("quickFilters")} className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs text-muted-foreground">{t("quickFilters")}</span>
             <Button size="sm" variant={service === undefined ? "default" : "outline"} className="h-7 rounded-full px-3 text-xs" aria-pressed={service === undefined} onClick={() => { setService(undefined); setOffset(0); }}>{t("allServices")}</Button>
@@ -196,7 +197,6 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
                   onClick={() => { setOutbound(undefined); setOffset(0); }}>{outbound}</Button>}
             </div>
           )}
-          {!validMinutes && <p className="text-sm text-destructive">{t("invalidMinutes")}</p>}
           <details className="space-y-2 text-xs leading-relaxed text-muted-foreground">
             <summary className="cursor-pointer">{t("filterHelp")}</summary>
             <p>{t("quickFilterHint")}</p><p>{t("responseHint")}</p><p>{t("historyHint")}</p>

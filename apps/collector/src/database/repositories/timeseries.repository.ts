@@ -213,6 +213,14 @@ export class TimeseriesRepository extends BaseRepository {
     return stmt.get(backendId, range.startMinute, range.endMinute) as { upload: number; download: number };
   }
 
+  private toHourKeyFromMinuteKey(minuteKey: string): string {
+    return `${minuteKey.slice(0, 13)}:00:00`;
+  }
+
+  private parseUtcMinuteKeyMs(minuteKey: string): number {
+    return Date.parse(minuteKey.endsWith('Z') ? minuteKey : `${minuteKey}Z`);
+  }
+
   getTrafficTrend(
     backendId: number,
     minutes = 30,
@@ -226,7 +234,7 @@ export class TimeseriesRepository extends BaseRepository {
     const endStr = range?.endMinute || this.toMinuteKey(new Date());
 
     const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-    if (new Date(endStr).getTime() - new Date(startStr).getTime() > SIX_HOURS_MS) {
+    if (this.parseUtcMinuteKeyMs(endStr) - this.parseUtcMinuteKeyMs(startStr) > SIX_HOURS_MS) {
       const stmt = this.db.prepare(`
         SELECT hour as time, upload, download
         FROM hourly_stats
@@ -235,8 +243,8 @@ export class TimeseriesRepository extends BaseRepository {
       `);
       return stmt.all(
         backendId,
-        this.toHourKey(new Date(startStr)),
-        this.toHourKey(new Date(endStr)),
+        this.toHourKeyFromMinuteKey(startStr),
+        this.toHourKeyFromMinuteKey(endStr),
       ) as Array<{ time: string; upload: number; download: number }>;
     }
 
@@ -265,8 +273,8 @@ export class TimeseriesRepository extends BaseRepository {
 
     // For bucketMinutes >= 60, use hourly_stats (60x fewer rows for 7-day queries)
     if (bucketMinutes >= 60) {
-      const startHour = this.toHourKey(new Date(startMinute));
-      const endHour = this.toHourKey(new Date(endMinute));
+      const startHour = this.toHourKeyFromMinuteKey(startMinute);
+      const endHour = this.toHourKeyFromMinuteKey(endMinute);
 
       if (bucketMinutes >= 1440) {
         if (tzOffsetMinutes !== 0) {

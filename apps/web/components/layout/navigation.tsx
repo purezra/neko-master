@@ -8,7 +8,7 @@ import { Info, Menu, Settings, ShieldAlert, Smartphone, Globe, LayoutDashboard }
 import { cn } from "@/lib/utils";
 import { NavTree } from "./nav-tree";
 import { NavSearchDialog } from "./nav-search-dialog";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { FlowView, GatewayView, RoutingView, TabId } from "@/lib/types/dashboard";
 import {
   Tooltip,
@@ -119,6 +119,7 @@ export function Navigation({
               alt={headerT("title")}
               width={40}
               height={40}
+              loading="eager"
               className="w-full h-full object-cover"
             />
           </div>
@@ -312,6 +313,7 @@ export function Navigation({
         <DrawerContent className="max-h-[80vh]">
           <DrawerHeader>
             <DrawerTitle>{t("more")}</DrawerTitle>
+            <DrawerDescription className="sr-only">{t("more")}</DrawerDescription>
           </DrawerHeader>
           <div className="overflow-y-auto px-3 pb-6">
             <NavTree

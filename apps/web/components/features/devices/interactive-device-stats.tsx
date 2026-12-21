@@ -224,7 +224,7 @@ export function InteractiveDeviceStats({
           </CardHeader>
           <CardContent className="pt-2 pb-4">
             <div className="h-[165px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <PieChart>
                   <Pie
                     data={chartData}
@@ -428,7 +428,7 @@ export function InteractiveDeviceStats({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="glass">
             <TabsTrigger value="domains">{domainsT("domainList")}</TabsTrigger>
-            <TabsTrigger value="ips">IP Addresses</TabsTrigger>
+            <TabsTrigger value="ips">{domainsT("ipList")}</TabsTrigger>
           </TabsList>
           <TabsContent value="domains" className="mt-4">
             <DomainStatsTable

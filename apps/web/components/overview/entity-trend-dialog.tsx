@@ -93,7 +93,7 @@ export function EntityTrendDialog({ entity, backendId, range, onClose }: {
           </div>}
           {byDevice && series.length > 0 && !visible.length && <p role="status" className="text-xs text-muted-foreground">{t("noVisible")}</p>}
           <div className="h-72 w-full min-w-0 sm:h-80" role="img" aria-label={t("chartLabel", { count: points.length })}>
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <LineChart data={chartPoints} margin={{ top: 15, right: 15, bottom: 5, left: 5 }} accessibilityLayer>
                 <CartesianGrid stroke="currentColor" opacity={0.12} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="start" tickFormatter={day} minTickGap={25} tick={{ fill: "currentColor", fontSize: 11 }} axisLine={false} tickLine={false} />

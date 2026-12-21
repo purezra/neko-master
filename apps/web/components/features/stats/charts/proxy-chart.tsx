@@ -19,7 +19,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Favicon } from "@/components/common";
-import { formatBytes } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
 import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { getDomainsQueryKey } from "@/lib/stats-query-keys";
@@ -244,11 +244,16 @@ export function TopDomainsChart({ data, activeBackendId, timeRange }: TopDomains
         </div>
       </CardHeader>
       <CardContent ref={containerRef}>
-        <div 
-          className="w-full min-w-0 transition-all duration-500 ease-in-out"
-          style={{ height: `${chartHeight}px` }}
-        >
-          <ResponsiveContainer width="100%" height="100%">
+        <div
+          className={cn(
+            "w-full min-w-0",
+            chartHeight > 680 && "max-h-[680px] overflow-y-auto pr-1",
+          )}>
+          <div
+            className="w-full min-w-0 transition-all duration-500 ease-in-out"
+            style={{ height: `${chartHeight}px` }}
+          >
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <BarChart
               data={chartData}
               layout="vertical"
@@ -330,7 +335,8 @@ export function TopDomainsChart({ data, activeBackendId, timeRange }: TopDomains
                 )}
               </Bar>
             </BarChart>
-          </ResponsiveContainer>
+            </ResponsiveContainer>
+          </div>
         </div>
       </CardContent>
     </Card>

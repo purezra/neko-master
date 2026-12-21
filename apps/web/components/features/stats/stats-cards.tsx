@@ -35,7 +35,8 @@ function AnimatedValue({
   className?: string;
   title?: string;
 }) {
-  const motionValue = useMotionValue(0);
+  const initialValue = Number.isFinite(value) ? Math.max(0, value) : 0;
+  const motionValue = useMotionValue(initialValue);
   const display = useTransform(motionValue, (v) => {
     const safe = Number.isFinite(v) ? Math.max(0, v) : 0;
     const bounded = Math.min(safe, Number.MAX_SAFE_INTEGER);

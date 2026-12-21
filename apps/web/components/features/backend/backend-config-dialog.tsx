@@ -35,7 +35,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
   TooltipContent,
@@ -1483,17 +1482,27 @@ export function BackendConfigDialog({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isFirstTime) {
+            onOpenChange(false);
+          }
+        }}>
+        <DialogContent
+          showCloseButton={!isFirstTime}
+          overlayClassName="bg-background/80"
+          onEscapeKeyDown={isFirstTime ? (e) => e.preventDefault() : undefined}
+          onPointerDownOutside={isFirstTime ? (e) => e.preventDefault() : undefined}
+          className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
               <Settings className="w-5 h-5" />
               {isFirstTime ? t("firstTimeTitle") : t("title")}
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription>
               {isFirstTime ? t("firstTimeDescription") : t("description")}
-            </p>
+            </DialogDescription>
 
             {/* Tabs */}
             <div className="flex gap-2 mt-4 flex-wrap">
@@ -1526,9 +1535,9 @@ export function BackendConfigDialog({
                 {t("databaseTab")}
               </Button>
             </div>
-          </CardHeader>
+          </DialogHeader>
 
-          <CardContent className="space-y-4">
+          <div className="space-y-4">
             {activeTab === "backends" ? (
               // Backends Tab
               <div className="space-y-3">
@@ -2371,12 +2380,13 @@ export function BackendConfigDialog({
 
                   {/* Show set password UI when auth is disabled OR forced off */}
                   {(!authEnabled || (authState?.forceAccessControlOff && !authEnabled)) && (
-                    <div className="space-y-3">
+                    <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
                       <div className="relative">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input
                           ref={tokenInputRef}
                           type={showAuthToken ? "text" : "password"}
+                          autoComplete="new-password"
                           placeholder={t("auth.tokenPlaceholder")}
                           value={authToken}
                           onChange={(e) => {
@@ -2417,7 +2427,7 @@ export function BackendConfigDialog({
                       <p className="text-xs text-muted-foreground">
                         {t("auth.tokenHint")}
                       </p>
-                    </div>
+                    </form>
                   )}
 
                   {authEnabled && (
@@ -2658,9 +2668,9 @@ export function BackendConfigDialog({
                 </Button>
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={editingId !== null}
@@ -2674,7 +2684,7 @@ export function BackendConfigDialog({
             <DialogTitle>{commonT("edit")}</DialogTitle>
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2">
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-3 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-medium">{t("name")}</label>
@@ -2804,7 +2814,7 @@ export function BackendConfigDialog({
             ) : (
               <p className="text-[11px] text-muted-foreground">{t("agentTokenManagedHint")}</p>
             )}
-          </div>
+          </form>
           <DialogFooter>
             <Button variant="outline" onClick={cancelEdit}>
               {commonT("cancel")}
@@ -2831,7 +2841,7 @@ export function BackendConfigDialog({
             <DialogTitle>{t("addNew")}</DialogTitle>
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2">
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-3 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-medium">{t("name")} *</label>
@@ -2967,6 +2977,7 @@ export function BackendConfigDialog({
                   <label className="text-xs font-medium">{t("gatewayToken")}</label>
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     value={formData.agentGatewayToken}
                     onChange={(e) => setFormData({ ...formData, agentGatewayToken: e.target.value })}
                     placeholder={t("agentGatewayTokenPlaceholder")}
@@ -2975,7 +2986,7 @@ export function BackendConfigDialog({
                 </div>
               </div>
             )}
-          </div>
+          </form>
           <DialogFooter>
             <Button
               variant="outline"
@@ -3169,7 +3180,7 @@ export function BackendConfigDialog({
               {t("auth.changeTokenDescription")}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-4 py-2">
             {!authState?.forceAccessControlOff && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">{t("auth.currentToken")}</label>
@@ -3177,6 +3188,7 @@ export function BackendConfigDialog({
                   <Lock className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                   <Input
                     type="password"
+                    autoComplete="current-password"
                     value={changeTokenForm.current}
                     onChange={(e) => setChangeTokenForm({ ...changeTokenForm, current: e.target.value })}
                     className="pl-9"
@@ -3190,6 +3202,7 @@ export function BackendConfigDialog({
                 <Key className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                 <Input
                   type="password"
+                  autoComplete="new-password"
                   value={changeTokenForm.new}
                   onChange={(e) => setChangeTokenForm({ ...changeTokenForm, new: e.target.value })}
                   className="pl-9"
@@ -3205,13 +3218,14 @@ export function BackendConfigDialog({
                 <Key className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                 <Input
                   type="password"
+                  autoComplete="new-password"
                   value={changeTokenForm.confirm}
                   onChange={(e) => setChangeTokenForm({ ...changeTokenForm, confirm: e.target.value })}
                   className="pl-9"
                 />
               </div>
             </div>
-          </div>
+          </form>
           <DialogFooter>
             <Button variant="outline" onClick={() => setChangeTokenDialogOpen(false)}>
               {commonT("cancel")}

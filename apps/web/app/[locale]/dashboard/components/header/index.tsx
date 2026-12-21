@@ -184,6 +184,7 @@ export function Header({
                 alt={aboutT("projectName")}
                 width={32}
                 height={32}
+                loading="eager"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -596,11 +597,13 @@ export function Header({
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => {
-                    const newPathname = pathname.replace(
-                      `/${locale}`,
-                      "/en"
-                    );
-                    onNavigate(newPathname);
+                    if (locale === "en") return;
+                    const localePrefix = new RegExp(`^/${locale}(?=/|$)`);
+                    const newPathname = localePrefix.test(pathname)
+                      ? pathname.replace(localePrefix, "/en")
+                      : `/en${pathname.startsWith("/") ? pathname : `/${pathname}`}`;
+                    const search = typeof window !== "undefined" ? window.location.search : "";
+                    onNavigate(`${newPathname}${search}`);
                   }}
                   className={locale === "en" ? "bg-muted" : ""}
                 >
@@ -608,11 +611,13 @@ export function Header({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => {
-                    const newPathname = pathname.replace(
-                      `/${locale}`,
-                      "/zh"
-                    );
-                    onNavigate(newPathname);
+                    if (locale === "zh") return;
+                    const localePrefix = new RegExp(`^/${locale}(?=/|$)`);
+                    const newPathname = localePrefix.test(pathname)
+                      ? pathname.replace(localePrefix, "/zh")
+                      : `/zh${pathname.startsWith("/") ? pathname : `/${pathname}`}`;
+                    const search = typeof window !== "undefined" ? window.location.search : "";
+                    onNavigate(`${newPathname}${search}`);
                   }}
                   className={locale === "zh" ? "bg-muted" : ""}
                 >

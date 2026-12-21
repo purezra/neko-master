@@ -394,16 +394,16 @@
     "pickDate": "选择日期",
     "recentPrefix": "最近",
     "today": "今天",
-    "defaultRange": "最近 24h",
+    "defaultRange": "最近 24小时",
     "preset": {
-      "1m": "1m",
-      "5m": "5m",
-      "15m": "15m",
-      "30m": "30m",
-      "1h": "1h",
-      "24h": "24h",
-      "7d": "7d",
-      "30d": "30d",
+      "1m": "1分钟",
+      "5m": "5分钟",
+      "15m": "15分钟",
+      "30m": "30分钟",
+      "1h": "1小时",
+      "24h": "24小时",
+      "7d": "7天",
+      "30d": "30天",
       "today": "今天"
     }
   },
@@ -496,6 +496,7 @@
     "noResults": "未找到域名",
     "noData": "暂无域名数据",
     "noDataHint": "开始采集后，这里会显示域名流量数据。",
+    "noDomainsOnlyIPHint": "当前暂无域名记录，可切换到「IP 地址」标签查看直连 IP 流量。",
     "connections": "连接",
     "lastSeen": "最后访问",
     "topDomainsByTraffic": "按流量排序的热门域名",
@@ -638,7 +639,9 @@
     "noPolicyGroupChains": "当前显示模式下暂无所选策略组的链路",
     "noTrafficRecord": "暂无流量记录",
     "fullscreen": "全屏",
-    "exitFullscreen": "退出全屏"
+    "exitFullscreen": "退出全屏",
+    "zoomIn": "放大",
+    "zoomOut": "缩小"
   },
   "map": {
     "title": "全球地区流量",
@@ -1101,7 +1104,8 @@
     "backendStatus": "节点状态",
     "noBackends": "暂无节点健康记录",
     "noBackendsHint": "系统每分钟自动检查所有已启用的后端节点，检查结果将在此处显示",
-    "checkInterval": "系统每分钟记录一次健康检查结果，数据空缺表示采集服务中断"
+    "checkInterval": "系统每分钟记录一次健康检查结果，数据空缺表示采集服务中断",
+    "refresh": "刷新"
   },
   "airportUsage": {
     "title": "机场用量趋势",

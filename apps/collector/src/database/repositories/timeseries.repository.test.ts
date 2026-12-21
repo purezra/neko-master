@@ -87,6 +87,26 @@ describe('TimeseriesRepository daily trend buckets', () => {
     expect(JSON.stringify(queryTrend(bucketMinutes, -210))).toBe(JSON.stringify(withoutOffset));
   });
 
+  it('keeps UTC hour bounds consistent across minute and hourly buckets near range end', () => {
+    // Near the end of the UTC range: local-timezone parsing of Z-less UTC keys
+    // on UTC+8 hosts shifts endHour backward by 8h and drops this traffic.
+    writeTraffic('2026-10-07T02:00:00', 10, 20);
+    writeTraffic('2026-10-09T20:00:00', 30, 40);
+    writeTraffic('2026-10-09T23:00:00', 50, 60);
+
+    for (const bucketMinutes of [5, 60, 360, 1440]) {
+      const points = queryTrend(bucketMinutes, 480);
+      const totalUpload = points.reduce((sum, p) => sum + p.upload, 0);
+      const totalDownload = points.reduce((sum, p) => sum + p.download, 0);
+      expect(totalUpload, `upload mismatch for bucket=${bucketMinutes}`).toBe(90);
+      expect(totalDownload, `download mismatch for bucket=${bucketMinutes}`).toBe(120);
+    }
+
+    const rawTrend = db.repos.timeseries.getTrafficTrend(backendId, 4320, start, end);
+    expect(rawTrend.reduce((sum, p) => sum + p.upload, 0)).toBe(90);
+    expect(rawTrend.reduce((sum, p) => sum + p.download, 0)).toBe(120);
+  });
+
   // The ClickHouse daily-trend reader buckets minute rows with
   // intDiv(unix(minute) - start, 86400). Hour-aligned bounds must make the
   // hourly SQLite path produce the identical buckets and totals.

@@ -258,19 +258,21 @@ export function BackendHealthChart({
   );
 
   const stats = useMemo(() => {
-    const checked = slots.filter((s) => s.status !== "gap");
-    const healthy = checked.filter((s) => s.status === "healthy").length;
-    const uptimePct = checked.length > 0 ? (healthy / checked.length) * 100 : null;
-    const lats = checked
-      .filter((s) => s.latency_ms !== null)
-      .map((s) => s.latency_ms as number);
+    // Compute uptime and latency from raw minute points so per-node stats match
+    // the top-level Health summary regardless of chart bucketing granularity.
+    const rawPoints = history.points;
+    const healthy = rawPoints.filter((p) => p.status === "healthy").length;
+    const uptimePct = rawPoints.length > 0 ? (healthy / rawPoints.length) * 100 : null;
+    const lats = rawPoints
+      .map((p) => p.latency_ms ?? p.server_latency_ms)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
     const avgLatency = lats.length > 0
       ? Math.round(lats.reduce((a, b) => a + b, 0) / lats.length)
       : null;
     const maxLatency = lats.length > 0 ? Math.max(...lats) : null;
     const gaps = slots.filter((s) => s.status === "gap").length;
     return { uptimePct, avgLatency, maxLatency, gaps };
-  }, [slots]);
+  }, [history.points, slots]);
 
   const hasGatewayLatency = useMemo(
     () => slots.some((s) => s.gateway_latency_ms !== null),
@@ -503,7 +505,7 @@ export function BackendHealthChart({
 
       {/* Chart */}
       <div className="relative h-[180px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
           <AreaChart data={slots} margin={{ top: 4, right: 10, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id={`colorHealth-${history.backendId}`} x1="0" y1="0" x2="0" y2="1">

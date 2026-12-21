@@ -496,6 +496,7 @@
     "noResults": "No domains found",
     "noData": "No domain data available",
     "noDataHint": "Traffic data will appear here after collection starts.",
+    "noDomainsOnlyIPHint": "No domain records for this selection; switch to the IP Addresses tab to view direct IP traffic.",
     "connections": "connections",
     "lastSeen": "Last seen",
     "topDomainsByTraffic": "Top Domains by Traffic",
@@ -638,7 +639,9 @@
     "noPolicyGroupChains": "No chains for the selected groups in the current display mode",
     "noTrafficRecord": "No traffic record",
     "fullscreen": "Fullscreen",
-    "exitFullscreen": "Exit fullscreen"
+    "exitFullscreen": "Exit fullscreen",
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out"
   },
   "map": {
     "title": "Global Regional Traffic",
@@ -1101,7 +1104,8 @@
     "backendStatus": "Backend Status",
     "noBackends": "No health records yet",
     "noBackendsHint": "Health checks run automatically every minute for all enabled backends and will appear here",
-    "checkInterval": "Health checks are recorded once per minute. Gaps indicate the collector service was interrupted."
+    "checkInterval": "Health checks are recorded once per minute. Gaps indicate the collector service was interrupted.",
+    "refresh": "Refresh"
   },
   "airportUsage": {
     "title": "Subscription usage trends",

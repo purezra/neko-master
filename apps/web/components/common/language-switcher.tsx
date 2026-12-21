@@ -26,8 +26,13 @@ export function LanguageSwitcher() {
   const t = useTranslations("language");
 
   const handleLocaleChange = (newLocale: Locale) => {
-    const newPathname = pathname.replace(`/${currentLocale}`, `/${newLocale}`);
-    router.push(newPathname);
+    if (newLocale === currentLocale) return;
+    const localePrefix = new RegExp(`^/${currentLocale}(?=/|$)`);
+    const newPathname = localePrefix.test(pathname)
+      ? pathname.replace(localePrefix, `/${newLocale}`)
+      : `/${newLocale}${pathname.startsWith("/") ? pathname : `/${pathname}`}`;
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    router.push(`${newPathname}${search}`);
   };
 
   return (

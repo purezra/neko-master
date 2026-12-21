@@ -316,6 +316,11 @@ export function InteractiveRuleStats({
   const emptyHint = isBackendUnavailable
     ? backendT("backendUnavailableHint")
     : t("noDataHint");
+  const domainEmptyHint = isBackendUnavailable
+    ? backendT("backendUnavailableHint")
+    : ruleIPs.length > 0 || (selectedRuleData?.value ?? 0) > 0
+      ? domainsT("noDomainsOnlyIPHint")
+      : t("noDataHint");
 
   if (listLoading) {
     return (
@@ -357,7 +362,7 @@ export function InteractiveRuleStats({
           </CardHeader>
           <CardContent className="pt-2 pb-4">
             <div className="h-[165px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <PieChart>
                   <Pie
                     data={chartData}
@@ -575,11 +580,11 @@ export function InteractiveRuleStats({
               <div className="h-[280px] rounded-xl border border-dashed border-border/60 bg-card/30 px-4 py-5 flex flex-col items-center justify-center text-center">
                 <BarChart3 className="h-5 w-5 text-muted-foreground/70 mb-2" />
                 <p className="text-sm font-medium text-muted-foreground">{domainsT("noData")}</p>
-                <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{emptyHint}</p>
+                <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{domainEmptyHint}</p>
               </div>
             ) : (
               <div className="h-[280px] @min-[500px]:h-[360px] w-full min-w-0 overflow-hidden sm:overflow-visible">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                   <BarChart
                     data={domainChartData}
                     layout="vertical"
@@ -620,19 +625,19 @@ export function InteractiveRuleStats({
                               </div>
                               <div className="space-y-2 text-xs">
                                 <div className="flex justify-between items-center">
-                                  <span className="text-muted-foreground">Total Traffic</span>
+                                  <span className="text-muted-foreground">{domainsT("total")}</span>
                                   <span className="font-semibold text-foreground">{formatBytes(item.total)}</span>
                                 </div>
                                 <div className="flex justify-between items-center">
-                                  <span className="text-blue-500">Download</span>
+                                  <span className="text-blue-500">{domainsT("download")}</span>
                                   <span className="text-foreground">{formatBytes(item.download)}</span>
                                 </div>
                                 <div className="flex justify-between items-center">
-                                  <span className="text-purple-500">Upload</span>
+                                  <span className="text-purple-500">{domainsT("upload")}</span>
                                   <span className="text-foreground">{formatBytes(item.upload)}</span>
                                 </div>
                                 <div className="flex justify-between items-center pt-1 border-t border-border/50">
-                                  <span className="text-emerald-500">Connections</span>
+                                  <span className="text-emerald-500">{domainsT("connections")}</span>
                                   <span className="text-foreground">{formatNumber(item.connections)}</span>
                                 </div>
                               </div>

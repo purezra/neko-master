@@ -37,10 +37,16 @@ interface InteractiveProxyStatsProps {
 const PROXY_DETAIL_WS_MIN_PUSH_MS = 3_000;
 
 function normalizeProxyName(name: string): string {
-  const normalized = name
-    .trim()
-    .replace(/^\["?/, "")
-    .replace(/"?\]$/, "");
+  let normalized = name.trim();
+  const quotedWrapped = normalized.match(/^\["(.*)"\]$/);
+  if (quotedWrapped) {
+    normalized = quotedWrapped[1];
+  } else {
+    const bracketWrapped = normalized.match(/^\[([^\]]+)\]$/);
+    if (bracketWrapped) {
+      normalized = bracketWrapped[1];
+    }
+  }
   const parts = normalized
     .split(">")
     .map((part) => part.trim())
@@ -238,6 +244,11 @@ export function InteractiveProxyStats({
   const emptyHint = isBackendUnavailable
     ? backendT("backendUnavailableHint")
     : t("noDataHint");
+  const domainEmptyHint = isBackendUnavailable
+    ? backendT("backendUnavailableHint")
+    : proxyIPs.length > 0 || (selectedProxyData?.value ?? 0) > 0
+      ? domainsT("noDomainsOnlyIPHint")
+      : t("noDataHint");
 
   if (listLoading) {
     return (
@@ -273,7 +284,7 @@ export function InteractiveProxyStats({
           </CardHeader>
           <CardContent className="pt-2 pb-4">
             <div className="h-[165px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <PieChart>
                   <Pie data={chartData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2} dataKey="value" isAnimationActive={false}>
                     {chartData.map((entry, index) => (<Cell key={`cell-${index}`} fill={entry.color} />))}
@@ -361,18 +372,18 @@ export function InteractiveProxyStats({
               <div className="h-[280px] rounded-xl border border-dashed border-border/60 bg-card/30 px-4 py-5 flex flex-col items-center justify-center text-center">
                 <BarChart3 className="h-5 w-5 text-muted-foreground/70 mb-2" />
                 <p className="text-sm font-medium text-muted-foreground">{domainsT("noData")}</p>
-                <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{emptyHint}</p>
+                <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{domainEmptyHint}</p>
               </div>
             ) : (
               <div className="h-[280px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                   <BarChart data={domainChartData} layout="vertical" margin={{ left: 0, right: showDomainBarLabels ? 70 : 10, top: 5, bottom: 5 }}>
                     <XAxis type="number" hide />
                     <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                     <RechartsTooltip content={({ active, payload }) => {
                       if (active && payload && payload.length) {
                         const item = payload[0].payload;
-                        return (<div className="bg-background border border-border p-3 rounded-lg shadow-lg min-w-[160px]"><div className="flex items-center gap-2 mb-2 pb-2 border-b border-border/50"><Favicon domain={item.fullName} size="sm" /><span className="font-medium text-sm truncate max-w-[180px]" title={item.fullName}>{item.fullName}</span></div><div className="space-y-2 text-xs"><div className="flex justify-between items-center"><span className="text-muted-foreground">Total</span><span className="font-semibold">{formatBytes(item.total)}</span></div><div className="flex justify-between items-center"><span className="text-blue-500">Download</span><span>{formatBytes(item.download)}</span></div><div className="flex justify-between items-center"><span className="text-purple-500">Upload</span><span>{formatBytes(item.upload)}</span></div><div className="flex justify-between items-center pt-1 border-t border-border/50"><span className="text-emerald-500">Connections</span><span>{formatNumber(item.connections)}</span></div></div></div>);
+                        return (<div className="bg-background border border-border p-3 rounded-lg shadow-lg min-w-[160px]"><div className="flex items-center gap-2 mb-2 pb-2 border-b border-border/50"><Favicon domain={item.fullName} size="sm" /><span className="font-medium text-sm truncate max-w-[180px]" title={item.fullName}>{item.fullName}</span></div><div className="space-y-2 text-xs"><div className="flex justify-between items-center"><span className="text-muted-foreground">{domainsT("total")}</span><span className="font-semibold">{formatBytes(item.total)}</span></div><div className="flex justify-between items-center"><span className="text-blue-500">{domainsT("download")}</span><span>{formatBytes(item.download)}</span></div><div className="flex justify-between items-center"><span className="text-purple-500">{domainsT("upload")}</span><span>{formatBytes(item.upload)}</span></div><div className="flex justify-between items-center pt-1 border-t border-border/50"><span className="text-emerald-500">{domainsT("connections")}</span><span>{formatNumber(item.connections)}</span></div></div></div>);
                       }
                       return null;
                     }} cursor={{ fill: "rgba(128, 128, 128, 0.1)" }} />
@@ -393,7 +404,7 @@ export function InteractiveProxyStats({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="glass">
             <TabsTrigger value="domains">{domainsT("domainList")}</TabsTrigger>
-            <TabsTrigger value="ips">IP Addresses</TabsTrigger>
+            <TabsTrigger value="ips">{domainsT("ipList")}</TabsTrigger>
           </TabsList>
           <TabsContent value="domains" className="mt-4">
             <DomainStatsTable

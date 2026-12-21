@@ -299,14 +299,25 @@ export function useStatsWebSocket(options: UseStatsWebSocketOptions = {}) {
       pingIntervalRef.current = null;
     }
     if (wsRef.current) {
-      // Nullify handlers BEFORE closing to prevent stale onclose/onerror
-      // from overwriting status set by a newer connection
-      wsRef.current.onopen = null;
-      wsRef.current.onmessage = null;
-      wsRef.current.onclose = null;
-      wsRef.current.onerror = null;
-      wsRef.current.close();
+      const ws = wsRef.current;
       wsRef.current = null;
+      // Nullify handlers BEFORE closing to prevent stale onclose/onerror
+      // from overwriting status set by a newer connection. Defer close() while
+      // CONNECTING so Chromium does not log "WebSocket is closed before the
+      // connection is established" during StrictMode or rapid tab switches.
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      if (ws.readyState === WebSocket.CONNECTING) {
+        ws.onopen = () => {
+          ws.close();
+        };
+      } else {
+        ws.onopen = null;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      }
     }
   }, []);
 
