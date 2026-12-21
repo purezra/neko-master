@@ -23,7 +23,7 @@ import type {
 } from './stats.types.js';
 import { ClickHouseReader } from '../clickhouse/clickhouse.reader.js';
 import { resolveComparisonRanges } from './comparison-range.js';
-import type { AirportUsageDetail, DeviceTrafficFilters, DomainUsageRow, EntityUsageRow, HourlyPolicyGroupsResponse } from '@neko-master/shared';
+import type { AirportUsageDetail, DeviceTrafficFilters, DomainUsageRow, EntityUsageRow, EntityChainDimension, EntityChainStatRow, HourlyPolicyGroupsResponse } from '@neko-master/shared';
 import type { ResolvedDeviceTrafficFilters } from './device-traffic-filter.js';
 import type { DeviceDomainComparisonOptions, DeviceDomainComparison } from '@neko-master/shared';
 import type { ComparisonRange, DeviceProfile, TrafficComparison, TrafficComparisonRow, TrafficEntityDimension, EntityDailyTrend, DeviceTrafficDetailPage } from '@neko-master/shared';
@@ -1497,6 +1497,26 @@ export class StatsService {
   /**
    * Get country traffic statistics for a specific backend
    */
+  async getEntityChainStatsWithRouting(
+    backendId: number,
+    dimension: EntityChainDimension,
+    limit: number,
+    timeRange: TimeRange,
+  ): Promise<EntityChainStatRow[]> {
+    const queryRange = this.resolveQueryRange(timeRange, 24 * 60);
+    const shouldUseCH = !!queryRange && this.clickHouseReader.shouldUseForRange(queryRange.start, queryRange.end);
+    if (shouldUseCH && queryRange) {
+      const ch = await this.clickHouseReader.getEntityChainStats(backendId, dimension, limit, queryRange.start, queryRange.end);
+      if (ch) {
+        this.recordRoute(`entity-chain-stats.${dimension}`, 'clickhouse');
+        return ch;
+      }
+    }
+    this.failIfStrictFallback(`entity-chain-stats.${dimension}`);
+    this.recordRoute(`entity-chain-stats.${dimension}`, 'sqlite');
+    return this.db.repos.timeseries.getEntityChainStats(backendId, dimension, limit, queryRange?.start ?? timeRange.start!, queryRange?.end ?? timeRange.end!);
+  }
+
   getCountryStats(backendId: number, timeRange: TimeRange, limit: number): CountryStats[] {
     const stats = this.db.getCountryStats(backendId, limit, timeRange.start, timeRange.end);
     if (this.shouldIncludeRealtime(timeRange)) {

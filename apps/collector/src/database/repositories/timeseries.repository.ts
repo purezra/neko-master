@@ -5,7 +5,7 @@
  * traffic in range, traffic trend and aggregated trend.
  */
 import type Database from 'better-sqlite3';
-import type { HourlyStats, HourlyPolicyGroupRow, HourlyPolicyGroupsResponse, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow } from '@neko-master/shared';
+import type { HourlyStats, HourlyPolicyGroupRow, HourlyPolicyGroupsResponse, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow, EntityChainDimension, EntityChainStatRow } from '@neko-master/shared';
 import { BaseRepository } from './base.repository.js';
 import { usageBreakdownSQL } from '../../modules/stats/usage-breakdown.js';
 
@@ -19,6 +19,36 @@ export class TimeseriesRepository extends BaseRepository {
       ${dimension === 'country' ? 'LEFT JOIN geoip_cache g ON m.ip = g.ip' : ''}
       WHERE m.backend_id = ? AND m.${resolved.timeCol} >= ? AND m.${resolved.timeCol} <= ? AND ${column} = ?`, metric))
       .all(backendId, resolved.startKey, resolved.endKey, value) as EntityUsageRow[];
+  }
+
+  getEntityChainStats(
+    backendId: number,
+    dimension: EntityChainDimension,
+    limit: number,
+    start: string,
+    end: string,
+  ): EntityChainStatRow[] {
+    const resolved = this.resolveFactTable(start, end);
+    const column = dimension === 'domain' ? 'domain' : dimension === 'ip' ? 'ip' : 'rule';
+    const rows = this.db.prepare(`WITH top_entities AS (
+      SELECT ${column} AS entity
+      FROM ${resolved.table}
+      WHERE backend_id = ? AND ${resolved.timeCol} >= ? AND ${resolved.timeCol} <= ?
+        AND ${column} != '' AND chain != ''
+      GROUP BY ${column}
+      ORDER BY SUM(upload + download) DESC, ${column} ASC
+      LIMIT ?
+    )
+    SELECT ${column} AS entity, chain,
+      SUM(upload) AS totalUpload, SUM(download) AS totalDownload,
+      SUM(connections) AS totalConnections, MAX(${resolved.timeCol}) AS lastSeen
+    FROM ${resolved.table}
+    WHERE backend_id = ? AND ${resolved.timeCol} >= ? AND ${resolved.timeCol} <= ?
+      AND chain != '' AND ${column} IN (SELECT entity FROM top_entities)
+    GROUP BY ${column}, chain
+    ORDER BY entity ASC, SUM(upload + download) DESC, chain ASC`)
+      .all(backendId, resolved.startKey, resolved.endKey, limit, backendId, resolved.startKey, resolved.endKey);
+    return rows as EntityChainStatRow[];
   }
 
   getEntityDeviceDailyTotals(backendId: number, dimension: TrafficEntityDimension, value: string, start: string, end: string, sourceIP?: string): DeviceDailyTrafficTotals[] {

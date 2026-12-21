@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { EXPORT_DATASET_IDS, EXPORT_TOP_N_OPTIONS, type ExportDatasetId, type ExportTopN } from "./dataset";
+import { EXPORT_DATASET_IDS, EXPORT_DEVICE_DETAIL_LIMIT_OPTIONS, EXPORT_TOP_N_OPTIONS, type ExportDatasetId, type ExportDeviceDetailLimit, type ExportTopN } from "./dataset";
 import { EXPORT_FORMATS, type ExportFormat } from "./file";
 
 export interface ExportPreferences {
@@ -10,10 +10,12 @@ export interface ExportPreferences {
   format: ExportFormat;
   scope: string;
   splitSheets: boolean;
+  splitCsv: boolean;
+  deviceDetailLimit: ExportDeviceDetailLimit;
 }
 export const DEFAULT_EXPORT_PREFERENCES: ExportPreferences = {
   selected: Object.fromEntries(EXPORT_DATASET_IDS.map(id => [id, true])) as Record<ExportDatasetId, boolean>,
-  topN: 50, format: "json", scope: "all", splitSheets: false,
+  topN: 50, format: "json", scope: "all", splitSheets: false, splitCsv: false, deviceDetailLimit: 200,
 };
 const defaults = JSON.stringify(DEFAULT_EXPORT_PREFERENCES);
 const memory = new Map<string, string>();
@@ -29,7 +31,11 @@ export function parseExportPreferences(raw: string | null): ExportPreferences {
     const scope = typeof value.scope === "string" && value.scope.length <= 256 &&
       (value.scope === "all" || value.scope === "ungrouped" || value.scope.startsWith("ip:") || value.scope.startsWith("group:")) ? value.scope : "all";
     return { selected, scope, topN: EXPORT_TOP_N_OPTIONS.includes(value.topN as ExportTopN) ? value.topN! : 50,
-      format: EXPORT_FORMATS.includes(value.format as ExportFormat) ? value.format! : "json", splitSheets: value.splitSheets === true };
+      format: EXPORT_FORMATS.includes(value.format as ExportFormat) ? value.format! : "json", splitSheets: value.splitSheets === true,
+      splitCsv: value.splitCsv === true,
+      deviceDetailLimit: EXPORT_DEVICE_DETAIL_LIMIT_OPTIONS.includes(value.deviceDetailLimit as ExportDeviceDetailLimit)
+        ? value.deviceDetailLimit!
+        : 200 };
   } catch { return DEFAULT_EXPORT_PREFERENCES; }
 }
 

@@ -14,6 +14,7 @@ import {
   getRulesQueryKey,
   getSummaryQueryKey,
   getDeviceTrafficDetailsQueryKey,
+  getEntityChainStatsQueryKey,
 } from "@/lib/stats-query-keys";
 import type { StatsSummary, DeviceTrafficDetail, DeviceTrafficFilters } from "@neko-master/shared";
 import { summarizeDeviceDetails } from "@/lib/device-traffic";
@@ -133,6 +134,31 @@ export function useExportSources({
     staleTime: 15_000,
   });
 
+  const needsDomainChains = !!enabled.domains || !!enabled.domainChains;
+  const needsIpChains = !!enabled.ips || !!enabled.ipChains;
+  const needsRuleChains = !!enabled.rules;
+
+  const domainChainsQuery = useQuery({
+    queryKey: getEntityChainStatsQueryKey(backendId, "domain", topN, stableRange),
+    queryFn: () => api.getEntityChainStats("domain", backendId!, topN, stableRange!),
+    enabled: hasBackend && needsDomainChains,
+    staleTime: 60_000,
+  });
+
+  const ipChainsQuery = useQuery({
+    queryKey: getEntityChainStatsQueryKey(backendId, "ip", topN, stableRange),
+    queryFn: () => api.getEntityChainStats("ip", backendId!, topN, stableRange!),
+    enabled: hasBackend && needsIpChains,
+    staleTime: 60_000,
+  });
+
+  const ruleChainsQuery = useQuery({
+    queryKey: getEntityChainStatsQueryKey(backendId, "rule", topN, stableRange),
+    queryFn: () => api.getEntityChainStats("rule", backendId!, topN, stableRange!),
+    enabled: hasBackend && needsRuleChains,
+    staleTime: 60_000,
+  });
+
   const sources = useMemo<ExportSourceData>(
     () => ({
       summary: summaryQuery.data as StatsSummary | undefined,
@@ -142,6 +168,9 @@ export function useExportSources({
       devices: scoped ? summarizeDeviceDetails(deviceDetailsQuery.data ?? []) : devicesQuery.data ?? [],
       domains: domainsQuery.data?.data ?? [],
       ips: ipsQuery.data?.data ?? [],
+      domainChains: domainChainsQuery.data ?? [],
+      ipChains: ipChainsQuery.data ?? [],
+      ruleChains: ruleChainsQuery.data ?? [],
       deviceDetails: deviceDetailsQuery.data ?? [],
     }),
     [
@@ -152,24 +181,30 @@ export function useExportSources({
       devicesQuery.data,
       domainsQuery.data,
       ipsQuery.data,
+      domainChainsQuery.data,
+      ipChainsQuery.data,
+      ruleChainsQuery.data,
       deviceDetailsQuery.data,
       scoped,
     ],
   );
 
-  const queryByDataset = {
-    summary: summaryQuery,
-    countries: countriesQuery,
-    rules: rulesQuery,
-    proxies: proxiesQuery,
-    devices: scoped ? deviceDetailsQuery : devicesQuery,
-    domains: domainsQuery,
-    ips: ipsQuery,
-    deviceDetails: deviceDetailsQuery,
+  type TrackedQuery = { error: unknown; isPending: boolean; isFetching: boolean; refetch: () => Promise<unknown> };
+  const queryByDataset: Record<ExportDatasetId, TrackedQuery[]> = {
+    summary: [summaryQuery],
+    countries: [countriesQuery],
+    rules: [rulesQuery, ruleChainsQuery],
+    proxies: [proxiesQuery],
+    devices: scoped ? [deviceDetailsQuery] : [devicesQuery],
+    domains: [domainsQuery, domainChainsQuery],
+    ips: [ipsQuery, ipChainsQuery],
+    domainChains: [domainChainsQuery],
+    ipChains: [ipChainsQuery],
+    deviceDetails: [deviceDetailsQuery],
   };
   const queries = (Object.keys(queryByDataset) as ExportDatasetId[])
     .filter((id) => enabled[id] && hasBackend)
-    .map((id) => queryByDataset[id])
+    .flatMap((id) => queryByDataset[id])
     .filter((query, index, all) => all.indexOf(query) === index);
   const errorQuery = queries.find((query) => query.error);
   const isLoading = queries.some((query) => query.isPending || query.isFetching);

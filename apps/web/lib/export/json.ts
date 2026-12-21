@@ -11,6 +11,7 @@ export interface ExportJsonPayload {
     requestedRange?: { start: string; end: string };
     topN: number;
     deviceScope?: string;
+    deviceDetailLimit?: number;
     exportedAt: string;
     timeZone: string;
     utcOffset: string;
@@ -48,6 +49,7 @@ export function buildExportJsonPayload(
       } } : {}),
       topN: meta.topN,
       ...(meta.deviceScope ? { deviceScope: meta.deviceScope } : {}),
+      ...(meta.deviceDetailLimit ? { deviceDetailLimit: meta.deviceDetailLimit } : {}),
       exportedAt: formatExportTimestamp(meta.exportedAt),
       timeZone: EXPORT_TIME_ZONE,
       utcOffset: EXPORT_UTC_OFFSET,

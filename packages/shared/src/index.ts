@@ -224,6 +224,23 @@ export interface ProxyTrafficStats {
   totalConnections: number;
 }
 
+export type EntityChainDimension = 'domain' | 'ip' | 'rule';
+
+export interface EntityChainStatRow {
+  entity: string;
+  chain: string;
+  totalUpload: number;
+  totalDownload: number;
+  totalConnections: number;
+  lastSeen?: string;
+}
+
+export interface EntityChainStatPage {
+  dimension: EntityChainDimension;
+  entities: string[];
+  rows: EntityChainStatRow[];
+}
+
 export interface RuleChainFlowAll {
   nodes: Array<{
     name: string;

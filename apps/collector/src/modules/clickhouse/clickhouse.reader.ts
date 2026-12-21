@@ -2,6 +2,8 @@ import type {
   DomainStats,
   DomainUsageRow,
   EntityUsageRow,
+  EntityChainDimension,
+  EntityChainStatRow,
   HourlyStats,
   IPStats,
   ProxyStats,
@@ -410,6 +412,7 @@ LIMIT ${Math.max(1, hours)}
       totalUpload: number;
       totalDownload: number;
       totalConnections: number;
+      lastSeen?: string;
     }> | null
   > {
     const rows = await this.query<Record<string, unknown>>(`
@@ -419,7 +422,8 @@ SELECT
   any(continent) AS continent,
   toUInt64(SUM(upload)) AS totalUpload,
   toUInt64(SUM(download)) AS totalDownload,
-  toUInt64(SUM(connections)) AS totalConnections
+  toUInt64(SUM(connections)) AS totalConnections,
+  toString(max(minute)) AS lastSeen
 FROM ${this.config.database}.country_buffer
 WHERE backend_id = ${backendId}
   AND minute >= toDateTime('${this.toDateTime(start)}')
@@ -436,6 +440,58 @@ LIMIT ${Math.max(1, limit)}
       totalUpload: Number(row.totalUpload || 0),
       totalDownload: Number(row.totalDownload || 0),
       totalConnections: Number(row.totalConnections || 0),
+      lastSeen: row.lastSeen ? String(row.lastSeen) : undefined,
+    }));
+  }
+
+  async getEntityChainStats(
+    backendId: number,
+    dimension: EntityChainDimension,
+    limit: number,
+    start: string,
+    end: string,
+  ): Promise<EntityChainStatRow[] | null> {
+    const column = dimension === 'domain' ? 'domain' : dimension === 'ip' ? 'ip' : 'rule';
+    const rows = await this.query<Record<string, unknown>>(`
+SELECT
+  entity,
+  chain,
+  toUInt64(SUM(upload)) AS totalUpload,
+  toUInt64(SUM(download)) AS totalDownload,
+  toUInt64(SUM(connections)) AS totalConnections,
+  toString(max(minute)) AS lastSeen
+FROM (
+  SELECT ${column} AS entity, chain, upload, download, connections, minute
+  FROM ${this.config.database}.traffic_detail_buffer
+  WHERE backend_id = ${backendId}
+    AND minute >= toDateTime('${this.toDateTime(start)}')
+    AND minute <= toDateTime('${this.toDateTime(end)}')
+    AND ${column} != ''
+    AND chain != ''
+    AND ${column} IN (
+      SELECT ${column}
+      FROM ${this.config.database}.traffic_detail_buffer
+      WHERE backend_id = ${backendId}
+        AND minute >= toDateTime('${this.toDateTime(start)}')
+        AND minute <= toDateTime('${this.toDateTime(end)}')
+        AND ${column} != ''
+        AND chain != ''
+      GROUP BY ${column}
+      ORDER BY SUM(upload + download) DESC
+      LIMIT ${Math.max(1, Math.trunc(limit))}
+    )
+)
+GROUP BY entity, chain
+ORDER BY entity ASC, (SUM(upload) + SUM(download)) DESC
+`);
+    if (!rows) return null;
+    return rows.map((row: any) => ({
+      entity: String(row.entity || ''),
+      chain: String(row.chain || ''),
+      totalUpload: Number(row.totalUpload || 0),
+      totalDownload: Number(row.totalDownload || 0),
+      totalConnections: Number(row.totalConnections || 0),
+      lastSeen: row.lastSeen ? String(row.lastSeen) : undefined,
     }));
   }
 

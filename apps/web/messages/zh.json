@@ -962,6 +962,7 @@
     "deviceScope": "设备导出范围",
     "deviceScopeHint": "指定设备或分组时，仅导出对应的设备统计与访问明细；其他全局汇总项暂停选择，避免混入全网数据。",
     "splitSheets": "Excel 设备明细：每台设备独立工作表",
+    "splitCsv": "CSV 按数据集拆分为多个文件（ZIP 打包）",
     "preferencesHint": "格式、数据项、Top 数量、设备范围和分表设置会在此浏览器中按网关记住。",
     "timeZoneHint": "时间均为北京时间（UTC+08:00）。文件名使用所选范围，文件内容注明实际统计范围。",
     "selectedRange": "所选范围：{start} ~ {end}",
@@ -985,15 +986,23 @@
         },
         "domains": {
           "label": "Top 域名",
-          "description": "按总流量排序的热门域名及规则、代理归属"
+          "description": "按总流量排序的热门域名、规则与主要代理链"
         },
         "ips": {
           "label": "Top IP",
           "description": "热门 IP 地址及地理位置、AS 组织信息"
         },
+        "domainChains": {
+          "label": "域名 × 代理链明细",
+          "description": "Top 域名按完整代理链拆分的流量明细"
+        },
+        "ipChains": {
+          "label": "IP × 代理链明细",
+          "description": "Top IP 按完整代理链拆分的流量明细"
+        },
         "rules": {
           "label": "Top 规则",
-          "description": "规则命中流量与最终出口代理"
+          "description": "规则命中流量与主要代理链"
         },
         "countries": {
           "label": "Top 地区",
@@ -1007,7 +1016,7 @@
           "overviewTab": "设备概览",
           "detailsTab": "访问明细",
           "label": "设备访问明细",
-          "description": "按设备导出全部域名、目标 IP、统计规则、策略组、代理链及流量，不受 Top 数量限制"
+          "description": "按设备导出域名、目标 IP、统计规则、策略组、代理链及流量，范围可单独设置"
         },
         "devices": {
           "label": "设备使用统计",
@@ -1019,7 +1028,13 @@
     "detailLimit": "设备明细超过 100,000 行，请缩短导出时间范围。",
     "topN": {
       "label": "Top 数量",
-      "hint": "汇总榜单最多导出前 {count} 条，设备访问明细导出全部记录"
+      "hint": "汇总榜单最多导出前 {count} 条；设备访问明细的范围由下方单独设置"
+    },
+    "deviceDetailLimit": {
+      "label": "设备明细范围",
+      "hint": "每个设备最多导出流量最高的前 N 条；选择“全量”会导出保留范围内的全部明细",
+      "top": "每设备 Top {count}",
+      "all": "全量"
     },
     "format": {
       "title": "导出格式",

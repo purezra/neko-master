@@ -1,7 +1,7 @@
 import type { Sheet, SheetData } from "write-excel-file/browser";
 import type { ExportDataset } from "./dataset";
 import { getColumnLabel, getDatasetLabel } from "./dataset";
-import { formatExportRange, toExportExcelDate, getExportDisplayCell, type ExportFileMeta } from "./file";
+import { formatExportRange, formatExportRequestedRange, toExportExcelDate, getExportDisplayCell, isExportByteCell, type ExportFileMeta } from "./file";
 
 const HEADER_BACKGROUND = "#1d4ed8";
 const HEADER_TEXT = "#ffffff";
@@ -9,6 +9,7 @@ const BORDER_COLOR = "#d4d4d8";
 
 // Excel sheet names: max 31 chars, and none of : \ / ? * [ ]
 const INVALID_SHEET_CHARS = /[:\\/?*[\]]/g;
+const BYTE_NUMBER_FORMAT = '[>=1073741824]0.0000" GB";[>=1048576]0.00" MB";0.00" KB"';
 
 function toSheetName(label: string, fallback: string, used: Set<string>): string {
   const base = (label.replace(INVALID_SHEET_CHARS, " ").trim() || fallback).slice(0, 31);
@@ -42,9 +43,20 @@ function buildSheet(
       columnSpan: Math.max(dataset.columns.length, 2),
     },
   ]);
+  const zh = locale.startsWith("zh");
+  const requested = formatExportRequestedRange(meta);
+  const scope = dataset.id === "deviceDetails"
+    ? meta.deviceDetailLimit
+      ? zh ? `每设备 Top ${meta.deviceDetailLimit}` : `Top ${meta.deviceDetailLimit} per device`
+      : zh ? "全部设备明细" : "All device details"
+    : `Top ${meta.topN}`;
   data.push([
     {
-      value: `${formatExportRange(meta)} · ${dataset.id === "deviceDetails" ? locale.startsWith("zh") ? "全部设备明细" : "All device details" : `Top ${meta.topN}`}`,
+      value: [
+        formatExportRange(meta),
+        ...(requested ? [`${zh ? "请求范围" : "Requested"}: ${requested}`] : []),
+        scope,
+      ].join(" · "),
       textColor: "#71717a",
       fontSize: 10,
       wrap: true,
@@ -70,6 +82,15 @@ function buildSheet(
   for (const [rowIndex] of dataset.rows.entries()) {
     data.push(
       dataset.columns.map((column) => {
+        if (isExportByteCell(dataset, rowIndex, column.key)) {
+          const bytes = dataset.rows[rowIndex][column.key];
+          return {
+            value: typeof bytes === "number" && Number.isFinite(bytes) ? bytes : 0,
+            type: Number,
+            format: BYTE_NUMBER_FORMAT,
+            align: "right" as const,
+          };
+        }
         const raw = getExportDisplayCell(dataset, rowIndex, column.key);
         if (raw instanceof Date) {
           if (Number.isNaN(raw.getTime())) return null;

@@ -13,6 +13,7 @@ export interface CountryStatsRow {
   totalUpload: number;
   totalDownload: number;
   totalConnections: number;
+  lastSeen?: string;
 }
 
 export class CountryRepository extends BaseRepository {
@@ -32,7 +33,8 @@ export class CountryRepository extends BaseRepository {
       const resolved = this.resolveCountryFactTable(start!, end!);
       const minuteCountryStmt = this.db.prepare(`
         SELECT country, MAX(country_name) as countryName, MAX(continent) as continent,
-               SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections
+               SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections,
+               MAX(${resolved.timeCol}) as lastSeen
         FROM ${resolved.table}
         WHERE backend_id = ? AND ${resolved.timeCol} >= ? AND ${resolved.timeCol} <= ?
         GROUP BY country
@@ -49,7 +51,8 @@ export class CountryRepository extends BaseRepository {
           COALESCE(g.country, 'UNKNOWN') as country,
           COALESCE(MAX(g.country_name), 'Unknown') as countryName,
           COALESCE(MAX(g.continent), 'Unknown') as continent,
-          SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload, SUM(m.connections) as totalConnections
+          SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload, SUM(m.connections) as totalConnections,
+          MAX(m.${dimResolved.timeCol}) as lastSeen
         FROM ${dimResolved.table} m
         LEFT JOIN geoip_cache g ON m.ip = g.ip
         WHERE m.backend_id = ? AND m.${dimResolved.timeCol} >= ? AND m.${dimResolved.timeCol} <= ? AND m.ip != ''
@@ -63,19 +66,21 @@ export class CountryRepository extends BaseRepository {
       // Fallback 2: aggregate from minute_stats as UNKNOWN
       const minuteRange = this.parseMinuteRange(start, end)!;
       const totalStmt = this.db.prepare(`
-        SELECT COALESCE(SUM(upload), 0) as upload, COALESCE(SUM(download), 0) as download, COALESCE(SUM(connections), 0) as connections
+        SELECT COALESCE(SUM(upload), 0) as upload, COALESCE(SUM(download), 0) as download, COALESCE(SUM(connections), 0) as connections,
+               MAX(minute) as lastSeen
         FROM minute_stats WHERE backend_id = ? AND minute >= ? AND minute <= ?
       `);
-      const total = totalStmt.get(backendId, minuteRange.startMinute, minuteRange.endMinute) as { upload: number; download: number; connections: number };
+      const total = totalStmt.get(backendId, minuteRange.startMinute, minuteRange.endMinute) as { upload: number; download: number; connections: number; lastSeen: string | null };
       if (total.upload > 0 || total.download > 0 || total.connections > 0) {
-        return [{ country: 'UNKNOWN', countryName: 'Unknown', continent: 'Unknown', totalUpload: total.upload, totalDownload: total.download, totalConnections: total.connections }];
+        return [{ country: 'UNKNOWN', countryName: 'Unknown', continent: 'Unknown', totalUpload: total.upload, totalDownload: total.download, totalConnections: total.connections, lastSeen: total.lastSeen ?? undefined }];
       }
       return [];
     }
 
     const stmt = this.db.prepare(`
       SELECT country, country_name as countryName, continent,
-             total_upload as totalUpload, total_download as totalDownload, total_connections as totalConnections
+             total_upload as totalUpload, total_download as totalDownload, total_connections as totalConnections,
+             last_seen as lastSeen
       FROM country_stats WHERE backend_id = ?
       ORDER BY (total_upload + total_download) DESC
       LIMIT ?

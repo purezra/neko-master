@@ -110,6 +110,32 @@ describe('TimeseriesRepository daily trend buckets', () => {
     expect(hourly.reduce((sum, point) => sum + point.download, 0)).toBe(6);
   });
 
+  it('returns top entity chain breakdowns and country lastSeen', () => {
+    const ts = Date.parse('2026-10-09T14:10:00Z');
+    db.batchUpdateTrafficStats(backendId, [
+      { domain: 'a.test', ip: '1.1.1.1', chain: 'NodeA > Group', chains: ['NodeA', 'Group'], rule: 'Group', rulePayload: '', upload: 10, download: 40, timestampMs: ts },
+      { domain: 'a.test', ip: '1.1.1.2', chain: 'NodeB > Group', chains: ['NodeB', 'Group'], rule: 'Group', rulePayload: '', upload: 5, download: 20, timestampMs: ts },
+      { domain: 'b.test', ip: '2.2.2.2', chain: 'NodeA > Group', chains: ['NodeA', 'Group'], rule: 'Other', rulePayload: '', upload: 100, download: 300, timestampMs: ts },
+    ]);
+    const start = '2026-10-09T14:00:00Z';
+    const end = '2026-10-09T15:00:00Z';
+    const domains = db.repos.timeseries.getEntityChainStats(backendId, 'domain', 1, start, end);
+    expect(domains).toEqual([
+      { entity: 'b.test', chain: 'NodeA > Group', totalUpload: 100, totalDownload: 300, totalConnections: 1, lastSeen: '2026-10-09T14:10:00' },
+    ]);
+    const rules = db.repos.timeseries.getEntityChainStats(backendId, 'rule', 5, start, end);
+    expect(rules).toHaveLength(2);
+    expect(rules.find(row => row.chain === 'NodeB > Group')).toMatchObject({ entity: 'Group', totalUpload: 5, totalDownload: 20 });
+
+    const raw = (db as unknown as { db: import('better-sqlite3').Database }).db;
+    raw.prepare(`INSERT INTO minute_country_stats (backend_id, minute, country, country_name, continent, upload, download, connections)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(backendId, '2026-10-09T14:00:00', 'US', 'United States', 'NA', 10, 20, 1);
+    const countries = db.repos.country.getCountryStats(backendId, 10, start, end);
+    expect(countries).toEqual([
+      expect.objectContaining({ country: 'US', lastSeen: '2026-10-09T14:00:00' }),
+    ]);
+  });
+
   it('aggregates last 24 hours by top-level policy group from chain tail', () => {
     const nowMs = Date.parse('2026-10-09T15:30:00Z');
     db.batchUpdateTrafficStats(backendId, [

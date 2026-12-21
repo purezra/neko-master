@@ -4,7 +4,7 @@ export const airportKeys = {
   history: (backendId: number | undefined, range: TimeRange) => ["stats", "airport-history", { backendId: backendId ?? null, ...range }] as const,
   usage: (backendId: number, provider: string, range: TimeRange) => ["stats", "airport-usage", { backendId, provider, ...range }] as const,
 };
-import type { ComparisonRange, TrafficEntityDimension, DeviceDomainComparisonOptions, DeviceTrafficFilters, DiagnosticServiceId } from "@neko-master/shared";
+import type { ComparisonRange, EntityChainDimension, TrafficEntityDimension, DeviceDomainComparisonOptions, DeviceTrafficFilters, DiagnosticServiceId } from "@neko-master/shared";
 
 export function getBackendsQueryKey() {
   return ["backends"] as const;
@@ -114,6 +114,10 @@ export function getDeviceDomainComparisonQueryKey(backendId: number, sourceIP: s
 
 export function getEntityDailyTrendQueryKey(backendId: number, dimension: TrafficEntityDimension, value: string, range: TimeRange, includeDevices = false, sourceIP?: string) {
   return ["stats", "entity-daily-trend", { backendId, dimension, value, start: range.start, end: range.end, includeDevices, sourceIP }] as const;
+}
+
+export function getEntityChainStatsQueryKey(backendId: number | undefined, dimension: EntityChainDimension, limit: number, range?: TimeRange) {
+  return ["stats", "entity-chain-stats", { backendId: backendId ?? null, dimension, limit, ...normalizeRange(range) }] as const;
 }
 
 export function getDeviceTrafficDetailsQueryKey(backendId?: number, range?: TimeRange, filters?: DeviceTrafficFilters, offset?: number, limit?: number) {

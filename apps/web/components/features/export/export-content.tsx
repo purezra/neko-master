@@ -32,19 +32,23 @@ import type { BackendStatus, TimePreset } from "@/lib/types/dashboard";
 import {
   buildExportDatasets,
   EXPORT_DATASET_IDS,
+  EXPORT_DEVICE_DETAIL_LIMIT_OPTIONS,
   EXPORT_TOP_N_OPTIONS,
   type ExportDatasetId,
+  type ExportDeviceDetailLimit,
   type ExportTopN,
 } from "@/lib/export/dataset";
 import {
   downloadBlob,
   getExportFileName,
+  getExportFileStem,
   formatExportDateTime,
   type ExportFileMeta,
   type ExportFormat,
 } from "@/lib/export/file";
 import { buildExportJson } from "@/lib/export/json";
-import { buildExportCsv } from "@/lib/export/csv";
+import { buildExportCsv, buildExportCsvFiles } from "@/lib/export/csv";
+import { buildZipBytes } from "@/lib/export/zip";
 import { buildExportXlsxBlob } from "@/lib/export/xlsx";
 import { useExportHistory } from "@/lib/export/history";
 import { getExportContinuationRange, getExportWindow } from "@/lib/export/range";
@@ -59,6 +63,8 @@ const DATASET_ICONS: Record<ExportDatasetId, typeof FileText> = {
   summary: FileText,
   domains: FileText,
   ips: FileText,
+  domainChains: FileText,
+  ipChains: FileText,
   rules: FileText,
   countries: FileText,
   proxies: FileText,
@@ -98,7 +104,7 @@ export function ExportContent({
   const t = useTranslations("export");
   const locale = useLocale();
   const { preferences, update } = useExportPreferences(activeBackendId);
-  const { topN, format, scope, splitSheets } = preferences;
+  const { topN, format, scope, splitSheets, splitCsv, deviceDetailLimit } = preferences;
   const scoped = scope !== "all";
   const selected = useMemo(() => Object.fromEntries(EXPORT_DATASET_IDS.map(id => [id,
     preferences.selected[id] && (!scoped || id === "devices" || id === "deviceDetails")])) as Record<ExportDatasetId, boolean>, [preferences.selected, scoped]);
@@ -141,8 +147,9 @@ export function ExportContent({
         timeRange: exportRange ?? timeRange,
         backendName: activeBackendName,
         locale,
+        deviceDetailLimit,
       }),
-    [sources, selected, topN, exportRange, timeRange, activeBackendName, locale],
+    [sources, selected, topN, exportRange, timeRange, activeBackendName, locale, deviceDetailLimit],
   );
 
   const rowCounts = useMemo(() => {
@@ -176,8 +183,12 @@ export function ExportContent({
       topN,
       exportedAt: new Date(),
       deviceScope: scope,
+      ...(deviceDetailLimit === "all" ? {} : { deviceDetailLimit }),
     };
-    const filename = getExportFileName(format, meta);
+    const splitCsvOutput = format === "csv" && splitCsv;
+    const filename = splitCsvOutput
+      ? `${getExportFileStem(meta)}_csv.zip`
+      : getExportFileName(format, meta);
     setIsExporting(true);
     try {
       if (format === "json") {
@@ -187,8 +198,14 @@ export function ExportContent({
           new Blob([json], { type: "application/json;charset=utf-8" }),
         );
       } else if (format === "csv") {
-        const csv = buildExportCsv(datasets, meta, locale);
-        downloadBlob(filename, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        if (splitCsvOutput) {
+          const files = buildExportCsvFiles(datasets, meta, locale);
+          const zip = buildZipBytes(files, meta.exportedAt);
+          downloadBlob(filename, new Blob([zip.buffer as ArrayBuffer], { type: "application/zip" }));
+        } else {
+          const csv = buildExportCsv(datasets, meta, locale);
+          downloadBlob(filename, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        }
       } else {
         const blob = await buildExportXlsxBlob(datasets, meta, locale, splitSheets);
         downloadBlob(filename, blob);
@@ -406,6 +423,31 @@ export function ExportContent({
                 {t("topN.hint", { count: topN })}
               </p>
             </div>
+            {selected.deviceDetails && (
+              <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {t("deviceDetailLimit.label")}
+                  </span>
+                  <Tabs
+                    value={String(deviceDetailLimit)}
+                    onValueChange={(value) => update({
+                      deviceDetailLimit: value === "all" ? "all" : Number(value) as ExportDeviceDetailLimit,
+                    })}>
+                    <TabsList className="h-auto min-h-8 max-w-full flex-wrap">
+                      {EXPORT_DEVICE_DETAIL_LIMIT_OPTIONS.map((option) => (
+                        <TabsTrigger key={String(option)} value={String(option)} className="px-3 text-xs">
+                          {option === "all" ? t("deviceDetailLimit.all") : t("deviceDetailLimit.top", { count: option })}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                </div>
+                <p className="text-xs text-muted-foreground sm:max-w-[220px] sm:text-right">
+                  {t("deviceDetailLimit.hint")}
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -455,6 +497,7 @@ export function ExportContent({
             </div>
 
             {format === "xlsx" && <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"><Label htmlFor="split-device-sheets" className="text-xs leading-relaxed">{t("splitSheets")}</Label><Switch id="split-device-sheets" checked={splitSheets} onCheckedChange={checked => update({ splitSheets: checked })} /></div>}
+            {format === "csv" && <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"><Label htmlFor="split-csv-files" className="text-xs leading-relaxed">{t("splitCsv")}</Label><Switch id="split-csv-files" checked={splitCsv} onCheckedChange={checked => update({ splitCsv: checked })} /></div>}
             <p className="text-xs text-muted-foreground">{t("preferencesHint")}</p>
             <div className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
               {t("summaryLine", {

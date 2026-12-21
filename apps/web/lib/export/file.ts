@@ -34,11 +34,16 @@ export function formatExportTraffic(bytes: number): string {
   return Math.abs(value) >= 1024 * 1024 ? `${(value / (1024 * 1024)).toFixed(2)} MB` : `${(value / 1024).toFixed(2)} KB`;
 }
 
+export function isExportByteCell(dataset: ExportDataset, rowIndex: number, columnKey: string): boolean {
+  return dataset.columns.find(column => column.key === columnKey)?.kind === "bytes" ||
+    (columnKey === "value" && dataset.byteRows?.includes(rowIndex) === true);
+}
+
 export function getExportDisplayCell(dataset: ExportDataset, rowIndex: number, columnKey: string): unknown {
   const value = dataset.rows[rowIndex][columnKey];
-  const isBytes = dataset.columns.find(column => column.key === columnKey)?.kind === "bytes" ||
-    (columnKey === "value" && dataset.byteRows?.includes(rowIndex));
-  return isBytes && typeof value === "number" ? formatExportTraffic(value) : value;
+  return isExportByteCell(dataset, rowIndex, columnKey) && typeof value === "number"
+    ? formatExportTraffic(value)
+    : value;
 }
 
 export interface ExportFileMeta {
@@ -51,11 +56,38 @@ export interface ExportFileMeta {
   topN: number;
   exportedAt: Date;
   deviceScope?: string;
+  /** Per-device cap applied to the device details dataset; omitted for the full dataset. */
+  deviceDetailLimit?: number;
 }
 
 export function formatExportRange(meta: ExportFileMeta): string {
   const start = formatExportDateTime(meta.start), end = formatExportDateTime(meta.end);
   return `${meta.endExclusive ? `[${start}, ${end})` : `${start} ~ ${end}`} (UTC${EXPORT_UTC_OFFSET})`;
+}
+
+/** Returns the requested minute range only when it differs from the aligned data interval. */
+export function formatExportRequestedRange(meta: ExportFileMeta): string | null {
+  if (!meta.requestedRange) return null;
+  if (formatExportDateTime(meta.requestedRange.start) === formatExportDateTime(meta.start) &&
+      formatExportDateTime(meta.requestedRange.end) === formatExportDateTime(meta.end)) {
+    return null;
+  }
+  return `${formatExportDateTime(meta.requestedRange.start)} ~ ${formatExportDateTime(meta.requestedRange.end)} (UTC${EXPORT_UTC_OFFSET})`;
+}
+
+export function formatExportTopScope(
+  meta: ExportFileMeta,
+  hasDeviceDetails: boolean,
+  locale: string,
+): string {
+  const zh = locale.startsWith("zh");
+  if (!hasDeviceDetails) return `Top ${meta.topN}`;
+  if (meta.deviceDetailLimit) {
+    return zh
+      ? `Top ${meta.topN}（设备明细：每设备 Top ${meta.deviceDetailLimit}）`
+      : `Top ${meta.topN} (device details: Top ${meta.deviceDetailLimit} per device)`;
+  }
+  return zh ? `Top ${meta.topN}（设备明细全量）` : `Top ${meta.topN} (all device details)`;
 }
 
 export function getExportFileStem(meta: ExportFileMeta): string {

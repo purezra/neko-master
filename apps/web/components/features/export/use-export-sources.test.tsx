@@ -1,21 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { getDomainsTopQueryKey, getIPsTopQueryKey, getSummaryQueryKey, getDeviceTrafficDetailsQueryKey } from "@/lib/stats-query-keys";
+import { getDomainsTopQueryKey, getIPsTopQueryKey, getSummaryQueryKey, getDeviceTrafficDetailsQueryKey, getEntityChainStatsQueryKey } from "@/lib/stats-query-keys";
 import { useExportSources, type UseExportSourcesParams, type UseExportSourcesResult } from "./use-export-sources";
 
 vi.mock("@/lib/api", () => ({ api: {
   getSummary: vi.fn(), getCountries: vi.fn(), getRules: vi.fn(), getProxies: vi.fn(),
   getDevices: vi.fn(), getDomains: vi.fn(), getIPs: vi.fn(), getDeviceTrafficDetails: vi.fn(),
+  getEntityChainStats: vi.fn(),
 } }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 
 const range = { start: "2026-10-17T08:00:00.000Z", end: "2026-10-17T08:59:59.999Z", persistedOnly: true };
-const disabled = { summary: false, domains: false, ips: false, rules: false, countries: false, proxies: false, devices: false };
+const disabled = { summary: false, domains: false, ips: false, domainChains: false, ipChains: false, rules: false, countries: false, proxies: false, devices: false, deviceDetails: false };
 const clients: QueryClient[] = [];
 
 afterEach(() => { clients.forEach((client) => client.clear()); clients.length = 0; vi.clearAllMocks(); });
+beforeEach(() => { vi.mocked(api.getEntityChainStats).mockResolvedValue([]); });
 
 function setup(enabled: UseExportSourcesParams["enabled"], extra: Partial<UseExportSourcesParams> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -50,6 +52,7 @@ describe("selected export queries", () => {
   it("does not let an unselected error block ready data or participate in retries", async () => {
     const { client, render } = setup({ ...disabled, domains: true });
     client.setQueryData(getDomainsTopQueryKey(1, 10, range), { data: [], total: 0 });
+    client.setQueryData(getEntityChainStatsQueryKey(1, "domain", 10, range), []);
     client.getQueryCache().build(client, { queryKey: getIPsTopQueryKey(1, 10, range) }).setState({
       status: "error", error: new Error("IP request failed"),
     });
@@ -66,10 +69,13 @@ describe("selected export queries", () => {
     const { render } = setup({ ...disabled, domains: true, ips: true });
     vi.mocked(api.getDomains).mockResolvedValue({ data: [], total: 0 });
     vi.mocked(api.getIPs).mockResolvedValue({ data: [], total: 0 });
+    vi.mocked(api.getEntityChainStats).mockResolvedValue([]);
     await render().refetch();
     const expected = { limit: 10, sortBy: "totalTraffic", sortOrder: "desc", ...range };
     expect(api.getDomains).toHaveBeenCalledWith(1, expected);
     expect(api.getIPs).toHaveBeenCalledWith(1, expected);
+    expect(api.getEntityChainStats).toHaveBeenCalledWith("domain", 1, 10, range);
+    expect(api.getEntityChainStats).toHaveBeenCalledWith("ip", 1, 10, range);
   });
 
   it("isolates export summaries from live dashboard cache entries", () => {

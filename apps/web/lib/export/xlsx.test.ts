@@ -58,8 +58,9 @@ describe("generated Excel workbook", () => {
     const serial = Number(startCell?.match(/<v>(.*?)<\/v>/)?.[1]);
     expect(Math.abs((serial - 25569) * 86400000 - Date.parse("2026-10-18T10:00:00Z"))).toBeLessThan(5);
     expect(strings).toContain("[2026-10-18 10:00:00, 2026-10-19 10:00:00) (UTC+08:00)");
-    expect(strings).toContain("1.0000 GB"); expect(strings).toContain("1.00 MB");
+    expect(sheet).toContain("<v>1073741824</v>"); expect(sheet).toContain("<v>1048576</v>");
     expect(sheet).toContain("<v>2048</v>");
     expect(strFromU8(files["xl/styles.xml"])).toContain("UTC+08:00");
+    expect(strFromU8(files["xl/styles.xml"])).toContain("GB");
   });
 });

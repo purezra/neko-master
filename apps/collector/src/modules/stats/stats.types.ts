@@ -142,6 +142,7 @@ export interface CountryStats {
   totalUpload: number;
   totalDownload: number;
   totalConnections: number;
+  lastSeen?: string;
 }
 
 export type { DomainStats, IPStats, ProxyStats, RuleStats, HourlyStats, DeviceStats };

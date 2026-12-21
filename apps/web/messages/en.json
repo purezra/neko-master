@@ -962,6 +962,7 @@
     "deviceScope": "Device export scope",
     "deviceScopeHint": "Selecting a device or group limits exports to its device usage and traffic details. Global datasets are disabled to avoid including network-wide totals.",
     "splitSheets": "Excel details: one worksheet per device",
+    "splitCsv": "Split CSV into one file per dataset (ZIP bundle)",
     "preferencesHint": "Format, datasets, Top N, device scope and worksheet settings are remembered per gateway in this browser.",
     "timeZoneHint": "All times use China Standard Time (UTC+08:00). Filenames use the selected range; file contents state the actual statistics range.",
     "selectedRange": "Selected range: {start} ~ {end}",
@@ -985,15 +986,23 @@
         },
         "domains": {
           "label": "Top Domains",
-          "description": "Top domains by total traffic with their rules and proxies"
+          "description": "Top domains by total traffic with rules and main proxy chain"
         },
         "ips": {
           "label": "Top IPs",
           "description": "Top IP addresses with geo location and AS organization"
         },
+        "domainChains": {
+          "label": "Domain × Proxy Chain Details",
+          "description": "Top domains broken down by full proxy chain"
+        },
+        "ipChains": {
+          "label": "IP × Proxy Chain Details",
+          "description": "Top IPs broken down by full proxy chain"
+        },
         "rules": {
           "label": "Top Rules",
-          "description": "Traffic matched by each rule and its final proxy"
+          "description": "Traffic matched by each rule and its main proxy chain"
         },
         "countries": {
           "label": "Top Regions",
@@ -1007,7 +1016,7 @@
           "overviewTab": "Device overview",
           "detailsTab": "Traffic details",
           "label": "Device traffic details",
-          "description": "All device/domain/IP/rule/policy/chain traffic rows, independent of Top N"
+          "description": "Per-device domain/IP/rule/policy/chain rows, with a separate range option"
         },
         "devices": {
           "label": "Device Usage",
@@ -1019,7 +1028,13 @@
     "detailLimit": "Device details exceed 100,000 rows. Please shorten the export range.",
     "topN": {
       "label": "Top N",
-      "hint": "Summary rankings export up to {count} rows each; device details include all rows."
+      "hint": "Summary rankings export up to {count} rows each; set the device details range separately below."
+    },
+    "deviceDetailLimit": {
+      "label": "Device details range",
+      "hint": "Per device, export at most the top N rows by traffic; choose All to export every retained detail row",
+      "top": "Top {count} / device",
+      "all": "All"
     },
     "format": {
       "title": "Format",

@@ -350,6 +350,21 @@ const statsController: FastifyPluginAsync = async (fastify: FastifyInstance): Pr
     });
   });
 
+  // Get top entities' proxy-chain breakdown (domain / ip / rule) for exports
+  fastify.get('/entity-chain-stats', async (request, reply) => {
+    const backendId = getBackendId(request, service);
+    const timeRange = getTimeRange(request, reply, fastify.authService.isShowcaseMode());
+    if (timeRange === null) return;
+    if (backendId === null) return reply.status(404).send({ error: 'No backend specified or active' });
+    const query = request.query as Record<string, string | undefined>;
+    const dimension = query.dimension;
+    if (dimension !== 'domain' && dimension !== 'ip' && dimension !== 'rule') {
+      return reply.status(400).send({ error: 'Invalid dimension' });
+    }
+    const limit = service.parseLimit(query.limit, 50, 500);
+    return await service.getEntityChainStatsWithRouting(backendId, dimension, limit, timeRange);
+  });
+
   // Get per-proxy traffic breakdown for a specific domain
   fastify.get('/domains/proxy-stats', async (request, reply) => {
     const backendId = getBackendId(request, service);

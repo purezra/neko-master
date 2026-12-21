@@ -20,6 +20,8 @@ import type {
   TrafficTrendPoint,
   HourlyPolicyGroupsResponse,
   ProxyTrafficStats,
+  EntityChainStatRow,
+  EntityChainDimension,
   DeviceStats,
   DeviceProfile,
   TrafficComparison,
@@ -457,6 +459,21 @@ export const api = {
       })
     ),
     
+  getEntityChainStats: (
+    dimension: EntityChainDimension,
+    backendId?: number,
+    limit = 50,
+    range?: TimeRange,
+  ) =>
+    fetchJson<EntityChainStatRow[]>(buildUrl(`${API_BASE}/stats/entity-chain-stats`, {
+      dimension,
+      backendId,
+      limit,
+      start: range?.start,
+      end: range?.end,
+      persistedOnly: range?.persistedOnly,
+    })),
+
   getDomainProxyStats: (
     domain: string,
     backendId?: number,
