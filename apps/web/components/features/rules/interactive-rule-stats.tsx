@@ -118,7 +118,7 @@ export function InteractiveRuleStats({
   const ipsT = useTranslations("ips");
   const backendT = useTranslations("dashboard");
   const queryClient = useQueryClient();
-  const stableTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableTimeRange = useStableTimeRange(timeRange);
   const detailTimeRange = stableTimeRange;
   const isWindows = useIsWindows();
 
@@ -441,7 +441,7 @@ export function InteractiveRuleStats({
                       {/* Row 1: Rank + Name + Total */}
                       <div className="flex items-center gap-2 mb-1.5 min-w-0">
                         <span className={cn(
-                          "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
+                          "w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0",
                           badgeColor
                         )}>
                           {noTraffic ? "–" : item.rank + 1}
@@ -496,7 +496,7 @@ export function InteractiveRuleStats({
                       {/* Row 1: Rank + Name */}
                       <div className="flex items-center gap-2">
                         <span className={cn(
-                          "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
+                          "w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0",
                           badgeColor
                         )}>
                           {noTraffic ? "–" : item.rank + 1}

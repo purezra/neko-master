@@ -419,7 +419,7 @@ export function BackendHealthChart({
 
       {/* Legend for agent mode */}
       {hasServerLatency && (
-        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <div className="inline-flex items-center gap-1.5">
             <span
               className="inline-flex h-0.5 w-4 rounded-full"
@@ -441,7 +441,7 @@ export function BackendHealthChart({
       <div className="grid grid-cols-3 gap-2 lg:hidden">
         {stats.uptimePct !== null && (
           <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-            <span className="text-[9px] text-muted-foreground">{t("uptime")}</span>
+            <span className="text-xs text-center text-muted-foreground">{t("uptime")}</span>
             <span className={cn("text-xs font-bold tabular-nums",
               stats.uptimePct >= 99 ? "text-emerald-500" : stats.uptimePct >= 90 ? "text-amber-500" : "text-rose-500")}>
               {stats.uptimePct.toFixed(1)}%
@@ -450,7 +450,7 @@ export function BackendHealthChart({
         )}
         {stats.avgLatency !== null && (
           <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-            <span className="text-[9px] text-muted-foreground">{t("avgLatency")}</span>
+            <span className="text-xs text-center text-muted-foreground">{t("avgLatency")}</span>
             <span className={cn("text-xs font-semibold tabular-nums", TIER_TEXT[avgLatencyTier])}>
               {stats.avgLatency}ms
             </span>
@@ -458,7 +458,7 @@ export function BackendHealthChart({
         )}
         {stats.maxLatency !== null && (
           <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-            <span className="text-[9px] text-muted-foreground">{t("maxLatency")}</span>
+            <span className="text-xs text-center text-muted-foreground">{t("maxLatency")}</span>
             <span className={cn("text-xs font-semibold tabular-nums", TIER_TEXT[maxLatencyTier])}>
               {stats.maxLatency}ms
             </span>
@@ -544,7 +544,7 @@ export function BackendHealthChart({
               dataKey="time"
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 10, fill: "#888888" }}
+              tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
               interval="preserveStartEnd"
               minTickGap={40}
               tickFormatter={(v) => labelMap.get(v) ?? v}
@@ -552,7 +552,7 @@ export function BackendHealthChart({
             <YAxis
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 10, fill: "#888888" }}
+              tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
               tickFormatter={hasLatency ? (v) => `${v}ms` : () => ""}
               width={hasLatency ? 44 : 0}
               domain={hasLatency ? [0, latencyDomainMax ?? "auto"] : [0, 1.2]}

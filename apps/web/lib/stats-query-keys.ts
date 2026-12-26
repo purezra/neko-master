@@ -86,6 +86,8 @@ export const gatewayLogKeys = {
 
 export const diagnosticKeys = {
   honkOutbounds: (backendId: number) => ["gateway-diagnostics", "honk-outbounds", { backendId }] as const,
+  honkUsageWindow: (backendId: number, hours: number) =>
+    ["gateway-diagnostics", "honk-usage-window", { backendId, hours }] as const,
   honkUsage: (backendId: number, range: { start: string; end: string; provider?: string; group?: string; source?: "connection" | "outbound" }) =>
     ["gateway-diagnostics", "honk-usage", { backendId, ...range }] as const,
   honkRuntimeUsage: (backendId: number, granularity: "hour" | "day", tzOffsetMinutes: number) =>
@@ -146,6 +148,10 @@ function normalizeRange(range?: TimeRange) {
     end: range?.end ?? "",
     ...(range?.persistedOnly ? { persistedOnly: true } : {}),
   };
+}
+
+export function getHealthHistoryQueryKey(range?: TimeRange) {
+  return ["stats", "backend-health-history", normalizeRange(range)] as const;
 }
 
 export function getGlanceQueryKey(backendId?: number, range?: TimeRange) {

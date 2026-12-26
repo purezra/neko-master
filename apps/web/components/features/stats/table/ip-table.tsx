@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { getIPsQueryKey } from "@/lib/stats-query-keys";
+import { StatsQueryError } from "@/components/features/stats/stats-query-error";
 import { QUERY_CONFIG } from "@/lib/query-config";
 import {
   type IPSortKey,
@@ -38,6 +39,7 @@ type IPsPageState = {
   data: IPStats[];
   total: number;
   query: IPsPageQueryState;
+  range?: TimeRange;
   backendId?: number;
 };
 
@@ -49,7 +51,7 @@ export function IPsTable({
   onPageSizeChange,
 }: IPsTableProps) {
   const t = useTranslations("ips");
-  const stableTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableTimeRange = useStableTimeRange(timeRange);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -106,15 +108,18 @@ export function IPsTable({
             search: query.search || undefined,
           },
           backendId: activeBackendId,
+          range: stableTimeRange,
         });
       },
-      [activeBackendId],
+      [activeBackendId, stableTimeRange],
     ),
   });
 
   const wsIPsPageMatchesCurrent =
     wsIPsPage !== null &&
     wsIPsPage.backendId === activeBackendId &&
+    wsIPsPage.range?.start === stableTimeRange?.start &&
+    wsIPsPage.range?.end === stableTimeRange?.end &&
     wsIPsPage.query.offset === pageOffset &&
     wsIPsPage.query.limit === pageSize &&
     (wsIPsPage.query.sortBy || "totalDownload") === sortKey &&
@@ -158,7 +163,7 @@ export function IPsTable({
     enabled:
       !!activeBackendId &&
       (!wsPageEnabled || wsPageStatus !== "connected" || !wsIPsPageMatchesCurrent),
-    placeholderData: keepPreviousData,
+    refetchInterval: autoRefresh && wsPageStatus !== "connected" ? 5000 : false,
     staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 
@@ -180,6 +185,10 @@ export function IPsTable({
     },
     [sortKey, sortOrder],
   );
+
+  if (!hasWsIPsPage && ipsQuery.isError) {
+    return <StatsQueryError title={t("title")} onRetry={() => void ipsQuery.refetch()} />;
+  }
 
   return (
     <IPStatsTable

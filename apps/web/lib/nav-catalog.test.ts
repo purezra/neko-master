@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_GROUPS, NAV_LEAVES, isLeafActive, leafGroupId, leafTarget } from "@/lib/nav-catalog";
+import { NAV_GROUPS, NAV_LEAVES, activeLeaf, isLeafActive, leafGroupId, leafTarget } from "@/lib/nav-catalog";
 import { resolveTab } from "@/lib/tab-routing";
 
 describe("nav catalog", () => {
@@ -21,6 +21,15 @@ describe("nav catalog", () => {
     expect(NAV_LEAVES.map((leaf) => leaf.id).sort()).toEqual(Object.keys(expected).sort());
     for (const leaf of NAV_LEAVES) {
       expect(leafTarget(leaf.id)).toEqual(expected[leaf.id]);
+    }
+  });
+
+  it("gives every destination a single parent and an unambiguous active path", () => {
+    const ids = NAV_GROUPS.flatMap(group => [...group.leaves]);
+    expect(ids.sort()).toEqual(NAV_LEAVES.map(leaf => leaf.id).sort());
+    for (const id of ids) {
+      expect(activeLeaf(leafTarget(id))).toBe(id);
+      expect(ids.filter(key => isLeafActive(key, leafTarget(id)))).toEqual([id]);
     }
   });
 

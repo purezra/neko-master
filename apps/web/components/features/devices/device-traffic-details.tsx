@@ -70,22 +70,22 @@ function DeviceTrafficDetailsContent({ backendId, range }: { backendId?: number;
           <p role="status" className="text-sm text-muted-foreground">{t(isSingleDeviceOnly && offset === 0 ? "emptyDevice" : "empty")}</p>
           {scope !== "all" && <Button type="button" variant="outline" size="sm" onClick={reset}>{t("showAllDevices")}</Button>}
         </div>
-        : <Table className="min-w-[1344px] table-fixed text-[11px] leading-5">
+        : <Table className="record-table device-records table-fixed text-[13px] leading-5">
           <colgroup>{[120, 160, 152, 128, 120, 224, 80, 80, 88, 64, 128].map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
           <TableHeader><TableRow>{["device", "domain", "matchedRule", "rule", "policyGroup", "chain", "download", "upload", "total", "connections", "lastSeen"].map((key, index) => <TableHead key={key} className={`whitespace-normal leading-4 ${index >= 6 && index <= 9 ? "text-right" : ""}`}>{t(key)}</TableHead>)}</TableRow></TableHeader>
           <TableBody>
             {rows.map((row, index) => {
               const lastSeen = parseApiTimestamp(row.lastSeen);
               return <TableRow key={index}>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]"><p className="font-medium">{row.displayName || row.sourceIP || t("unknownDevice")}</p>{row.displayName && <p className="text-muted-foreground">{row.sourceIP}</p>}{row.groupName && <p className="text-muted-foreground">{row.groupName}</p>}</TableCell>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]"><p>{row.domain || t("ipOnly")}</p><p className="text-muted-foreground">{row.ip}</p></TableCell>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.matchedRule ? <><p>{row.matchedRule}</p><p className="text-muted-foreground">{row.rulePayload}</p></> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.rule}</TableCell>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.chain.includes(" > ") ? row.rule : "—"}</TableCell>
-                <TableCell className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.chain}</TableCell>
-                {[row.totalDownload, row.totalUpload, row.totalUpload + row.totalDownload].map((bytes, i) => <TableCell key={i} className="whitespace-nowrap text-right align-top tabular-nums">{formatBytes(bytes)}</TableCell>)}
-                <TableCell className="whitespace-normal text-right align-top tabular-nums [overflow-wrap:anywhere]">{row.totalConnections}</TableCell>
-                <TableCell className="whitespace-normal align-top tabular-nums"><p>{lastSeen.toLocaleDateString(locale)}</p><p className="text-muted-foreground">{lastSeen.toLocaleTimeString(locale)}</p></TableCell>
+                <TableCell data-label={t("device")} className="whitespace-normal align-top [overflow-wrap:anywhere]"><p className="font-medium">{row.displayName || row.sourceIP || t("unknownDevice")}</p>{row.displayName && <p className="text-muted-foreground">{row.sourceIP}</p>}{row.groupName && <p className="text-muted-foreground">{row.groupName}</p>}</TableCell>
+                <TableCell data-label={t("domain")} className="whitespace-normal align-top [overflow-wrap:anywhere]"><p>{row.domain || t("ipOnly")}</p><p className="text-muted-foreground">{row.ip}</p></TableCell>
+                <TableCell data-label={t("matchedRule")} className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.matchedRule ? <><p>{row.matchedRule}</p><p className="text-muted-foreground">{row.rulePayload}</p></> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
+                <TableCell data-label={t("rule")} className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.rule}</TableCell>
+                <TableCell data-label={t("policyGroup")} className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.chain.includes(" > ") ? row.rule : "—"}</TableCell>
+                <TableCell data-label={t("chain")} className="whitespace-normal align-top [overflow-wrap:anywhere]">{row.chain}</TableCell>
+                {[row.totalDownload, row.totalUpload, row.totalUpload + row.totalDownload].map((bytes, i) => <TableCell data-label={t(["download", "upload", "total"][i])} key={i} className="whitespace-nowrap text-right align-top tabular-nums">{formatBytes(bytes)}</TableCell>)}
+                <TableCell data-label={t("connections")} className="whitespace-normal text-right align-top tabular-nums [overflow-wrap:anywhere]">{row.totalConnections}</TableCell>
+                <TableCell data-label={t("lastSeen")} className="whitespace-normal align-top tabular-nums"><p>{lastSeen.toLocaleDateString(locale)}</p><p className="text-muted-foreground">{lastSeen.toLocaleTimeString(locale)}</p></TableCell>
               </TableRow>;
             })}
           </TableBody>

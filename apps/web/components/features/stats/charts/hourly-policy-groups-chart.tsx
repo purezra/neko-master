@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { useTheme } from "next-themes";
+import { useThemePalette } from "@/lib/hooks/use-theme-palette";
 import { BarChart3 } from "lucide-react";
 import {
   Bar,
@@ -22,38 +22,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { cn, formatBytes } from "@/lib/utils";
 
 const TOP_N = 5;
-const OTHER_KEY = "__other__";
+const OTHER_KEY = Symbol("other");
 const BUILTIN_DIRECT_NAMES = new Set(["DIRECT", "direct", "REJECT", "block"]);
-
-const LIGHT_PALETTE = [
-  "#2563eb", // blue
-  "#7c3aed", // violet
-  "#059669", // emerald
-  "#d97706", // amber
-  "#e11d48", // rose
-  "#0891b2", // cyan
-  "#ea580c", // orange
-  "#4f46e5", // indigo
-  "#16a34a", // green
-  "#c026d3", // fuchsia
-  "#0d9488", // teal
-  "#ca8a04", // yellow
-];
-
-const DARK_PALETTE = [
-  "#60a5fa", // blue
-  "#a78bfa", // violet
-  "#34d399", // emerald
-  "#fbbf24", // amber
-  "#fb7185", // rose
-  "#22d3ee", // cyan
-  "#fb923c", // orange
-  "#818cf8", // indigo
-  "#4ade80", // green
-  "#e879f9", // fuchsia
-  "#2dd4bf", // teal
-  "#facc15", // yellow
-];
 
 type ChartMode = "bytes" | "percent";
 
@@ -63,13 +33,14 @@ interface HourEntry {
   totalBytes: number;
   ranked: Array<{ group: string; upload: number; download: number; total: number; share: number }>;
   otherBytes: number;
+  otherValue: number;
   values: Record<string, number>;
 }
 
 interface TooltipProps {
   active?: boolean;
-  payload?: Array<{ payload: HourEntry }>;
-  colorMap: ReadonlyMap<string, string>;
+  payload?: Array<{ payload: Omit<HourEntry, "values"> }>;
+  colorMap: ReadonlyMap<string | typeof OTHER_KEY, string>;
   locale: string;
   labels: { other: string; hourTotal: string };
 }
@@ -84,7 +55,7 @@ function HourlyPolicyTooltip({ active, payload, colorMap, locale, labels }: Tool
     : entry.label;
 
   return (
-    <div className="min-w-52 rounded-lg border border-border bg-popover p-3 text-xs shadow-lg">
+    <div className="min-w-52 max-w-[min(22rem,80vw)] rounded-lg border border-border bg-popover p-3 text-xs shadow-lg">
       <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/60 pb-1.5">
         <span className="font-medium text-foreground">{title}</span>
         <span className="font-semibold tabular-nums text-foreground">{formatBytes(entry.totalBytes)}</span>
@@ -186,18 +157,15 @@ export function buildHourlyTop5Series(
     const otherBytes = items.slice(TOP_N).reduce((sum, item) => sum + item.total, 0);
     if (otherBytes > 0) hasOther = true;
 
-    const values: Record<string, number> = {};
+    const values: Record<string, number> = Object.create(null);
     for (const item of top) {
       topAppearances.set(item.group, (topAppearances.get(item.group) ?? 0) + item.total);
       values[item.group] = options.mode === "percent"
         ? (totalBytes > 0 ? Number(((item.total / totalBytes) * 100).toFixed(2)) : 0)
         : item.total;
     }
-    if (otherBytes > 0) {
-      values[OTHER_KEY] = options.mode === "percent"
-        ? (totalBytes > 0 ? Number(((otherBytes / totalBytes) * 100).toFixed(2)) : 0)
-        : otherBytes;
-    }
+    const otherValue = options.mode === "percent" && totalBytes > 0
+      ? Number(((otherBytes / totalBytes) * 100).toFixed(2)) : otherBytes;
 
     const d = new Date(hourIso);
     const label = Number.isFinite(d.getTime())
@@ -210,6 +178,7 @@ export function buildHourlyTop5Series(
       totalBytes,
       ranked: top,
       otherBytes,
+      otherValue,
       values,
     };
   });
@@ -221,6 +190,15 @@ export function buildHourlyTop5Series(
   return { entries, seriesKeys, totalsByGroup: topAppearances, hasOther };
 }
 
+// Recharts forwards "values" to SVG. Keep the lookup dictionary out of the
+// DOM and use stable indices for policy names that may include dots or brackets.
+export function hourlyChartData(entries: HourEntry[], seriesKeys: string[]) {
+  return entries.map(({ values, ...entry }) => ({
+    ...entry,
+    series: seriesKeys.map(group => values[group] ?? 0),
+  }));
+}
+
 export function HourlyPolicyGroupsChart({
   backendIds,
   autoRefresh = true,
@@ -230,12 +208,11 @@ export function HourlyPolicyGroupsChart({
 }) {
   const t = useTranslations("hourlyPolicyGroups");
   const locale = useLocale();
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  const { isDark, chartColors: palette } = useThemePalette();
 
   const [mode, setMode] = useState<ChartMode>("bytes");
   const [proxyOnly, setProxyOnly] = useState(false);
-  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [highlighted, setHighlighted] = useState<string | typeof OTHER_KEY | null>(null);
 
   const queries = useQueries({
     queries: backendIds.map(backendId => ({
@@ -248,31 +225,28 @@ export function HourlyPolicyGroupsChart({
   });
 
   const responses = queries
-    .map(q => q.data)
+    .map(q => q.isError ? undefined : q.data)
     .filter((item): item is HourlyPolicyGroupsResponse => item !== undefined);
   const isPending = queries.some(q => q.isPending && !q.data);
-  const allError = queries.length > 0 && queries.every(q => q.isError);
+  const failed = queries.filter(q => q.isError);
+  const allError = failed.length > 0 && failed.length === queries.length;
 
   const { entries, seriesKeys, totalsByGroup, hasOther } = buildHourlyTop5Series(responses, { proxyOnly, mode });
 
-  const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
   const otherColor = isDark ? "#64748b" : "#94a3b8";
   const gridStroke = isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(148, 163, 184, 0.25)";
-  const tickColor = isDark ? "#94a3b8" : "#64748b";
+  const tickColor = "var(--muted-foreground)";
 
-  const colorMap = new Map<string, string>();
+  const colorMap = new Map<string | typeof OTHER_KEY, string>();
   seriesKeys.forEach((group, idx) => {
     colorMap.set(group, palette[idx % palette.length]);
   });
   colorMap.set(OTHER_KEY, otherColor);
 
-  const chartData = entries.map(entry => ({
-    ...entry,
-    ...entry.values,
-  }));
+  const chartData = hourlyChartData(entries, seriesKeys);
 
   const hasData = entries.some(entry => entry.totalBytes > 0);
-  const activeHighlight = highlighted && (seriesKeys.includes(highlighted) || (highlighted === OTHER_KEY && hasOther))
+  const activeHighlight = highlighted && (highlighted === OTHER_KEY ? hasOther : seriesKeys.includes(highlighted))
     ? highlighted
     : null;
 
@@ -338,6 +312,12 @@ export function HourlyPolicyGroupsChart({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {failed.length > 0 && !allError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+            <span>{t("partialError", { count: failed.length })}</span>
+            <Button size="sm" variant="outline" onClick={() => failed.forEach(q => void q.refetch())}>{t("retry")}</Button>
+          </div>
+        )}
         {allError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 p-4 text-sm">
             <span>{t("error")}</span>
@@ -345,7 +325,7 @@ export function HourlyPolicyGroupsChart({
               {t("retry")}
             </Button>
           </div>
-        ) : isPending && !responses.length ? (
+        ) : isPending ? (
           <div className="h-64 animate-pulse rounded-xl bg-muted" aria-busy="true" aria-label={t("loading")} />
         ) : !hasData ? (
           <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
@@ -359,19 +339,20 @@ export function HourlyPolicyGroupsChart({
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: tickColor }}
+                    tick={{ fontSize: 12, fill: tickColor }}
                     tickLine={false}
                     axisLine={false}
-                    interval={1}
+                    interval="preserveStartEnd"
+                    minTickGap={18}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: tickColor }}
+                    tick={{ fontSize: 12, fill: tickColor }}
                     tickLine={false}
                     axisLine={false}
-                    width={58}
+                    width={mode === "percent" ? 48 : 66}
                     domain={mode === "percent" ? [0, 100] : [0, "auto"]}
                     tickFormatter={(value: number) =>
-                      mode === "percent" ? `${Math.round(value)}%` : formatBytes(value, 0)
+                      mode === "percent" ? `${Math.round(value)}%` : formatBytes(value, 0).replace(" ", "")
                     }
                   />
                   <Tooltip
@@ -384,10 +365,10 @@ export function HourlyPolicyGroupsChart({
                       />
                     }
                   />
-                  {seriesKeys.map((group) => (
+                  {seriesKeys.map((group, index) => (
                     <Bar
                       key={group}
-                      dataKey={group}
+                      dataKey={`series[${index}]`}
                       stackId="policy"
                       fill={colorMap.get(group)}
                       fillOpacity={activeHighlight && activeHighlight !== group ? 0.2 : 0.92}
@@ -396,8 +377,7 @@ export function HourlyPolicyGroupsChart({
                   ))}
                   {hasOther && (
                     <Bar
-                      key={OTHER_KEY}
-                      dataKey={OTHER_KEY}
+                      dataKey="otherValue"
                       stackId="policy"
                       fill={otherColor}
                       fillOpacity={activeHighlight && activeHighlight !== OTHER_KEY ? 0.2 : 0.7}
@@ -419,7 +399,7 @@ export function HourlyPolicyGroupsChart({
                     onClick={() => setHighlighted(selected ? null : group)}
                     aria-pressed={selected}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                      "inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
                       selected
                         ? "border-primary bg-primary/10 font-medium text-foreground"
                         : "border-border bg-muted/20 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
@@ -429,8 +409,8 @@ export function HourlyPolicyGroupsChart({
                       className="size-2 shrink-0 rounded-full"
                       style={{ backgroundColor: colorMap.get(group) }}
                     />
-                    <span>{group}</span>
-                    <span className="tabular-nums opacity-75">{formatBytes(total)}</span>
+                    <span className="min-w-0 truncate" title={group}>{group}</span>
+                    <span className="shrink-0 tabular-nums">{formatBytes(total)}</span>
                   </button>
                 );
               })}
@@ -440,7 +420,7 @@ export function HourlyPolicyGroupsChart({
                   onClick={() => setHighlighted(activeHighlight === OTHER_KEY ? null : OTHER_KEY)}
                   aria-pressed={activeHighlight === OTHER_KEY}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                    "inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
                     activeHighlight === OTHER_KEY
                       ? "border-primary bg-primary/10 font-medium text-foreground"
                       : "border-border bg-muted/20 text-muted-foreground hover:bg-muted/50 hover:text-foreground",

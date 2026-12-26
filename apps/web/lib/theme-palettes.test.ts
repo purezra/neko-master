@@ -5,6 +5,10 @@ import {
   getThemePalette,
   getThemePaletteLabelKey,
   THEME_PALETTES,
+  THEME_FAMILIES,
+  resolveThemePalette,
+  themeSelection,
+  themeValue,
   THEME_PALETTE_IDS,
 } from "@/lib/theme-palettes";
 import zh from "@/messages/zh.json";
@@ -103,6 +107,33 @@ describe("theme palettes", () => {
       const key = getThemePaletteLabelKey(palette.id).replace(/^palettes\./, "");
       expect(zh.theme.palettes, palette.id).toHaveProperty([key]);
       expect(en.theme.palettes, palette.id).toHaveProperty([key]);
+    }
+  });
+
+  it("preserves every family through light, dark, system and legacy saved values", () => {
+    for (const family of THEME_FAMILIES) {
+      for (const mode of ["light", "dark", "system"] as const) {
+        const value = themeValue(family, mode);
+        expect(themeSelection(value)).toEqual({ family, mode });
+        for (const system of ["light", "dark"] as const) {
+          const resolved = mode === "system" ? system : mode;
+          const palette = resolveThemePalette(value, system);
+          expect(palette.mode, value).toBe(resolved);
+          expect(palette.id, value).toBe(family[resolved] === "dark" ? "mocha" : family[resolved]);
+        }
+      }
+    }
+    for (const item of THEME_PALETTES) expect(resolveThemePalette(item.id, "light").id).toBe(item.id);
+  });
+
+  it("uses readable secondary labels and filled buttons across all themes", () => {
+    for (const item of THEME_PALETTES) {
+      const block = css.split(`[data-theme="${item.id}"] {`)[1].split("}")[0];
+      const token = (name: string) => block.split(`--${name}: `)[1].split(";")[0];
+      for (const surface of ["background", "muted", "popover"]) {
+        expect(contrast(token("muted-foreground"), token(surface)), `${item.id} ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(token("primary-foreground"), token("primary")), item.id).toBeGreaterThanOrEqual(4.5);
     }
   });
 

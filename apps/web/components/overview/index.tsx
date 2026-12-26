@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useMemo, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
+import { StatsQueryError } from "@/components/features/stats/stats-query-error";
+import { parseApiTimestamp } from "@/lib/utils";
 import { TopDomainsSimple } from "./top-domains-simple";
 import { TopProxiesSimple } from "./top-proxies-simple";
 import { TopCountriesSimple } from "./top-countries-simple";
@@ -44,6 +46,10 @@ interface OverviewTabProps {
   isLoading?: boolean;
   proxiesLoading?: boolean;
   countriesLoading?: boolean;
+  countriesError: boolean;
+  proxiesError: boolean;
+  onRetryCountries: () => void;
+  onRetryProxies: () => void;
 }
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
@@ -88,8 +94,7 @@ function getQuickRangeMinutes(range: TrendTimeRange): number {
 }
 
 function parseTrendPointTime(value: string): Date | null {
-  const normalized = value.endsWith("Z") ? value : `${value}Z`;
-  const date = new Date(normalized);
+  const date = parseApiTimestamp(value);
   if (Number.isNaN(date.getTime())) return null;
   return date;
 }
@@ -123,7 +128,12 @@ export function OverviewTab({
   isLoading,
   proxiesLoading,
   countriesLoading,
+  countriesError,
+  proxiesError,
+  onRetryCountries,
+  onRetryProxies,
 }: OverviewTabProps) {
+  const navT = useTranslations("nav.leaves");
   const dashboardT = useTranslations("dashboard");
   const queryClient = useQueryClient();
   const [domainSort, setDomainSort] = useState<"traffic" | "connections">("traffic");
@@ -261,7 +271,7 @@ export function OverviewTab({
   const wsTrendConnected = wsTrendStatus === "connected";
 
   // Use the new hook for data fetching
-  const { data: trendData, isLoading: trendLoading, isFetching: trendFetching, isPlaceholderData: trendPlaceholder } = useTrafficTrend({
+  const { data: trendData, isLoading: trendLoading, isFetching: trendFetching, isPlaceholderData: trendPlaceholder, isError: trendError, refetch: retryTrend } = useTrafficTrend({
     activeBackendId,
     minutes: trendQuery.minutes,
     bucketMinutes: trendQuery.bucketMinutes,
@@ -279,18 +289,20 @@ export function OverviewTab({
   }
 
   // Handle time range change with transition
-  const handleTimeRangeChange = (range: TrendTimeRange) => {
+  const handleTimeRangeChange = useCallback((range: TrendTimeRange) => {
     if (range === trendTimeRange) return;
     startTransition(() => {
       setTrendTimeRange(range);
       setSparseFallbackKey(null);
     });
-  };
+  }, [trendTimeRange]);
 
   return (
     <div className="space-y-6">
       {/* Traffic Trend Chart - Full width */}
-      <TrafficTrendChart 
+      {trendError ? (
+        <StatsQueryError title={dashboardT("trafficTrend")} onRetry={() => void retryTrend()} />
+      ) : <TrafficTrendChart
         data={trendData || []}
         granularity={trendQuery.granularity}
         bucketMinutes={trendQuery.bucketMinutes}
@@ -300,7 +312,7 @@ export function OverviewTab({
         onTimeRangeChange={canUseTrendSelector ? handleTimeRangeChange : undefined}
         isLoading={trendLoading || (trendFetching && (!trendData || trendData.length === 0))}
         emptyHint={backendStatus === "unhealthy" ? dashboardT("backendUnavailableHint") : undefined}
-      />
+      />}
 
       {honkBackendIds && honkBackendIds.length > 0 && (
         <AirportUsageSummary backendIds={honkBackendIds} timeRange={timeRange} autoRefresh={autoRefresh} />
@@ -313,7 +325,7 @@ export function OverviewTab({
         />
       )}
       
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 md:max-xl:*:last:col-span-2">
         {/* Top Domains */}
         <TopDomainsSimple 
           domains={domains} 
@@ -325,24 +337,24 @@ export function OverviewTab({
         />
         
         {/* Top Proxies */}
-        <TopProxiesSimple 
+        {proxiesError ? <StatsQueryError title={navT("proxies")} onRetry={onRetryProxies} /> : <TopProxiesSimple
           proxies={proxies}
           sortBy={proxySort}
           onSortChange={setProxySort}
           onViewAll={() => onNavigate?.("proxies")}
           onSelect={activeBackendId ? value => setSelectedUsage({ dimension: "proxy", value, backendId: activeBackendId }) : undefined}
           isLoading={proxiesLoading ?? isLoading}
-        />
+        />}
         
         {/* Top Countries */}
-        <TopCountriesSimple 
+        {countriesError ? <StatsQueryError title={navT("regions")} onRetry={onRetryCountries} /> : <TopCountriesSimple
           countries={countries}
           sortBy={countrySort}
           onSortChange={setCountrySort}
           onViewAll={() => onNavigate?.("countries")}
           onSelect={activeBackendId ? value => setSelectedUsage({ dimension: "country", value, backendId: activeBackendId }) : undefined}
           isLoading={countriesLoading ?? isLoading}
-        />
+        />}
       </div>
       {selectedDomain && selectedDomain.backendId === activeBackendId && <DomainUsageDialog
         key={`${activeBackendId}-${selectedDomain.value}-${timeRange.start}-${timeRange.end}`}

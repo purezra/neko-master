@@ -5,29 +5,41 @@ import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
 import {
   getThemeBackgroundColor,
   resolveThemePalette,
-  THEME_PALETTES,
+  THEME_FAMILIES,
+  themeValue,
   THEME_PALETTE_IDS,
 } from "@/lib/theme-palettes";
 
-/**
- * next-themes values: the two plain modes plus every palette id. Palette ids
- * are mapped to their mode for the `class` attribute so `dark:` utilities keep
- * working; the palette id itself is mirrored onto `data-theme`.
- */
-const THEME_VALUES = ["light", "dark", "system", ...THEME_PALETTE_IDS];
+// next-themes owns persistence. Only the palette resolver writes the mode
+// class, including for family-specific system preferences.
+const SYSTEM_VALUES = THEME_FAMILIES.map(item => themeValue(item, "system"));
+const THEME_VALUES = ["light", "dark", ...SYSTEM_VALUES, ...THEME_PALETTE_IDS];
 
-const THEME_CLASS_VALUES = Object.fromEntries([
-  ["light", "light"],
-  ["dark", "dark"],
-  ...THEME_PALETTES.map((palette) => [palette.id, palette.mode]),
-]);
+// Runs after next-themes resolves data-preference and before the page paints.
+// All values come from our static palette definitions.
+const initialThemes = Object.fromEntries(THEME_VALUES.map(value => [
+  value, ["light", "dark"].map(mode => {
+    const palette = resolveThemePalette(value, mode);
+    return [palette.id, palette.mode];
+  }),
+]));
+const initScript = `(() => {
+  const root = document.documentElement;
+  const themes = ${JSON.stringify(initialThemes)};
+  const pair = themes[root.dataset.preference] || themes.system;
+  const [id, mode] = pair[matchMedia("(prefers-color-scheme: dark)").matches ? 1 : 0];
+  root.dataset.theme = id;
+  root.classList.add(mode);
+  root.style.colorScheme = mode;
+})();`;
 
 function ThemeAttributeSync() {
   const { theme, systemTheme, forcedTheme } = useTheme();
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const root = document.documentElement;
-    const palette = resolveThemePalette(forcedTheme ?? theme, systemTheme);
+    const system = systemTheme ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const palette = resolveThemePalette(forcedTheme ?? theme, system);
 
     root.setAttribute("data-theme", palette.id);
 
@@ -65,13 +77,13 @@ export function ThemeProvider({
 }: React.ComponentProps<typeof NextThemesProvider>) {
   return (
     <NextThemesProvider
-      attribute="class"
-      themes={THEME_VALUES}
-      value={THEME_CLASS_VALUES}
       {...props}
+      attribute="data-preference"
+      themes={THEME_VALUES}
       // Palette ids are not native color-scheme values; ThemeAttributeSync
       // owns this property so next-themes cannot clear it after a switch.
       enableColorScheme={false}>
+      <script nonce={props.nonce} dangerouslySetInnerHTML={{ __html: initScript }} />
       <ThemeAttributeSync />
       {children}
     </NextThemesProvider>

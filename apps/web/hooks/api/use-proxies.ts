@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api, type TimeRange } from "@/lib/api";
 import {
   getProxiesQueryKey,
@@ -11,6 +11,7 @@ import { QUERY_CONFIG } from "@/lib/query-config";
 interface UseProxiesOptions {
   activeBackendId?: number;
   limit?: number;
+  autoRefresh?: boolean;
   range?: TimeRange;
   enabled?: boolean;
 }
@@ -18,6 +19,7 @@ interface UseProxiesOptions {
 export function useProxies({
   activeBackendId,
   limit = QUERY_CONFIG.LIMIT.DEFAULT,
+  autoRefresh = false,
   range,
   enabled = true,
 }: UseProxiesOptions) {
@@ -25,7 +27,8 @@ export function useProxies({
     queryKey: getProxiesQueryKey(activeBackendId, limit, range),
     queryFn: () => api.getProxies(activeBackendId, limit, range),
     enabled: !!activeBackendId && enabled,
-    placeholderData: keepPreviousData,
+    refetchInterval: enabled && autoRefresh ? 5000 : false,
+    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
     staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 }

@@ -9,7 +9,6 @@ import { AirportUsageSummary } from "@/components/overview/airport-usage-summary
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Backend, type TimeRange } from "@/lib/api";
 import { mergeTrafficTrends, sumTraffic, type TrafficTotals } from "@/lib/combined-traffic";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
@@ -65,14 +64,12 @@ async function readSource(backendId: number, dimension: Dimension, range: TimeRa
 }
 
 export function CombinedTrafficView({
-  backends, tab, flow, routing, onFlowChange, onRoutingChange, onSelectBackend, timeRange, timePreset, autoRefresh,
+  backends, tab, flow, routing, onSelectBackend, timeRange, timePreset, autoRefresh,
 }: {
   backends: Backend[];
   tab: Extract<TabId, "overview" | "flow" | "routing" | "devices">;
   flow: FlowView;
   routing: RoutingView;
-  onFlowChange: (view: FlowView) => void;
-  onRoutingChange: (view: RoutingView) => void;
   onSelectBackend: (id: number) => void;
   timeRange: TimeRange;
   timePreset: TimePreset;
@@ -99,10 +96,10 @@ export function CombinedTrafficView({
   const waiting = queries.some(query => query.isPending);
   const failed = backends.filter((_, index) => queries[index].isError);
   const rows = backends.flatMap((backend, index) => (
-    queries[index].data?.rows.map(row => ({ ...row, backend })) ?? []
+    queries[index].isError ? [] : queries[index].data?.rows.map(row => ({ ...row, backend })) ?? []
   )).sort((a, b) => (b.totalDownload + b.totalUpload) - (a.totalDownload + a.totalUpload));
   const totals = overview && rows.length ? sumTraffic(rows) : null;
-  const trend = overview ? mergeTrafficTrends(queries.map(query => query.data?.trend ?? [])) : [];
+  const trend = overview ? mergeTrafficTrends(queries.map(query => query.isError ? [] : query.data?.trend ?? [])) : [];
   const title = tab === "flow" ? flowT(flow) : tab === "routing" ? routingT(routing) : tab === "devices" ? navT("devices") : t("backendBreakdown");
 
   return (
@@ -149,29 +146,12 @@ export function CombinedTrafficView({
               {overview ? t("combinedCoverage") : t("combinedRowsHint", { limit: LIST_LIMIT })}
             </p>
           </div>
-          {tab === "flow" && (
-            <Tabs value={flow} onValueChange={view => onFlowChange(view as FlowView)}>
-              <TabsList>
-                <TabsTrigger value="domains">{flowT("domains")}</TabsTrigger>
-                <TabsTrigger value="ip">{flowT("ip")}</TabsTrigger>
-                <TabsTrigger value="regions">{flowT("regions")}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
-          {tab === "routing" && (
-            <Tabs value={routing} onValueChange={view => onRoutingChange(view as RoutingView)}>
-              <TabsList>
-                <TabsTrigger value="rules">{routingT("rules")}</TabsTrigger>
-                <TabsTrigger value="proxies">{routingT("proxies")}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
         </CardHeader>
         <CardContent>
           {waiting ? (
             <div aria-busy="true" className="h-24 animate-pulse rounded-md bg-muted" />
           ) : rows.length ? (
-            <Table aria-label={title}>
+            <Table className="record-table backend-records" aria-label={title}>
               <TableHeader>
                 <TableRow>
                   {!overview && <TableHead>{title}</TableHead>}
@@ -185,18 +165,18 @@ export function CombinedTrafficView({
               <TableBody>
                 {rows.map(row => (
                   <TableRow key={`${row.backend.id}:${row.key}`}>
-                    {!overview && <TableCell className="max-w-64 truncate" title={row.label}>{row.label || "—"}</TableCell>}
-                    <TableCell>
-                      <Button size="sm" variant="link" className="h-auto p-0"
+                    {!overview && <TableCell data-label={title} className="max-w-64 truncate" title={row.label}>{row.label || "—"}</TableCell>}
+                    <TableCell data-label={t("backendSource")}>
+                      <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal p-0 text-left [overflow-wrap:anywhere]"
                         aria-label={t("viewOnlyBackend", { name: row.backend.name })}
                         onClick={() => onSelectBackend(row.backend.id)}>
                         {row.backend.name}
                       </Button>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatBytes(row.totalDownload)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatBytes(row.totalUpload)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatBytes(row.totalDownload + row.totalUpload)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{row.totalConnections.toLocaleString(locale)}</TableCell>
+                    <TableCell data-label={statsT("totalDownload")} className="text-right tabular-nums">{formatBytes(row.totalDownload)}</TableCell>
+                    <TableCell data-label={statsT("totalUpload")} className="text-right tabular-nums">{formatBytes(row.totalUpload)}</TableCell>
+                    <TableCell data-label={statsT("total")} className="text-right tabular-nums">{formatBytes(row.totalDownload + row.totalUpload)}</TableCell>
+                    <TableCell data-label={statsT("totalConnections")} className="text-right tabular-nums">{row.totalConnections.toLocaleString(locale)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

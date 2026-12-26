@@ -58,7 +58,7 @@ export function InteractiveDeviceStats({
   const { chartColors: COLORS } = useThemePalette();
   const domainsT = useTranslations("domains");
   const backendT = useTranslations("dashboard");
-  const detailTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const detailTimeRange = useStableTimeRange(timeRange);
   const queryClient = useQueryClient();
 
   const [deviceChoice, setSelectedDevice] = useState<string | null>(null);
@@ -299,7 +299,7 @@ export function InteractiveDeviceStats({
                       <div className="flex items-center gap-2 mb-1.5 min-w-0">
                         <span
                           className={cn(
-                            "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
+                            "w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0",
                             badgeColor,
                           )}>
                           {item.rank + 1}
@@ -365,7 +365,7 @@ export function InteractiveDeviceStats({
                 {domainsT("title")}
               </CardTitle>
               {selectedDeviceData && (
-                <span className="min-w-0 max-w-full text-[11px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+                <span className="min-w-0 max-w-full text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
                   {selectedDeviceData.name}
                 </span>
               )}
@@ -395,8 +395,8 @@ export function InteractiveDeviceStats({
                             <div tabIndex={0} className="min-w-0 space-y-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                               <div className="flex min-w-0 items-start gap-2">
                                 <Favicon domain={item.fullName} size="sm" className="mt-0.5 shrink-0" />
-                                <span className="min-w-0 flex-1 whitespace-normal text-[11px] leading-4 text-foreground [overflow-wrap:anywhere]">{item.fullName}</span>
-                                <span className="shrink-0 whitespace-nowrap text-right text-[11px] leading-4 tabular-nums text-muted-foreground">{formatBytes(item.total, 0)}</span>
+                                <span className="min-w-0 flex-1 whitespace-normal text-xs leading-4 text-foreground [overflow-wrap:anywhere]">{item.fullName}</span>
+                                <span className="shrink-0 whitespace-nowrap text-right text-xs leading-4 tabular-nums text-muted-foreground">{formatBytes(item.total, 0)}</span>
                               </div>
                               <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                                 <div className="h-full rounded-full" style={{ width: `${domainChartData[0].total > 0 ? (item.total / domainChartData[0].total) * 100 : 0}%`, backgroundColor: item.color }} />

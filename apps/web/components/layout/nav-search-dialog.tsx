@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Clock, Search } from "lucide-react";
 import {
@@ -24,32 +24,21 @@ interface NavSearchDialogProps {
 export function NavSearchDialog({ open, onOpenChange, onNavigate }: NavSearchDialogProps) {
   const t = useTranslations("nav");
   const [query, setQuery] = useState("");
-  const [history, setHistory] = useState<NavLeafId[]>([]);
+  const [history] = useState<NavLeafId[]>(readNavHistory);
   const [cursor, setCursor] = useState(0);
-
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setCursor(0);
-    setHistory(readNavHistory());
-  }, [open]);
 
   const results = useMemo(() => filterNavLeaves(query), [query]);
   const items = query.trim() ? results : history;
 
-  useEffect(() => {
-    setCursor(0);
-  }, [query]);
-
   const choose = (id: string) => {
-    setHistory(rememberNavLeaf(id));
+    rememberNavLeaf(id);
     onNavigate(id);
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-3 p-4 sm:max-w-md">
+      <DialogContent className="max-h-[85dvh] gap-3 overflow-y-auto p-4 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("search.title")}</DialogTitle>
           <DialogDescription>{t("search.description")}</DialogDescription>
@@ -61,7 +50,7 @@ export function NavSearchDialog({ open, onOpenChange, onNavigate }: NavSearchDia
             value={query}
             placeholder={t("search.placeholder")}
             className="pl-9"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setQuery(event.target.value); setCursor(0); }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();

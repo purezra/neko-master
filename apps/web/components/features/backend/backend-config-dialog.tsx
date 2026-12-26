@@ -1736,7 +1736,7 @@ export function BackendConfigDialog({
                             className="h-9 mt-1"
                           />
                           {editFormData.mode === "agent" && (
-                            <p className="text-[11px] text-muted-foreground mt-1">
+                            <p className="text-xs text-muted-foreground mt-1">
                               {t("agentTokenHint")}
                             </p>
                           )}
@@ -1767,7 +1767,7 @@ export function BackendConfigDialog({
                             <span className="font-medium text-base">
                               {backend.name}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+                            <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-xs font-medium uppercase tracking-wide">
                               {backend.mode === "agent"
                                 ? t("modeAgent")
                                 : t("modeDirect")}
@@ -1881,7 +1881,7 @@ export function BackendConfigDialog({
                                     <span className="font-medium">{t("testConnection")}</span>
                                     {backend.health ? (
                                       <span className={cn(
-                                        "text-[10px]",
+                                        "text-xs",
                                         backend.health.status === 'healthy' ? "text-green-500" : 
                                         backend.health.status === 'unhealthy' ? "text-red-500" : "text-gray-400"
                                       )}>
@@ -1891,7 +1891,7 @@ export function BackendConfigDialog({
                                         {backend.health.latency && ` (${backend.health.latency}ms)`}
                                       </span>
                                     ) : (
-                                      <span className="text-[10px] text-gray-400">Click to test connection</span>
+                                      <span className="text-xs text-muted-foreground">{t("testConnection")}</span>
                                     )}
                                   </div>
                                 </TooltipContent>
@@ -2135,10 +2135,10 @@ export function BackendConfigDialog({
                         </div>
                       ) : (
                         <div className="space-y-3 rounded-md border border-dashed p-3">
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             {t("agentTokenAutoHint")}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             {t("agentGatewayOptionalHint")}
                           </p>
                           <div className="grid grid-cols-2 gap-3">
@@ -2480,7 +2480,7 @@ export function BackendConfigDialog({
                       <div className="text-lg font-semibold">
                         {dbStats ? formatBytes(dbStats.size) : "--"}
                       </div>
-                      <div className="text-[11px] text-muted-foreground mt-1">
+                      <div className="text-xs text-muted-foreground mt-1">
                         {dbStats
                           ? t("dbSizeBreakdown", {
                               sqlite: formatBytes(dbStats.sqliteSize),
@@ -2812,7 +2812,7 @@ export function BackendConfigDialog({
                 />
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground">{t("agentTokenManagedHint")}</p>
+              <p className="text-xs text-muted-foreground">{t("agentTokenManagedHint")}</p>
             )}
           </form>
           <DialogFooter>
@@ -2944,8 +2944,8 @@ export function BackendConfigDialog({
               </>
             ) : (
               <div className="space-y-3 rounded-md border border-dashed p-3">
-                <p className="text-[11px] text-muted-foreground">{t("agentTokenAutoHint")}</p>
-                <p className="text-[11px] text-muted-foreground">{t("agentGatewayOptionalHint")}</p>
+                <p className="text-xs text-muted-foreground">{t("agentTokenAutoHint")}</p>
+                <p className="text-xs text-muted-foreground">{t("agentGatewayOptionalHint")}</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-medium">{t("host")}</label>
@@ -3357,7 +3357,7 @@ export function BackendConfigDialog({
                       {rotatingAgentToken ? t("rotating") : t("rotateAgentToken")}
                     </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {agentBootstrapInfo.token
                       ? t("agentTokenRotateHint")
                       : t("agentTokenUnavailableHint")}
@@ -3367,7 +3367,7 @@ export function BackendConfigDialog({
               <div className="space-y-3 rounded-md border border-dashed p-3">
                 <div className="space-y-0.5">
                   <p className="text-sm font-medium">{t("agentGatewaySectionTitle")}</p>
-                  <p className="text-[11px] text-muted-foreground">{t("agentGatewaySectionHint")}</p>
+                  <p className="text-xs text-muted-foreground">{t("agentGatewaySectionHint")}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -3504,7 +3504,7 @@ export function BackendConfigDialog({
                 <div className="relative">
                   {activeScriptTab === "install" && (
                     <div className="space-y-2">
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {t("agentInstallScriptHint")}
                       </p>
                       <textarea
@@ -3516,7 +3516,7 @@ export function BackendConfigDialog({
                   )}
                   {activeScriptTab === "add" && (
                     <div className="space-y-2">
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {t("agentQuickAddHint")}
                       </p>
                       <textarea
@@ -3528,7 +3528,7 @@ export function BackendConfigDialog({
                   )}
                   {activeScriptTab === "run" && (
                     <div className="space-y-2">
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {t("agentRunHint")}
                       </p>
                       <textarea
@@ -3539,7 +3539,7 @@ export function BackendConfigDialog({
                     </div>
                   )}
                   {!agentBootstrapInfo.token.trim() && (
-                    <p className="text-[11px] text-muted-foreground mt-2">
+                    <p className="text-xs text-muted-foreground mt-2">
                       {t("agentTokenGenerateFirstHint")}
                     </p>
                   )}

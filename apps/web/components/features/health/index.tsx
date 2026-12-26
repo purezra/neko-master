@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
+import { StatsQueryError } from "@/components/features/stats/stats-query-error";
+import { getHealthHistoryQueryKey } from "@/lib/stats-query-keys";
 import { BackendHealthChart } from "./backend-health-chart";
 
 /** Derive bucket granularity from the time span (ms). */
@@ -30,9 +32,10 @@ function getBucketMinutes(spanMs: number): number {
 
 interface HealthContentProps {
   timeRange: TimeRange;
+  autoRefresh: boolean;
 }
 
-export function HealthContent({ timeRange }: HealthContentProps) {
+export function HealthContent({ timeRange, autoRefresh }: HealthContentProps) {
   const t = useTranslations("health");
 
   // Round to minute so that per-second autoRefresh ticks don't change the query key
@@ -49,14 +52,14 @@ export function HealthContent({ timeRange }: HealthContentProps) {
   const spanMs = to.getTime() - from.getTime();
   const bucketMinutes = getBucketMinutes(spanMs);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ["backendHealthHistory", stableRange?.start, stableRange?.end],
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+    queryKey: getHealthHistoryQueryKey(stableRange),
     queryFn: () =>
       api.getBackendHealthHistory({
         from: from.toISOString().slice(0, 16),
         to:   to.toISOString().slice(0, 16),
       }),
-    refetchInterval: 60_000,
+    refetchInterval: autoRefresh ? 60_000 : false,
     staleTime: 55_000,
     placeholderData: keepPreviousData,
   });
@@ -85,8 +88,10 @@ export function HealthContent({ timeRange }: HealthContentProps) {
     };
   }, [data]);
 
+  if (isError) return <StatsQueryError title={t("title")} onRetry={() => void refetch()} />;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Page header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
@@ -100,7 +105,7 @@ export function HealthContent({ timeRange }: HealthContentProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7"
+          className="size-10"
           aria-label={t("refresh")}
           title={t("refresh")}
           onClick={() => refetch()}
@@ -111,13 +116,13 @@ export function HealthContent({ timeRange }: HealthContentProps) {
 
       {/* Summary stat cards — same grid density as Overview */}
       {summary && (
-        <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
           {/* Overall Uptime */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#10b98115" }}>
               <Activity className="w-4 h-4" style={{ color: "#10b981" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("overallUptime")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("overallUptime")}</p>
             <span className={cn("text-lg leading-none font-semibold mt-2.5 tabular-nums",
               (summary.uptimePct ?? 0) >= 99 ? "text-emerald-500" : (summary.uptimePct ?? 0) >= 90 ? "text-amber-500" : "text-rose-500")}>
               {summary.uptimePct?.toFixed(1) ?? "—"}%
@@ -125,22 +130,22 @@ export function HealthContent({ timeRange }: HealthContentProps) {
           </div>
 
           {/* Healthy Backends */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#10b98115" }}>
               <CheckCircle2 className="w-4 h-4" style={{ color: "#10b981" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("healthyBackends")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("healthyBackends")}</p>
             <span className="text-lg leading-none font-semibold mt-2.5 tabular-nums text-emerald-500">
               {summary.healthyBackends}
             </span>
           </div>
 
           {/* Unhealthy Backends */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#ef444415" }}>
               <XCircle className="w-4 h-4" style={{ color: "#ef4444" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("unhealthyBackends")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("unhealthyBackends")}</p>
             <span className={cn("text-lg leading-none font-semibold mt-2.5 tabular-nums",
               summary.unhealthyBackends > 0 ? "text-rose-500" : "text-foreground")}>
               {summary.unhealthyBackends}
@@ -148,33 +153,33 @@ export function HealthContent({ timeRange }: HealthContentProps) {
           </div>
 
           {/* Total Backends */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#3b82f615" }}>
               <Server className="w-4 h-4" style={{ color: "#3b82f6" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("backendsMonitored")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("backendsMonitored")}</p>
             <span className="text-lg leading-none font-semibold mt-2.5 tabular-nums">
               {summary.total}
             </span>
           </div>
 
           {/* Avg Latency */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#8b5cf615" }}>
               <Clock className="w-4 h-4" style={{ color: "#8b5cf6" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("overallAvgLatency")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("overallAvgLatency")}</p>
             <span className="text-lg leading-none font-semibold mt-2.5 tabular-nums">
               {summary.avgLatency !== null ? `${summary.avgLatency}ms` : "—"}
             </span>
           </div>
 
           {/* Bucket Size */}
-          <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+          <div className="rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
             <div className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style={{ backgroundColor: "#f59e0b15" }}>
               <BarChart2 className="w-4 h-4" style={{ color: "#f59e0b" }} />
             </div>
-            <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">{t("granularity")}</p>
+            <p className="text-muted-foreground text-xs font-medium leading-snug">{t("granularity")}</p>
             <span className="text-lg leading-none font-semibold mt-2.5 tabular-nums">
               {bucketMinutes < 60
                 ? t("minuteBucket", { n: bucketMinutes })

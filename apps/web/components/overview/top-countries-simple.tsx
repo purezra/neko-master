@@ -125,7 +125,7 @@ export const TopCountriesSimple = React.memo(function TopCountriesSimple({
               {/* Row 1: Rank + Flag + Name + Total */}
               <div className="flex items-center gap-2 mb-1.5">
                 <span className={cn(
-                  "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
+                  "w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0",
                   badgeColor
                 )}>
                   {index + 1}
@@ -223,14 +223,5 @@ export const TopCountriesSimple = React.memo(function TopCountriesSimple({
         </Button>
       </div>
     </div>
-  );
-}, (prev, next) => {
-  return (
-    JSON.stringify(prev.countries) === JSON.stringify(next.countries) &&
-    prev.sortBy === next.sortBy &&
-      prev.isLoading === next.isLoading &&
-      prev.onSelect === next.onSelect &&
-      prev.onSortChange === next.onSortChange &&
-      prev.onViewAll === next.onViewAll
   );
 });

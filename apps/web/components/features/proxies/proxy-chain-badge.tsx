@@ -74,7 +74,7 @@ function ChainFlow({
           <div key={`${segment}-${idx}`}>
             <span
               className={cn(
-                "block w-full px-2 py-1 rounded-md border text-[11px] font-medium break-words",
+                "block w-full px-2 py-1 rounded-md border text-xs font-medium break-words",
                 isWindows && "emoji-flag-font",
                 getNodeTone(idx, displaySegments.length),
               )}
@@ -99,7 +99,7 @@ function ChainFlow({
         <span key={`${segment}-${idx}`} className="inline-flex items-center gap-1">
           <span
             className={cn(
-              "px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap",
+              "px-2 py-0.5 rounded-md border text-xs font-medium whitespace-nowrap",
               isWindows && "emoji-flag-font",
               getNodeTone(idx, displaySegments.length),
             )}
@@ -152,7 +152,7 @@ export function ProxyChainBadge({
     wrapperClassName,
   );
   const labelClassName = cn(
-    "inline-flex items-center gap-1 rounded-md bg-secondary/60 text-foreground dark:bg-secondary/40 dark:text-foreground/80 text-[11px] font-medium",
+    "inline-flex items-center gap-1 rounded-md bg-secondary/60 text-foreground dark:bg-secondary/40 dark:text-foreground/80 text-xs font-medium",
     isWindows && "emoji-flag-font",
     truncateLabel
       ? "px-1.5 py-0.5 truncate max-w-[180px] lg:max-w-[220px]"
@@ -160,7 +160,7 @@ export function ProxyChainBadge({
     badgeClassName,
   );
   const extraCount = chains.length > 1 ? (
-    <span className={cn("text-[11px] text-muted-foreground shrink-0", countClassName)}>
+    <span className={cn("text-xs text-muted-foreground shrink-0", countClassName)}>
       +{chains.length - 1}
     </span>
   ) : null;
@@ -196,7 +196,7 @@ export function ProxyChainBadge({
         >
           <div className="flex items-center gap-2">
             {chains.length > 1 && (
-              <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full bg-muted/80 text-[10px] font-semibold text-muted-foreground shrink-0 dark:bg-white/[0.06] dark:text-slate-300">
+              <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full bg-muted/80 text-xs font-semibold text-muted-foreground shrink-0 dark:bg-white/[0.06] dark:text-slate-300">
                 {idx + 1}
               </span>
             )}

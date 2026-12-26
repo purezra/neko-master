@@ -5,6 +5,7 @@ import { Download, Upload, Globe, Activity, Server, Route, AlertTriangle } from 
 import { useTranslations, useLocale } from "next-intl";
 import { animate, motion, useTransform, useMotionValue } from "framer-motion";
 import { formatBytes, formatBytesPerSecond, cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import type { TransferRate } from "@/lib/transfer-rate";
 import { useThemePalette } from "@/lib/hooks/use-theme-palette";
 import type { StatsSummary } from "@neko-master/shared";
@@ -14,6 +15,7 @@ interface StatsCardsProps {
     Partial<Pick<StatsSummary, "totalDomains" | "totalRules">> | null;
   showDimensions?: boolean;
   error?: string | null;
+  onRetry?: () => void;
   backendStatus?: "healthy" | "unhealthy" | "unknown";
   isLoading?: boolean;
   /** Live rate for the latest window; undefined hides the rate line. */
@@ -88,24 +90,24 @@ function AnimatedStatCard({
   color: string;
 }) {
   return (
-    <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+    <div className="min-w-0 rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
       <div
         className="w-8 h-8 rounded-md flex items-center justify-center mb-2.5"
         style={{ backgroundColor: `${color}15` }}>
         <Icon className="w-4 h-4" style={{ color }} />
       </div>
       <div className="flex-1">
-        <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">
+        <p className="text-muted-foreground text-xs font-medium leading-snug">
           {label}
         </p>
         <AnimatedValue
           value={value}
           formatter={formatter}
-          className="text-lg leading-none font-semibold mt-2.5 tabular-nums truncate block"
+          className="text-lg leading-tight font-semibold mt-1.5 tabular-nums block [overflow-wrap:anywhere] 2xl:text-xl"
           title={formatter(value)}
         />
         {subvalue && (
-          <p className="text-[11px] text-muted-foreground mt-1.5 truncate tabular-nums">
+          <p className="text-xs text-muted-foreground mt-1.5 truncate tabular-nums">
             {subvalue}
           </p>
         )}
@@ -145,14 +147,14 @@ function PlaceholderStatCard({
 }) {
   const t = useTranslations("stats");
   return (
-    <div className="rounded-xl p-3.5 border bg-card shadow-xs flex flex-col">
+    <div className="min-w-0 rounded-2xl p-3 sm:p-4 border bg-card shadow-xs flex flex-col">
       <div
         className={cn("w-8 h-8 rounded-md flex items-center justify-center mb-2.5", shimmer && "animate-pulse")}
         style={{ backgroundColor: `${color}15` }}>
         <Icon className="w-4 h-4" style={{ color }} />
       </div>
       <div className="flex-1">
-        <p className="text-muted-foreground text-[11px] uppercase tracking-[0.14em] font-medium truncate">
+        <p className="text-muted-foreground text-xs font-medium leading-snug">
           {label}
         </p>
         {shimmer ? (
@@ -165,7 +167,7 @@ function PlaceholderStatCard({
         {shimmer ? (
            <div className="h-3 w-12 bg-muted/30 rounded mt-1.5 animate-pulse" />
         ) : (
-          <p className="text-[11px] text-muted-foreground mt-1.5 truncate">
+          <p className="text-xs text-muted-foreground mt-1.5 truncate">
             {t("unavailable")}
           </p>
         )}
@@ -174,8 +176,9 @@ function PlaceholderStatCard({
   );
 }
 
-export function StatsCards({ data, backendStatus, isLoading, error, rate, showDimensions = true }: StatsCardsProps) {
+export function StatsCards({ data, backendStatus, isLoading, error, onRetry, rate, showDimensions = true }: StatsCardsProps) {
   const t = useTranslations("stats");
+  const common = useTranslations("common");
   const locale = useLocale();
   const { palette } = useThemePalette();
   const cardColors = [
@@ -196,7 +199,7 @@ export function StatsCards({ data, backendStatus, isLoading, error, rate, showDi
       (data.totalRules || 0) === 0);
 
   const showUnavailablePlaceholder = backendStatus === "unhealthy" && summaryIsZero;
-  const gridClass = cn("grid gap-2.5 grid-cols-2", showDimensions ? "sm:grid-cols-3 lg:grid-cols-6" : "md:grid-cols-4");
+  const gridClass = cn("grid gap-2.5 grid-cols-2", showDimensions ? "sm:grid-cols-3 xl:grid-cols-6" : "md:grid-cols-4");
 
 
   if (error && !isLoading) {
@@ -208,6 +211,7 @@ export function StatsCards({ data, backendStatus, isLoading, error, rate, showDi
         <div className="min-w-0">
           <p className="text-sm font-medium text-destructive">{t("loadErrorTitle")}</p>
           <p className="text-[13px] text-muted-foreground mt-0.5 break-words">{error}</p>
+          {onRetry && <Button className="mt-2" size="sm" variant="outline" onClick={onRetry}>{common("retry")}</Button>}
         </div>
       </div>
     );

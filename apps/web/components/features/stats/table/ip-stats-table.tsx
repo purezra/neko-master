@@ -354,7 +354,7 @@ function IPStatsTableContent({
           </div>
         ) : (
           <>
-            <div className="hidden sm:grid grid-cols-12 gap-3 px-5 py-3 bg-secondary/30 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <div className="hidden xl:grid grid-cols-12 gap-3 px-5 py-3 bg-secondary/30 text-xs font-medium text-muted-foreground uppercase tracking-wider">
               <div
                 className={cn(
                   ipColumnClass,
@@ -395,7 +395,7 @@ function IPStatsTableContent({
               </div>
             </div>
 
-            <div className="sm:hidden flex items-center gap-2 px-4 py-2 bg-secondary/30 overflow-x-auto scrollbar-hide">
+            <div className="xl:hidden flex items-center gap-2 px-4 py-2 bg-secondary/30 overflow-x-auto scrollbar-hide">
               {([
                 { key: "ip" as IPSortKey, label: t("ip") },
                 { key: "totalDownload" as IPSortKey, label: t("download") },
@@ -430,7 +430,7 @@ function IPStatsTableContent({
                   <div key={ip.ip} className="group">
                     <div
                       className={cn(
-                        "hidden sm:grid grid-cols-12 gap-3 px-5 py-4 items-center hover:bg-secondary/20 transition-colors cursor-pointer",
+                        "hidden xl:grid grid-cols-12 gap-3 px-5 py-4 items-center hover:bg-secondary/20 transition-colors cursor-pointer",
                         isDesktopExpanded && "bg-secondary/10",
                       )}
                       onClick={() => toggleExpand(ip.ip)}
@@ -515,7 +515,7 @@ function IPStatsTableContent({
 
                     <div
                       className={cn(
-                        "sm:hidden px-4 py-3 hover:bg-secondary/20 transition-colors cursor-pointer",
+                        "xl:hidden px-4 py-3 hover:bg-secondary/20 transition-colors cursor-pointer",
                         isMobileActive && "bg-secondary/10",
                       )}
                       onClick={() => openMobileDetails(ip)}
@@ -560,7 +560,7 @@ function IPStatsTableContent({
 
                       <div className="flex items-center gap-2 mb-2 pl-[30px] flex-wrap">
                         {locationName && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                             <CountryFlag country={geo?.countryCode || "UN"} className="h-3.5 w-5" />
                             <span className="truncate">{locationName}</span>
                           </span>
@@ -584,7 +584,7 @@ function IPStatsTableContent({
                     </div>
 
                     {isDesktopExpanded && (
-                      <div className="hidden sm:block">
+                      <div className="hidden xl:block">
                         <ExpandReveal>
                           <IPExpandedDetails
                             ip={ip}
@@ -616,7 +616,7 @@ function IPStatsTableContent({
             </div>
 
             <Drawer open={mobileDetailsOpen} onOpenChange={handleMobileDetailsOpenChange}>
-              <DrawerContent className="sm:hidden">
+              <DrawerContent>
                 <DrawerHeader className="border-b border-border/60 bg-background/95 px-5 pt-2 pb-2.5">
                   <div className="flex items-center gap-2.5 min-w-0 rounded-md border border-border/60 bg-muted/25 px-2.5 py-2">
                     <div className={`w-5 h-5 rounded-md bg-gradient-to-br ${mobileDetailIPGradient} flex items-center justify-center shrink-0`}>

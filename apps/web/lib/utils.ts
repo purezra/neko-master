@@ -41,13 +41,13 @@ export function parseApiTimestamp(dateString: string): Date {
 
   // Range-query rows may return minute keys like "2026-02-08T13:21:00"
   // without timezone info. Treat them as UTC to avoid local-time offsets.
-  const isoNoTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(raw);
+  const isoNoTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw);
   if (isoNoTimezone) {
     return new Date(`${raw}Z`);
   }
 
   // SQLite CURRENT_TIMESTAMP style: "YYYY-MM-DD HH:MM:SS"
-  const sqliteUtc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw);
+  const sqliteUtc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw);
   if (sqliteUtc) {
     return new Date(raw.replace(" ", "T") + "Z");
   }

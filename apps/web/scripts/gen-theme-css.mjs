@@ -151,7 +151,7 @@ const SPEC = {
     ],
     scroll: ["rgba(139, 141, 148, 0.3)", "rgba(139, 141, 148, 0.5)"],
     chart: ["blue", "mauve", "teal", "green", "peach"],
-    primary: "#3a6ce0",
+    primary: "#295bc6",
     comment: "Atom One Light — base #fafafa, accent blue #4078f2",
   },
   "solarized-light": {
@@ -174,7 +174,7 @@ const SPEC = {
     ],
     scroll: ["rgba(147, 161, 161, 0.35)", "rgba(147, 161, 161, 0.55)"],
     chart: ["blue", "teal", "yellow", "green", "red"],
-    primary: "#2176b8",
+    primary: "#165d94",
     comment: "Solarized Light — base #fdf6e3, accent blue #268bd2",
   },
   "rose-pine-dawn": {
@@ -200,6 +200,29 @@ const SPEC = {
     comment: "Rosé Pine Dawn — base #faf4ed, accent pine #286983",
   },
 };
+
+// New families use their own accent and tinted neutral surfaces. Keep the
+// original palettes' hand-tuned glass, gradient and glow specs above.
+for (const { id, name, colors, mode, accent, chart } of data.palettes) {
+  if (SPEC[id]) continue;
+  const tint = (hex, percent) => `color-mix(in srgb, ${hex} ${percent}%, transparent)`;
+  const primary = colors[accent];
+  const slots = chart.slice(0, 5).map(hex => Object.keys(colors).find(key => colors[key] === hex));
+  SPEC[id] = {
+    comment: `${name} (${mode})`,
+    card: colors.mantle,
+    popover: colors.mantle,
+    secondary: tint(primary, mode === "dark" ? 14 : 9),
+    ambient: chart.slice(0, 3).map(hex => tint(hex, 5)),
+    glass: tint(colors.mantle, 92),
+    glassBorder: tint(colors.text, 12),
+    glassInset: tint(colors.text, 4),
+    grad: slots.slice(0, 3),
+    glow: [tint(primary, 25), tint(primary, 45), tint(chart[1], 25)],
+    scroll: [tint(colors.subtext0, 35), tint(colors.subtext0, 55)],
+    chart: slots,
+  };
+}
 
 const byId = Object.fromEntries(data.palettes.map((p) => [p.id, p]));
 

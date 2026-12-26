@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
+import { honkUsageWindow } from "@/lib/honk-usage-window";
 import { diagnosticKeys } from "@/lib/stats-query-keys";
 import { cn, formatBytes } from "@/lib/utils";
 
@@ -125,14 +126,10 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
   const t = useTranslations("diagnostics.honkOutbounds");
   const locale = useLocale();
   const [rangeKey, setRangeKey] = useState<RangeKey>("24");
-  const [anchor, setAnchor] = useState(() => Date.now());
   const [provider, setProvider] = useState("all");
   const [group, setGroup] = useState("all");
   const [source, setSource] = useState<SourceFilter>("outboundGroups");
-  const range = useMemo(() => ({
-    start: new Date(anchor - RANGE_HOURS[rangeKey] * 3_600_000).toISOString(),
-    end: new Date(anchor).toISOString(),
-  }), [anchor, rangeKey]);
+  const hours = RANGE_HOURS[rangeKey];
 
   const liveQuery = useQuery({
     queryKey: diagnosticKeys.honkOutbounds(backendId),
@@ -141,8 +138,8 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
     retry: false,
   });
   const historyQuery = useQuery({
-    queryKey: diagnosticKeys.honkUsage(backendId, range),
-    queryFn: () => api.getHonkUsage(backendId, range),
+    queryKey: diagnosticKeys.honkUsageWindow(backendId, hours),
+    queryFn: () => api.getHonkUsage(backendId, honkUsageWindow(hours)),
     refetchInterval: autoRefresh ? 15_000 : false,
     retry: false,
   });
@@ -183,8 +180,6 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
     (item.latest.totalBytes !== null || item.latest.uploadBytes !== null || item.latest.downloadBytes !== null)) ?? [];
   const dailyBuckets = data?.daily.slice(-14) ?? [];
   const refresh = () => {
-    const now = Date.now();
-    setAnchor(now);
     void liveQuery.refetch();
     void historyQuery.refetch();
   };
@@ -271,7 +266,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={rangeKey} onValueChange={value => { setRangeKey(value as RangeKey); setAnchor(Date.now()); }}>
+            <Select value={rangeKey} onValueChange={value => { setRangeKey(value as RangeKey); }}>
               <SelectTrigger className="w-32" aria-label={t("range24h")}><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(["1", "6", "24", "168", "720"] as const).map(option =>
@@ -337,7 +332,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
               {data.partialReasons.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{t("partialReasons")}:</span>
-                  {data.partialReasons.map(reason => <Badge key={reason} variant="outline" className="font-mono text-[11px]">{reason}</Badge>)}
+                  {data.partialReasons.map(reason => <Badge key={reason} variant="outline" className="font-mono text-xs">{reason}</Badge>)}
                 </div>
               )}
               {(summaryTotals.unknown > 0 || summaryTotals.ambiguous > 0 || summaryTotals.builtin > 0) && (
@@ -390,7 +385,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
                             {item.groups.slice(0, 5).map(entry => (
                               <Button key={entry.name} size="sm"
                                 variant={group === entry.name && (item.kind !== "provider" || provider === "all" || provider === item.provider) ? "default" : "outline"}
-                                className="h-6 rounded-full px-2 text-[11px]"
+                                className="h-6 rounded-full px-2 text-xs"
                                 onClick={() => {
                                   if (item.kind === "provider") setProvider(item.provider);
                                   setGroup(group === entry.name ? "all" : entry.name);

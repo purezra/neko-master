@@ -75,6 +75,11 @@ async function main() {
   console.info('[Main] Initializing database at:', DB_PATH);
   db = new StatsDatabase(DB_PATH);
 
+  // The initial SQLite retention sweep is synchronous and can outlast
+  // gateway login deadlines. Finish it before starting any network clients.
+  cleanupService = new CleanupService(db, loadCleanupOverridesFromEnv());
+  cleanupService.start();
+
   // Connect realtimeStore to database for agent config persistence
   realtimeStore.setDatabase(db);
 
@@ -129,11 +134,6 @@ async function main() {
 
   // Check for backend config changes every 5 seconds
   setInterval(manageBackends, 5000);
-
-  // Start the retention cleanup service. Env vars (SQLITE_RETENTION_*) override
-  // the DB-stored config for operators who prefer set-and-forget Docker deploys.
-  cleanupService = new CleanupService(db, loadCleanupOverridesFromEnv());
-  cleanupService.start();
 
   // Handle graceful shutdown
   process.on('SIGINT', () => { void shutdown(); });

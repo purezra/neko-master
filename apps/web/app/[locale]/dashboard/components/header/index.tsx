@@ -9,10 +9,6 @@ import {
   AlertTriangle,
   Settings,
   Globe,
-  Moon,
-  Sun,
-  Monitor,
-  Palette,
   MoreVertical,
   Info,
   LogOut,
@@ -39,10 +35,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { TimeRangePicker, LanguageSwitcher, ThemeToggle, ClientOnly } from "@/components/common";
 import { cn } from "@/lib/utils";
-import {
-  getThemePaletteLabelKey,
-  THEME_PALETTES,
-} from "@/lib/theme-palettes";
+import { ThemeMenuItems } from "@/components/common/theme-toggle";
 import { LOGO_URL } from "@/lib/project-info";
 import type { TimeRange } from "@/lib/api";
 import type { BackendSelection } from "@/lib/backend-selection";
@@ -91,10 +84,6 @@ interface HeaderProps {
   onRefresh: () => void;
   onOpenAboutDialog: () => void;
 
-  // Theme
-  theme: string | undefined;
-  onThemeChange: (theme: string) => void;
-
   // Locale/Router
   locale: string;
   pathname: string;
@@ -128,8 +117,6 @@ export function Header({
   onOpenBackendDialog,
   onRefresh,
   onOpenAboutDialog,
-  theme,
-  onThemeChange,
   locale,
   pathname,
   onNavigate,
@@ -144,7 +131,6 @@ export function Header({
   const isShowcase = authQueryState?.showcaseMode ?? false; // Added
   const navT = useTranslations("nav"); // Added
   const settingsT = useTranslations("settings");
-  const themeT = useTranslations("theme");
   const aboutT = useTranslations("about");
   const selectedIds = selectedBackends.map(backend => backend.id);
   const stoppedBackends = backends.filter(backend => !backend.listening);
@@ -174,11 +160,11 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md">
-      <div className="flex items-center justify-between h-14 px-4 lg:px-6">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between h-14 gap-2 px-3 sm:px-5 xl:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2 xl:gap-3">
           {/* Mobile: Logo */}
-          <div className="flex items-center gap-2">
-            <div className="lg:hidden w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
+          <div className="hidden shrink-0 min-[380px]:block lg:hidden">
+            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
               <Image
                 src={LOGO_URL}
                 alt={aboutT("projectName")}
@@ -197,10 +183,10 @@ export function Header({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="gap-1 px-2 sm:px-3"
+                  className="h-10 min-w-0 max-w-full shrink gap-1 px-1.5 sm:px-2 xl:shrink-0"
                 >
                   <Server className="w-4 h-4" />
-                  <span className="max-w-[100px] sm:max-w-[180px] truncate">
+                  <span className="min-w-0 max-w-40 truncate sm:max-w-44">
                     {selectedBackends.length > 1 ? backendT("combinedView") : activeBackend?.name || backendT("selectBackend")}
                   </span>
                   {selectedBackends.length > 1 && <span className="tabular-nums text-muted-foreground">{selectedBackends.length}</span>}
@@ -245,7 +231,7 @@ export function Header({
                 {stoppedBackends.length > 0 && (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                       {backendT("notCollecting")}
                     </DropdownMenuLabel>
                     {stoppedBackends.map(backend => (
@@ -276,14 +262,14 @@ export function Header({
           {/* Interactive Listening Router Pills */}
           {listeningBackends.length > 0 && (
             <TooltipProvider delayDuration={150}>
-            <div className="hidden md:flex items-center gap-1.5">
+            <div className="hidden min-w-0 flex-1 items-center gap-1.5 xl:flex">
               {listeningBackends.length > 1 && (
                 <button
                   type="button"
                   onClick={() => onBackendSelectionChange("all")}
                   aria-pressed={allSelected}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2.5 h-6 text-[11px] font-medium transition-colors cursor-pointer",
+                    "inline-flex items-center shrink-0 gap-1 whitespace-nowrap rounded-full border px-2.5 h-8 text-xs font-medium transition-colors cursor-pointer",
                     allSelected
                       ? "border-primary/40 bg-primary/10 text-primary dark:bg-primary/20"
                       : "border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -304,7 +290,7 @@ export function Header({
                   unknown: "text-muted-foreground",
                 };
                 const tooltipText = backend.health?.message ||
-                  (status === "healthy" ? "Connected" : status === "unhealthy" ? "Connection failed" : "Checking...");
+                  (status === "healthy" ? dashboardT("backendHealthy") : status === "unhealthy" ? dashboardT("backendUnavailable") : dashboardT("backendStatusUnknown"));
 
                 return (
                   <Tooltip key={backend.id}>
@@ -320,7 +306,7 @@ export function Header({
                         }}
                         aria-pressed={isSelected}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 h-6 text-[11px] transition-colors cursor-pointer",
+                          "inline-flex items-center min-w-0 gap-1.5 rounded-full border px-2.5 h-8 text-xs transition-colors cursor-pointer",
                           isSolo
                             ? "border-emerald-500/50 bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300"
                             : isSelected
@@ -336,7 +322,7 @@ export function Header({
                       <div className="flex flex-col gap-0.5">
                         <span className="font-medium">{backend.name}</span>
                         <span className={cn(
-                          "text-[10px]",
+                          "text-xs",
                           status === "healthy" ? "text-emerald-500" :
                           status === "unhealthy" ? "text-red-500" : "text-muted-foreground"
                         )}>
@@ -349,7 +335,7 @@ export function Header({
                 );
               })}
               {listeningBackends.length > 4 && (
-                <Badge variant="outline" className="text-[10px] h-5 px-1.5">
+                <Badge variant="outline" className="text-xs h-5 px-1.5">
                   +{listeningBackends.length - 4}
                 </Badge>
               )}
@@ -358,7 +344,7 @@ export function Header({
           )}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Desktop: Compact auto-refresh toggle */}
           <div className="hidden sm:flex items-center mr-1">
             <TooltipProvider delayDuration={200}>
@@ -446,7 +432,7 @@ export function Header({
                 <TimeRangePicker
                   value={timeRange}
                   onChange={onTimeRangeChange}
-                  className="w-[122px]"
+                  className="w-[108px] min-[380px]:w-[122px]"
                   showcaseMode={isShowcase}
                 />
               </ClientOnly>
@@ -459,14 +445,14 @@ export function Header({
           <div className="sm:hidden">
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 relative">
+                <Button variant="ghost" size="icon" className="relative size-10" aria-label={navT("more")}>
                   {backendStatus === "unhealthy" && (
                     <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-rose-500 animate-ping [animation-duration:900ms]" />
                   )}
                   <MoreVertical className="w-5 h-5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-1rem)] rounded-xl p-2">
                 {/* Backend Warning - show when unhealthy */}
                 {backendStatus === "unhealthy" && (
                   <>
@@ -526,68 +512,7 @@ export function Header({
                   {dashboardT("refresh")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                {/* Theme Selection */}
-                <DropdownMenuLabel className="flex items-center gap-2">
-                  {theme === "dark" ? (
-                    <Moon className="w-4 h-4" />
-                  ) : (
-                    <Sun className="w-4 h-4" />
-                  )}
-                  {settingsT("theme")}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => onThemeChange("light")}
-                  className={theme === "light" ? "bg-muted" : ""}
-                >
-                  <Sun className="w-4 h-4 mr-2 text-amber-500" />
-                  {themeT("light")} {theme === "light" && "✓"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onThemeChange("dark")}
-                  className={theme === "dark" ? "bg-muted" : ""}
-                >
-                  <Moon className="w-4 h-4 mr-2 text-indigo-500" />
-                  {themeT("dark")} {theme === "dark" && "✓"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onThemeChange("system")}
-                  className={theme === "system" ? "bg-muted" : ""}
-                >
-                  <Monitor className="w-4 h-4 mr-2 text-slate-500" />
-                  {themeT("system")} {theme === "system" && "✓"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-
-                {/* Color Palettes */}
-                <DropdownMenuLabel className="flex items-center gap-2">
-                  <Palette className="w-4 h-4" />
-                  {themeT("palettes.title")}
-                </DropdownMenuLabel>
-                {THEME_PALETTES.map((item) => (
-                  <DropdownMenuItem
-                    key={item.id}
-                    onClick={() => onThemeChange(item.id)}
-                    className={theme === item.id ? "bg-muted" : ""}
-                  >
-                    <span className="flex shrink-0 -space-x-1 mr-2">
-                      <span
-                        className="h-3.5 w-3.5 rounded-full border border-black/10 dark:border-white/20"
-                        style={{ backgroundColor: item.colors.base }}
-                      />
-                      <span
-                        className="h-3.5 w-3.5 rounded-full border border-black/10 dark:border-white/20"
-                        style={{ backgroundColor: item.colors[item.accent] }}
-                      />
-                    </span>
-                    {themeT(getThemePaletteLabelKey(item.id))}
-                    <span className="ml-auto text-[10px] uppercase text-muted-foreground">
-                      {item.mode === "dark"
-                        ? themeT("modeDark")
-                        : themeT("modeLight")}
-                    </span>
-                    {theme === item.id && "✓"}
-                  </DropdownMenuItem>
-                ))}
+                <ThemeMenuItems />
                 <DropdownMenuSeparator />
 
                 {/* Language Selection */}
@@ -656,6 +581,7 @@ export function Header({
               size="icon"
               onClick={onRefresh}
               disabled={isLoading}
+              aria-label={dashboardT("refresh")}
               className="h-9 w-9 hidden sm:flex"
             >
               <RefreshCw

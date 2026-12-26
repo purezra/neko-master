@@ -74,13 +74,13 @@ export function DeviceDomainComparisonDialog({ selection, onClose }: { selection
           <div className="hidden grid-cols-[minmax(0,1fr)_6rem_6rem_8rem] gap-3 bg-muted/40 px-4 py-3 text-right text-xs text-muted-foreground md:grid"><span className="text-left">{t("domain")}</span><span>{t("current")}</span><span>{t("baseline")}</span><span>{t("change")}</span></div>
           <div className="max-h-[45dvh] divide-y divide-border overflow-y-auto">{data.rows.map(row => <div key={row.key} className="grid grid-cols-3 items-center gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_6rem_6rem_8rem]">
             <div className="col-span-3 flex min-w-0 items-center gap-2 md:col-span-1"><Favicon domain={row.key} size="sm" className="shrink-0" /><p className="min-w-0 break-all text-sm font-medium">{row.key}</p></div>
-            <div className="text-sm tabular-nums md:text-right"><p className="mb-1 text-[10px] text-muted-foreground md:hidden">{t("current")}</p>{formatBytes(row.currentBytes)}</div>
-            <div className="text-sm tabular-nums text-muted-foreground md:text-right"><p className="mb-1 text-[10px] md:hidden">{t("baseline")}</p>{formatBytes(row.baselineBytes)}</div>
-            <div className="text-right"><p className="mb-1 text-[10px] text-muted-foreground md:hidden">{t("change")}</p><TrafficChange current={row.currentBytes} baseline={row.baselineBytes} /></div>
+            <div className="text-sm tabular-nums md:text-right"><p className="mb-1 text-xs text-muted-foreground md:hidden">{t("current")}</p>{formatBytes(row.currentBytes)}</div>
+            <div className="text-sm tabular-nums text-muted-foreground md:text-right"><p className="mb-1 text-xs md:hidden">{t("baseline")}</p>{formatBytes(row.baselineBytes)}</div>
+            <div className="text-right"><p className="mb-1 text-xs text-muted-foreground md:hidden">{t("change")}</p><TrafficChange current={row.currentBytes} baseline={row.baselineBytes} /></div>
           </div>)}</div>
         </div>}
       {data && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>{t("results", { count: data.total })}{query.isFetching && <Loader2 className="ml-2 inline h-3 w-3 animate-spin" />}</span><div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={offset === 0 || query.isFetching} onClick={() => setOffset(Math.max(0, offset - options.limit))}><ChevronLeft className="mr-1 h-3 w-3" />{t("previous")}</Button><span className="tabular-nums">{Math.floor(offset / options.limit) + 1} / {Math.max(1, Math.ceil(data.total / options.limit))}</span><Button size="sm" variant="outline" disabled={offset + options.limit >= data.total || query.isFetching} onClick={() => setOffset(offset + options.limit)}>{t("next")}<ChevronRight className="ml-1 h-3 w-3" /></Button></div></div>}
-      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("totalsHint")}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("totalsHint")}</p>
     </DialogContent>
   </Dialog>;
 }

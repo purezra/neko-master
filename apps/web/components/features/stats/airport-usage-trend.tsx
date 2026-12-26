@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { useTheme } from "next-themes";
+import { useThemePalette } from "@/lib/hooks/use-theme-palette";
 import { Activity, ArrowRight, ChevronRight, RefreshCw, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { airportKeys } from "@/lib/stats-query-keys";
@@ -15,7 +15,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Selection = { backendId: number; provider: string; from: AirportDailyPoint; to: AirportDailyPoint };
-const PALETTES = { light: ["#be185d", "#0369a1"], dark: ["#f472b6", "#38bdf8"] };
 
 function AirportUsageDialog({ selection, onClose }: { selection: Selection; onClose: () => void }) {
   const t = useTranslations("airportUsage");
@@ -60,8 +59,7 @@ function AirportUsageDialog({ selection, onClose }: { selection: Selection; onCl
 export function AirportUsageTrend({ backendId, anchor, autoRefresh }: { backendId: number; anchor: string; autoRefresh: boolean }) {
   const t = useTranslations("airportUsage");
   const locale = useLocale();
-  const { resolvedTheme } = useTheme();
-  const colors = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
+  const { chartColors: colors } = useThemePalette();
   const [mode, setMode] = useState<"remaining" | "used">("remaining");
   const [days, setDays] = useState(7);
   const [chosen, setChosen] = useState<string[] | null>(null);
@@ -110,22 +108,22 @@ export function AirportUsageTrend({ backendId, anchor, autoRefresh }: { backendI
                 onClick={() => setChosen(index >= 0 ? names.filter(name => name !== provider.name) : [...names.slice(-1), provider.name])}>
                 <span className="mr-2 h-2 w-2 rounded-full" style={{ backgroundColor: index >= 0 ? colors[index] : "var(--muted-foreground)" }} />{provider.name}
               </Button>;
-            })}<span className="text-[11px] text-muted-foreground">{t("chooseHint")}</span></div>
+            })}<span className="text-xs text-muted-foreground">{t("chooseHint")}</span></div>
             <div className="grid gap-3 sm:grid-cols-2">{visible.map((provider, index) => {
               const latest = provider.points.at(-1)!;
               const value = airportValue(latest, mode);
               return <div key={provider.name} className="rounded-xl border border-border bg-muted/20 p-4">
                 <p className="flex items-center gap-2 text-sm font-medium"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: colors[index] }} />{provider.name}</p>
                 <div className="mt-2 flex flex-wrap items-baseline gap-2"><span className="text-2xl font-semibold tabular-nums">{value === null ? t("unavailable") : formatBytes(value)}</span><span className="text-xs text-muted-foreground">{t(mode)}</span></div>
-                <p className="mt-2 text-[11px] text-muted-foreground">{t("sampledAt", { time: new Date(latest.observedAt).toLocaleString(locale) })}</p>
+                <p className="mt-2 text-xs text-muted-foreground">{t("sampledAt", { time: new Date(latest.observedAt).toLocaleString(locale) })}</p>
                 {value === null && <p className="mt-1 text-xs text-muted-foreground">{t("noQuota")}</p>}
               </div>;
             })}</div>
             {!visible.length ? <p className="py-8 text-center text-sm text-muted-foreground">{t("chooseProviders")}</p> : <>
               {hasValues ? <div className="overflow-x-auto rounded-xl border border-border/70 bg-muted/10">
                 <svg viewBox="0 0 1000 270" className="w-full min-w-[600px]" role="group" aria-label={t("chartLabel", { mode: t(mode) })}>
-                  {[0, 0.25, 0.5, 0.75, 1].map(fraction => <g key={fraction}><line x1="85" x2="955" y1={y(max * fraction)} y2={y(max * fraction)} stroke="var(--border)" strokeDasharray="4 5" /><text x="72" y={y(max * fraction) + 4} textAnchor="end" fill="var(--muted-foreground)" fontSize="11">{formatBytes(max * fraction)}</text></g>)}
-                  {allDays.filter((_, index) => allDays.length <= 8 || index % Math.ceil(allDays.length / 7) === 0 || index === allDays.length - 1).map(day => <text key={day} x={x(day)} y="252" textAnchor="middle" fill="var(--muted-foreground)" fontSize="11">{dateLabel(day)}</text>)}
+                  {[0, 0.25, 0.5, 0.75, 1].map(fraction => <g key={fraction}><line x1="85" x2="955" y1={y(max * fraction)} y2={y(max * fraction)} stroke="var(--border)" strokeDasharray="4 5" /><text x="72" y={y(max * fraction) + 4} textAnchor="end" fill="var(--muted-foreground)" fontSize="12">{formatBytes(max * fraction)}</text></g>)}
+                  {allDays.filter((_, index) => allDays.length <= 8 || index % Math.ceil(allDays.length / 7) === 0 || index === allDays.length - 1).map(day => <text key={day} x={x(day)} y="252" textAnchor="middle" fill="var(--muted-foreground)" fontSize="12">{dateLabel(day)}</text>)}
                   {visible.map((provider, providerIndex) => <g key={provider.name}>
                     {provider.points.map((point, index) => {
                       const current = airportValue(point, mode);
@@ -152,7 +150,7 @@ export function AirportUsageTrend({ backendId, anchor, autoRefresh }: { backendI
                   aria-label={t("segmentLabel", { provider: provider.name, start: dateLabel(provider.points[index].day), end: dateLabel(point.day), traffic: point.consumed === null ? t("unavailable") : formatBytes(point.consumed) })}
                   onClick={() => open(provider.name, provider.points, index + 1)}>
                   <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">{dateLabel(provider.points[index].day)}<ArrowRight className="h-3 w-3 text-muted-foreground" />{dateLabel(point.day)}</span>
-                  <span className="inline-flex flex-wrap items-center justify-end gap-1 text-right font-medium tabular-nums">{point.consumed !== null && point.consumed > 0 && point.consumed === peak && <span className="mr-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">{t("peak")}</span>}{point.consumed === null ? <span className="text-muted-foreground">{t("discontinuous")}</span> : formatBytes(point.consumed)}<ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></span>
+                  <span className="inline-flex flex-wrap items-center justify-end gap-1 text-right font-medium tabular-nums">{point.consumed !== null && point.consumed > 0 && point.consumed === peak && <span className="mr-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">{t("peak")}</span>}{point.consumed === null ? <span className="text-muted-foreground">{t("discontinuous")}</span> : formatBytes(point.consumed)}<ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></span>
                 </button>)}</div>}
               </div>;
               })}</div>

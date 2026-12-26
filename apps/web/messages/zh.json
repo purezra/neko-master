@@ -5,6 +5,7 @@
     "description": "网关流量可视化分析、连接排查与策略节点管理"
   },
   "nav": {
+    "location": "当前位置",
     "overview": "概览",
     "comparison": "时段对比",
     "flow": "流向",
@@ -16,7 +17,7 @@
     "showcaseMode": "演示模式",
     "more": "更多",
     "groups": {
-      "pinned": "常用",
+      "workspace": "工作台",
       "traffic": "流量",
       "routing": "路由",
       "gateway": "网关",
@@ -65,7 +66,7 @@
     },
     "gateway": {
       "title": "网关状态",
-      "description": "查看网关健康趋势与连接级排查；两个子页数据口径不同，请看标题旁标注。",
+      "description": "查看后端健康趋势、实时连接和错误日志。",
       "health": "健康",
       "diagnostics": "连接诊断",
       "errors": "错误日志",
@@ -715,13 +716,16 @@
     "system": "跟随系统",
     "palettes": {
       "title": "配色主题",
-      "mocha": "Catppuccin Mocha",
-      "macchiato": "Catppuccin Macchiato",
-      "frappe": "Catppuccin Frappé",
-      "latte": "Catppuccin Latte",
-      "oneLight": "Atom One Light",
-      "solarizedLight": "Solarized Light",
-      "rosePineDawn": "Rosé Pine Dawn",
+      "classic": "经典",
+      "lagoon": "潟湖蓝",
+      "grove": "松林绿",
+      "terracotta": "陶土橙",
+      "catppuccin": "Catppuccin",
+      "one": "Atom One",
+      "solarized": "Solarized",
+      "rosePine": "Rosé Pine",
+      "macchiato": "Macchiato",
+      "frappe": "Frappé",
       "dracula": "Dracula"
     },
     "modeDark": "深色",
@@ -1399,6 +1403,7 @@
     "exportFailed": "导出失败，请稍后重试。"
   },
   "hourlyPolicyGroups": {
+    "partialError": "有 {count} 个后端读取失败，图中仅包含成功返回的数据。",
     "title": "过去 24 小时策略组时段分布",
     "subtitle": "每小时展示流量占比 Top 5 的策略组堆叠柱状图（悬停查看详情，点击下方图例可高亮追踪单个策略组）",
     "modeBytes": "按流量",

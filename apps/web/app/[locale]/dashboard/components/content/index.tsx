@@ -1,13 +1,14 @@
 "use client";
 
-import { memo, useEffect } from "react";
+import { memo } from "react";
 import { useTranslations } from "next-intl";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { StatsCards } from "@/components/features/stats";
 import { OverviewTab } from "@/components/overview";
 import { TrafficFlowView } from "@/components/features/flow";
 import { RoutingAnalysisView } from "@/components/features/routing";
 import { GatewayStatusView } from "@/components/features/gateway";
+import { DeviceTrafficDetails } from "@/components/features/devices/device-traffic-details";
 import { DeviceView } from "@/components/features/devices";
 import { ExportContent } from "@/components/features/export";
 import { ComparisonContent } from "@/components/features/stats/comparison-content";
@@ -15,13 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InsightThreePanelSkeleton } from "@/components/ui/insight-skeleton";
 import { api, DEVICE_LIST_MAX, type Backend, type TimeRange } from "@/lib/api";
-import { getDevicesQueryKey, getDomainsQueryKey, getGlanceQueryKey, getProxiesQueryKey } from "@/lib/stats-query-keys";
+import { getDevicesQueryKey, getGlanceQueryKey, getProxiesQueryKey } from "@/lib/stats-query-keys";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useTransferRate } from "@/lib/transfer-rate";
 import { QUERY_CONFIG } from "@/lib/query-config";
 import type {
   BackendStatus,
+  DeviceViewId,
   FlowView,
   GatewayView,
   RoutingView,
@@ -39,6 +41,7 @@ interface ContentProps {
   data: StatsSummary | null;
   countryData: CountryStats[];
   error: string | null;
+  onRetryCountries: () => void;
   timeRange: TimeRange;
   timePreset: TimePreset;
   autoRefresh: boolean;
@@ -51,18 +54,17 @@ interface ContentProps {
   isLoading?: boolean;
   countriesLoading?: boolean;
   isTransitioning?: boolean;
+  deviceView: DeviceViewId;
   flowView: FlowView;
-  onFlowViewChange: (view: FlowView) => void;
   routingView: RoutingView;
-  onRoutingViewChange: (view: RoutingView) => void;
   gatewayView: GatewayView;
-  onGatewayViewChange: (view: GatewayView) => void;
 }
 
 // Overview Content Component
 const OverviewContent = memo(function OverviewContent({
   countryData,
   error,
+  onRetryCountries,
   timeRange,
   timePreset,
   autoRefresh,
@@ -75,6 +77,7 @@ const OverviewContent = memo(function OverviewContent({
 }: {
   countryData: CountryStats[];
   error: string | null;
+  onRetryCountries: () => void;
   timeRange: TimeRange;
   timePreset: TimePreset;
   autoRefresh: boolean;
@@ -87,8 +90,7 @@ const OverviewContent = memo(function OverviewContent({
 }) {
   // Live rate only makes sense while the window ends at "now" (issue #93);
   // every preset except "custom" does.
-  const stableRange = useStableTimeRange(timeRange, { roundToMinute: true });
-  const queryClient = useQueryClient();
+  const stableRange = useStableTimeRange(timeRange);
   const glanceQuery = useQuery({
     queryKey: getGlanceQueryKey(activeBackendId, stableRange),
     queryFn: () => api.getGlance(activeBackendId, stableRange),
@@ -107,23 +109,6 @@ const OverviewContent = memo(function OverviewContent({
   });
   const glance = glanceQuery.data;
 
-  useEffect(() => {
-    if (!activeBackendId || !stableRange || !glance) return;
-    void queryClient.prefetchQuery({
-      queryKey: getDomainsQueryKey(activeBackendId, { offset: 0, limit: 10, sortBy: "totalDownload", sortOrder: "desc" }, stableRange),
-      queryFn: () => api.getDomains(activeBackendId, {
-        offset: 0, limit: 10, sortBy: "totalDownload", sortOrder: "desc",
-        start: stableRange.start, end: stableRange.end,
-      }),
-      staleTime: QUERY_CONFIG.STALE_TIME.LIST,
-    });
-    void queryClient.prefetchQuery({
-      queryKey: getDevicesQueryKey(activeBackendId, DEVICE_LIST_MAX, stableRange),
-      queryFn: () => api.getDevices(activeBackendId, DEVICE_LIST_MAX, stableRange),
-      staleTime: QUERY_CONFIG.STALE_TIME.LIST,
-    });
-  }, [activeBackendId, glance, queryClient, stableRange]);
-
   const isLiveWindow = autoRefresh && timePreset !== "custom";
   const rate = useTransferRate(glance?.totalDownload, glance?.totalUpload, {
     windowKey: `${stableRange?.start ?? ""}|${stableRange?.end ?? ""}`,
@@ -134,29 +119,14 @@ const OverviewContent = memo(function OverviewContent({
     isLoading || (!!activeBackendId && !glance && !glanceQuery.error && glanceQuery.isPending),
   );
   const glanceError = glanceQuery.error instanceof Error ? glanceQuery.error.message : null;
-  const cardData: StatsSummary | null = glance
-    ? {
-        totalUpload: glance.totalUpload,
-        totalDownload: glance.totalDownload,
-        totalConnections: glance.totalConnections,
-        totalDomains: glance.totalDomains,
-        totalIPs: glance.totalIPs,
-        totalProxies: proxiesQuery.data?.length ?? 0,
-        totalRules: glance.totalRules,
-        topDomains: glance.topDomains,
-        topIPs: [],
-        proxyStats: proxiesQuery.data ?? [],
-        hourlyStats: [],
-      }
-    : null;
-
   return (
     <div className="space-y-6">
       <StatsCards
-        data={cardData}
-        error={glanceError ?? error}
+        data={glance ?? null}
+        error={glanceError}
         backendStatus={backendStatus}
         isLoading={cardsLoading}
+        onRetry={() => void glanceQuery.refetch()}
         rate={isLiveWindow ? rate : undefined}
       />
       <OverviewTab
@@ -173,6 +143,10 @@ const OverviewContent = memo(function OverviewContent({
         isLoading={cardsLoading}
         proxiesLoading={proxiesQuery.isLoading && !proxiesQuery.data}
         countriesLoading={countriesLoading}
+        countriesError={!!error}
+        proxiesError={proxiesQuery.isError}
+        onRetryCountries={onRetryCountries}
+        onRetryProxies={() => void proxiesQuery.refetch()}
       />
     </div>
   );
@@ -192,7 +166,7 @@ const DevicesContent = memo(function DevicesContent({
   backendStatus: BackendStatus;
   autoRefresh: boolean;
 }) {
-  const stableTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableTimeRange = useStableTimeRange(timeRange);
   const t = useTranslations("devices");
 
   const devicesQuery = useQuery({
@@ -242,6 +216,7 @@ export function Content({
   data,
   countryData,
   error,
+  onRetryCountries,
   timeRange,
   timePreset,
   autoRefresh,
@@ -253,12 +228,10 @@ export function Content({
   onTimeRangeChange,
   isLoading,
   countriesLoading,
+  deviceView,
   flowView,
-  onFlowViewChange,
   routingView,
-  onRoutingViewChange,
   gatewayView,
-  onGatewayViewChange,
 }: ContentProps) {
   const renderContent = () => {
     switch (activeTab) {
@@ -267,6 +240,7 @@ export function Content({
           <OverviewContent
             countryData={countryData}
             error={error}
+            onRetryCountries={onRetryCountries}
             timeRange={timeRange}
             timePreset={timePreset}
             autoRefresh={autoRefresh}
@@ -284,7 +258,9 @@ export function Content({
         return (
           <TrafficFlowView
             view={flowView}
-            onViewChange={onFlowViewChange}
+            countriesLoading={countriesLoading}
+            countriesError={!!error}
+            onRetryCountries={onRetryCountries}
             countryData={countryData}
             activeBackendId={activeBackendId}
             timeRange={timeRange}
@@ -292,6 +268,9 @@ export function Content({
           />
         );
       case "devices":
+        if (deviceView === "details") {
+          return <DeviceTrafficDetails backendId={activeBackendId} range={timeRange} />;
+        }
         return (
           <DevicesContent
             activeBackendId={activeBackendId}
@@ -305,7 +284,6 @@ export function Content({
         return (
           <RoutingAnalysisView
             view={routingView}
-            onViewChange={onRoutingViewChange}
             proxyStats={data?.proxyStats}
             activeBackendId={activeBackendId}
             timeRange={timeRange}
@@ -317,7 +295,6 @@ export function Content({
         return (
           <GatewayStatusView
             view={gatewayView}
-            onViewChange={onGatewayViewChange}
             timeRange={timeRange}
             activeBackendId={activeBackendId}
             selectedBackends={selectedBackends}
@@ -339,6 +316,7 @@ export function Content({
           <OverviewContent
             countryData={countryData}
             error={error}
+            onRetryCountries={onRetryCountries}
             timeRange={timeRange}
             timePreset={timePreset}
             autoRefresh={autoRefresh}

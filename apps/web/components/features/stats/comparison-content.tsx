@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, ArrowDownToLine, ArrowUpFromLine, ChevronRight, GitCompareArrows, Globe2, Laptop, Link2, Minus, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowDownToLine, ArrowUpFromLine, ChevronRight, Globe2, Laptop, Link2, Minus, RefreshCw } from "lucide-react";
 import type { TrafficComparisonRow } from "@neko-master/shared";
 import { api, type TimeRange } from "@/lib/api";
 import { getComparisonQueryKey } from "@/lib/stats-query-keys";
@@ -64,13 +64,10 @@ export function ComparisonContent({ activeBackendId, timeRange, autoRefresh }: {
     { key: "domains", icon: Globe2, current: data.current.uniqueDomains, baseline: data.baseline.uniqueDomains, bytes: false },
   ] : [];
 
-  return <div className="space-y-7">
+  return <div className="space-y-5">
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary"><GitCompareArrows className="h-5 w-5" /></span>
-          <div><h2 className="text-xl font-semibold tracking-tight">{t("title")}</h2><p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">{t("description")}</p></div>
-        </div>
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">{t("description")}</p>
         <Tabs className="max-w-full" value={preset} onValueChange={value => setPreset(value as ComparisonPreset)}>
           <TabsList className="h-auto flex-wrap gap-1">{(["today", "week", "selected"] as const).map(value => <TabsTrigger key={value} value={value} className="whitespace-normal px-3 py-2 text-xs sm:text-sm">{t(value)}</TabsTrigger>)}</TabsList>
         </Tabs>
@@ -100,7 +97,7 @@ export function ComparisonContent({ activeBackendId, timeRange, autoRefresh }: {
             {metrics.map(metric => <Card key={metric.key} className="gap-0 py-0 shadow-xs"><CardContent className="space-y-2.5 p-4">
               <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><metric.icon className="h-3.5 w-3.5 shrink-0" />{t(metric.key)}</p>
               <p className="text-xl font-semibold tracking-tight tabular-nums">{metric.bytes ? formatBytes(metric.current) : formatNumber(metric.current)}</p>
-              <div className="space-y-1"><div>{renderChange(metric.current, metric.baseline, metric.bytes)}</div><p className="text-[11px] text-muted-foreground">{t("baseline")}: {metric.bytes ? formatBytes(metric.baseline) : formatNumber(metric.baseline)}</p></div>
+              <div className="space-y-1"><div>{renderChange(metric.current, metric.baseline, metric.bytes)}</div><p className="text-xs text-muted-foreground">{t("baseline")}: {metric.bytes ? formatBytes(metric.baseline) : formatNumber(metric.baseline)}</p></div>
             </CardContent></Card>)}
           </div>
         </section>
@@ -122,10 +119,10 @@ export function ComparisonContent({ activeBackendId, timeRange, autoRefresh }: {
               <CardContent className="space-y-3 p-4">
                 <div className="flex items-start gap-2.5"><span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold tabular-nums", index === 0 ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{index + 1}</span>
                   <div className="min-w-0 flex-1"><p className="break-all text-sm font-medium leading-5">{row.displayName || row.key}</p>{row.displayName && <p className="mt-0.5 text-xs text-muted-foreground">{row.key}</p>}</div>
-                  {row.groupName && <span className="max-w-[35%] break-all rounded-md bg-muted px-2 py-1 text-[10px] leading-tight text-muted-foreground">{row.groupName}</span>}
+                  {row.groupName && <span className="max-w-[35%] break-all rounded-md bg-muted px-2 py-1 text-xs leading-tight text-muted-foreground">{row.groupName}</span>}
                 </div>
-                <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] text-muted-foreground">{t("current")}</p><p className="mt-0.5 text-xl font-semibold tabular-nums">{formatBytes(row.currentBytes)}</p></div>{renderChange(row.currentBytes, row.baselineBytes)}</div>
-                <div className="space-y-2"><div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/75" style={{ width: growthWidth(row, data.devices) }} /></div><div className="flex flex-wrap items-center justify-between gap-2 text-[11px]"><p className="text-muted-foreground">{t("baseline")}: <span className="tabular-nums">{formatBytes(row.baselineBytes)}</span></p><span className="inline-flex items-center gap-0.5 text-primary">{t("deviceDomainDetails")}<ChevronRight className="h-3 w-3" /></span></div></div>
+                <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-xs text-muted-foreground">{t("current")}</p><p className="mt-0.5 text-xl font-semibold tabular-nums">{formatBytes(row.currentBytes)}</p></div>{renderChange(row.currentBytes, row.baselineBytes)}</div>
+                <div className="space-y-2"><div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/75" style={{ width: growthWidth(row, data.devices) }} /></div><div className="flex flex-wrap items-center justify-between gap-2 text-xs"><p className="text-muted-foreground">{t("baseline")}: <span className="tabular-nums">{formatBytes(row.baselineBytes)}</span></p><span className="inline-flex items-center gap-0.5 text-primary">{t("deviceDomainDetails")}<ChevronRight className="h-3 w-3" /></span></div></div>
               </CardContent>
             </Card>)}
           </div>}
@@ -138,9 +135,9 @@ export function ComparisonContent({ activeBackendId, timeRange, autoRefresh }: {
             <div className="divide-y divide-border/70">
               {data.domains.map((row, index) => <div key={row.key} className="grid grid-cols-3 items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-muted/25 sm:px-6 lg:grid-cols-[minmax(0,1fr)_6rem_6rem_9rem]">
                 <div className="col-span-3 flex min-w-0 items-center gap-3 lg:col-span-1"><span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span><Favicon domain={row.key} size="sm" className="shrink-0" /><div className="min-w-0 flex-1 space-y-2"><p className="break-all text-sm font-medium leading-5">{row.key}</p><div className="h-1 max-w-72 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/60" style={{ width: growthWidth(row, data.domains) }} /></div></div></div>
-                <div className="min-w-0 text-left lg:text-right"><p className="mb-1 text-[10px] text-muted-foreground lg:hidden">{t("current")}</p><p className="text-sm font-medium tabular-nums">{formatBytes(row.currentBytes)}</p></div>
-                <div className="min-w-0 text-left lg:text-right"><p className="mb-1 text-[10px] text-muted-foreground lg:hidden">{t("baseline")}</p><p className="text-sm tabular-nums text-muted-foreground">{formatBytes(row.baselineBytes)}</p></div>
-                <div className="min-w-0 text-right"><p className="mb-1 text-[10px] text-muted-foreground lg:hidden">{t("increase")}</p>{renderChange(row.currentBytes, row.baselineBytes)}</div>
+                <div className="min-w-0 text-left lg:text-right"><p className="mb-1 text-xs text-muted-foreground lg:hidden">{t("current")}</p><p className="text-sm font-medium tabular-nums">{formatBytes(row.currentBytes)}</p></div>
+                <div className="min-w-0 text-left lg:text-right"><p className="mb-1 text-xs text-muted-foreground lg:hidden">{t("baseline")}</p><p className="text-sm tabular-nums text-muted-foreground">{formatBytes(row.baselineBytes)}</p></div>
+                <div className="min-w-0 text-right"><p className="mb-1 text-xs text-muted-foreground lg:hidden">{t("increase")}</p>{renderChange(row.currentBytes, row.baselineBytes)}</div>
               </div>)}
             </div>
           </>}

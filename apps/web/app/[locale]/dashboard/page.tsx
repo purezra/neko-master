@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SectionNav } from "@/components/layout/section-nav";
 import { Button } from "@/components/ui/button";
 import { BackendConfigDialog } from "@/components/features/backend";
 import { AboutDialog } from "@/components/common";
@@ -14,6 +15,7 @@ export default function DashboardPage() {
   const {
     // State
     activeTab,
+    deviceView,
     flowView,
     routingView,
     gatewayView,
@@ -36,15 +38,14 @@ export default function DashboardPage() {
     backendStatus,
     backendStatusHint,
     queryError,
+    retryCountries,
     isLoading,
     countriesLoading,
     isTransitioning,
 
     // Actions
     navigateTo,
-    setFlowView,
-    setRoutingView,
-    setGatewayView,
+    setDeviceView,
     setAutoRefresh,
     setShowBackendDialog,
     setShowAboutDialog,
@@ -52,10 +53,6 @@ export default function DashboardPage() {
     setBackendSelection,
     handleBackendChange,
     refreshNow,
-
-    // Theme
-    theme,
-    setTheme,
 
     // Locale/Router
     locale,
@@ -69,10 +66,10 @@ export default function DashboardPage() {
   const [detailBackendId, setDetailBackendId] = useState<number>();
   const isCombined = selectedBackends.length > 1;
   const showCombinedTraffic = isCombined && (activeTab === "overview" || activeTab === "flow" ||
-    activeTab === "routing" || activeTab === "devices");
+    activeTab === "routing" || (activeTab === "devices" && deviceView === "overview"));
   const detailBackend = activeBackend ??
     selectedBackends.find(backend => backend.id === detailBackendId) ?? selectedBackends[0];
-  const showDetailBackendSwitch = isCombined && !(activeTab === "gateway" && gatewayView === "diagnostics");
+  const showDetailBackendSwitch = isCombined && (activeTab !== "gateway" || gatewayView === "errors");
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -105,8 +102,6 @@ export default function DashboardPage() {
           onOpenBackendDialog={() => setShowBackendDialog(true)}
           onRefresh={() => refreshNow(true)}
           onOpenAboutDialog={() => setShowAboutDialog(true)}
-          theme={theme}
-          onThemeChange={setTheme}
           locale={locale}
           pathname={pathname}
           onNavigate={(path) => router.push(path)}
@@ -116,15 +111,18 @@ export default function DashboardPage() {
           dashboardT={dashboardT}
         />
 
-        <div className="p-4 lg:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto">
+        <div className="mx-auto max-w-[100rem] px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-5 lg:pb-6 xl:px-6 2xl:px-8">
+          <SectionNav
+            active={{ tab: activeTab, flow: flowView, routing: routingView, gateway: gatewayView, device: deviceView }}
+            onNavigate={navigateTo}
+            onDeviceChange={setDeviceView}
+          />
           {showCombinedTraffic ? (
             <CombinedTrafficView
               backends={selectedBackends}
               tab={activeTab}
               flow={flowView}
               routing={routingView}
-              onFlowChange={setFlowView}
-              onRoutingChange={setRoutingView}
               onSelectBackend={id => setBackendSelection([id])}
               timeRange={timeRange}
               timePreset={timePreset}
@@ -139,11 +137,12 @@ export default function DashboardPage() {
                     <Button
                       key={backend.id}
                       size="sm"
+                      className="max-w-full"
                       variant={backend.id === detailBackend?.id ? "secondary" : "outline"}
                       aria-pressed={backend.id === detailBackend?.id}
                       onClick={() => setDetailBackendId(backend.id)}
                     >
-                      {backend.name}
+                      <span className="truncate">{backend.name}</span>
                     </Button>
                   ))}
                 </div>
@@ -154,6 +153,7 @@ export default function DashboardPage() {
                 data={data}
                 countryData={countryData}
                 error={queryError}
+                onRetryCountries={retryCountries}
                 timeRange={timeRange}
                 timePreset={timePreset}
                 isLoading={isLoading}
@@ -168,12 +168,10 @@ export default function DashboardPage() {
                   : backendStatus}
                 onNavigate={navigateTo}
                 onTimeRangeChange={handleTimeRangeChange}
+                deviceView={deviceView}
                 flowView={flowView}
-                onFlowViewChange={setFlowView}
                 routingView={routingView}
-                onRoutingViewChange={setRoutingView}
                 gatewayView={gatewayView}
-                onGatewayViewChange={setGatewayView}
               />
             </>
           )}

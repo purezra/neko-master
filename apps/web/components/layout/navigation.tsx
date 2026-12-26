@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { LOGO_URL } from "@/lib/project-info";
-import { Info, Menu, Settings, ShieldAlert, Smartphone, Globe, LayoutDashboard } from "lucide-react";
+import { Info, Menu, Settings, ShieldAlert, Smartphone, Globe, LayoutDashboard, Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavTree } from "./nav-tree";
 import { NavSearchDialog } from "./nav-search-dialog";
@@ -36,8 +36,9 @@ const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "0.0.0";
 
 const MOBILE_PINS = [
   { id: "overview", icon: LayoutDashboard },
-  { id: "domains", icon: Globe },
+  { id: "flow", icon: Globe },
   { id: "devices", icon: Smartphone },
+  { id: "gateway", icon: Activity },
 ] as const;
 
 export function Navigation({
@@ -110,10 +111,10 @@ export function Navigation({
   return (
     <>
       {/* Desktop Navigation - Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 h-screen sticky top-0 border-r border-border/40 bg-background/80 backdrop-blur-md">
+      <aside className="hidden lg:flex flex-col w-56 2xl:w-60 shrink-0 h-dvh sticky top-0 border-r border-border bg-sidebar">
         {/* Logo */}
-        <div className="flex items-start gap-3 p-6 border-b border-border/40">
-          <div className="w-14 h-14 rounded-xl shrink-0 flex items-center justify-center overflow-hidden hover:opacity-80">
+        <div className="flex items-center gap-2.5 p-4 border-b border-border">
+          <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center overflow-hidden hover:opacity-80">
             <Image
               src={LOGO_URL}
               alt={headerT("title")}
@@ -168,7 +169,7 @@ export function Navigation({
                 </Tooltip>
               </TooltipProvider>
             </div>
-            <p className="text-xs leading-4 text-muted-foreground/60 min-h-8 mt-0.5">
+            <p className="text-xs leading-4 text-muted-foreground mt-0.5">
               {headerT("subtitle")}
             </p>
           </div>
@@ -187,7 +188,7 @@ export function Navigation({
         )}
 
         {/* Nav Items */}
-        <nav className="flex-1 overflow-y-auto p-4">
+        <nav className="flex-1 min-h-0 overflow-y-auto p-3">
           <NavTree
             active={active}
             onNavigate={onTabChange}
@@ -241,11 +242,11 @@ export function Navigation({
         )}
 
         {/* Bottom Actions */}
-        <div className="p-4 border-t border-border/40 space-y-1">
+        <div className="p-3 border-t border-border space-y-1">
           <button
             onClick={onOpenAbout}
             className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all relative",
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all relative",
               "text-muted-foreground hover:bg-secondary hover:text-foreground",
             )}>
             <Info className="w-5 h-5" />
@@ -263,7 +264,7 @@ export function Navigation({
           <button
             onClick={onOpenSettings}
             className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all",
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all",
               "text-muted-foreground hover:bg-secondary hover:text-foreground",
             )}>
             <Settings className="w-5 h-5" />
@@ -273,27 +274,24 @@ export function Navigation({
       </aside>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/40 bg-background/80 backdrop-blur-md">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-popover pb-[env(safe-area-inset-bottom)]">
         <div className="h-16">
           <div className="flex items-center h-full w-full px-1">
             {MOBILE_PINS.map((item) => {
               const Icon = item.icon;
-              const isActive = item.id === "overview"
-                ? activeTab === "overview"
-                : item.id === "domains"
-                  ? activeTab === "flow" && flowView === "domains"
-                  : activeTab === "devices";
+              const isActive = item.id === activeTab;
               return (
                 <button
                   key={item.id}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => onTabChange(item.id)}
                   className={cn(
                     "flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-lg transition-all",
-                    isActive ? "text-primary" : "text-muted-foreground",
+                    isActive ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground",
                   )}>
                   <Icon className="w-5 h-5 shrink-0" />
-                  <span className="max-w-full truncate text-[10px]">
-                    {t(`leaves.${item.id}`)}
+                  <span className="max-w-full truncate text-xs">
+                    {t(item.id)}
                   </span>
                 </button>
               );
@@ -301,22 +299,25 @@ export function Navigation({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-lg text-muted-foreground">
+              aria-expanded={mobileMenuOpen}
+              className={cn("flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-lg",
+                MOBILE_PINS.some(item => item.id === activeTab) ? "text-muted-foreground" : "bg-primary/10 font-medium text-primary")}>
               <Menu className="w-5 h-5 shrink-0" />
-              <span className="max-w-full truncate text-[10px]">{t("more")}</span>
+              <span className="max-w-full truncate text-xs">{t("more")}</span>
             </button>
           </div>
         </div>
       </nav>
 
       <Drawer open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <DrawerContent className="max-h-[80vh]">
+        <DrawerContent className="max-h-[85dvh]">
           <DrawerHeader>
             <DrawerTitle>{t("more")}</DrawerTitle>
             <DrawerDescription className="sr-only">{t("more")}</DrawerDescription>
           </DrawerHeader>
-          <div className="overflow-y-auto px-3 pb-6">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <NavTree
+              compact
               active={active}
               onNavigate={(id) => {
                 setMobileMenuOpen(false);
@@ -327,11 +328,20 @@ export function Navigation({
                 setSearchOpen(true);
               }}
             />
+            <div className="mt-3 grid grid-cols-2 border-t pt-2">
+              <button className="flex min-h-11 items-center justify-center gap-2 text-sm" onClick={() => { setMobileMenuOpen(false); onOpenSettings(); }}>
+                <Settings className="size-4" />{backendT("title")}
+              </button>
+              <button className="flex min-h-11 items-center justify-center gap-2 text-sm" onClick={() => { setMobileMenuOpen(false); onOpenAbout(); }}>
+                <Info className="size-4" />{aboutT("title")}
+              </button>
+            </div>
           </div>
         </DrawerContent>
       </Drawer>
 
       <NavSearchDialog
+        key={searchOpen ? "open" : "closed"}
         open={searchOpen}
         onOpenChange={setSearchOpen}
         onNavigate={onTabChange}

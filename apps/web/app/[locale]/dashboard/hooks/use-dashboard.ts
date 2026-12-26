@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { useTheme } from "next-themes";
 import {
   useQuery,
   useQueryClient,
@@ -11,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { api, getPresetTimeRange, type TimeRange } from "@/lib/api";
 import type {
   BackendStatus,
+  DeviceViewId,
   FlowView,
   GatewayView,
   RoutingView,
@@ -28,8 +28,7 @@ import { parseBackendSelection, resolveSelectedBackends, type BackendSelection }
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import {
   getCountriesQueryKey,
-  getDevicesQueryKey,
-  getSummaryQueryKey,
+  getBackendsQueryKey,
 } from "@/lib/stats-query-keys";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket, type SummaryField } from "@/lib/websocket";
@@ -52,6 +51,7 @@ function isRollingTimePreset(preset: TimePreset): preset is RollingTimePreset {
 export interface UseDashboardReturn {
   // State
   activeTab: TabId;
+  deviceView: DeviceViewId;
   flowView: FlowView;
   routingView: RoutingView;
   gatewayView: GatewayView;
@@ -75,6 +75,7 @@ export interface UseDashboardReturn {
   backendStatus: BackendStatus;
   backendStatusHint: string | null;
   queryError: string | null;
+  retryCountries: () => void;
   wsConnected: boolean;
   wsRealtimeActive: boolean;
   isLoading: boolean;
@@ -85,9 +86,7 @@ export interface UseDashboardReturn {
   setActiveTab: (tab: TabId) => void;
   /** Navigate by (possibly legacy) tab id, e.g. overview cross-links. */
   navigateTo: (tab: string) => void;
-  setFlowView: (view: FlowView) => void;
-  setRoutingView: (view: RoutingView) => void;
-  setGatewayView: (view: GatewayView) => void;
+  setDeviceView: (view: DeviceViewId) => void;
   setAutoRefresh: (value: boolean | ((prev: boolean) => boolean)) => void;
   setShowBackendDialog: (value: boolean) => void;
   setShowAboutDialog: (value: boolean) => void;
@@ -95,10 +94,6 @@ export interface UseDashboardReturn {
   setBackendSelection: (selection: BackendSelection) => void;
   handleBackendChange: () => Promise<void>;
   refreshNow: (showLoading?: boolean) => Promise<void>;
-
-  // Theme
-  theme: string | undefined;
-  setTheme: (theme: string) => void;
 
   // Locale/Router
   locale: string;
@@ -117,7 +112,6 @@ export function useDashboard(): UseDashboardReturn {
   const backendT = useTranslations("backend");
   const router = useRouter();
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
 
   // Locale from next-intl context — robust against route structure changes,
@@ -126,10 +120,11 @@ export function useDashboard(): UseDashboardReturn {
 
   // UI State
   const [activeTab, setActiveTabState] = useState<TabId>("overview");
+  const [deviceView, setDeviceView] = useState<DeviceViewId>("overview");
   const [flowView, setFlowView] = useState<FlowView>("domains");
   const [routingView, setRoutingView] = useState<RoutingView>("rules");
   const [gatewayView, setGatewayView] = useState<GatewayView>("health");
-  const [tabRestored, setTabRestored] = useState(false);
+  const [restoration, setRestoration] = useState(0);
   const [timeRange, setTimeRange] = useState<TimeRange>(() => getPresetTimeRange("today"));
   const [timePreset, setTimePreset] = useState<TimePreset>("today");
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
@@ -143,38 +138,22 @@ export function useDashboard(): UseDashboardReturn {
     roundToMinute: isRollingTimePreset(timePreset),
   });
   const wsSummaryFields = useMemo<SummaryField[] | undefined>(() => {
-    switch (activeTab) {
-      case "overview":
-        return undefined;
-      case "flow":
-        return flowView === "regions" ? ["countryStats"] : undefined;
-      case "routing":
-        return routingView === "proxies" ? ["proxyStats"] : ["totals"];
-      case "devices":
-        return ["deviceStats"];
-      case "export":
-        return ["totals"];
-      default:
-        return undefined;
-    }
+    // Only two views consume dashboard pushes. Devices, rules and exports
+    // own their queries, including limits and persisted-only export ranges.
+    if (activeTab === "flow" && flowView === "regions") return ["countryStats"];
+    if (activeTab === "routing" && routingView === "proxies") return ["proxyStats"];
+    return undefined;
   }, [activeTab, flowView, routingView]);
 
-  const isWsSummaryTab = wsSummaryFields !== undefined;
-
-  const wsSummaryFieldSet = useMemo(() => {
-    return new Set<SummaryField>(wsSummaryFields ?? []);
-  }, [wsSummaryFields]);
-  
   // Auth check
   const { showLogin, isLoading: isAuthLoading } = useRequireAuth();
   const shouldFetch = !showLogin && !isAuthLoading;
 
   // Backends Query
   const backendsQuery = useQuery({
-    queryKey: ["backends"],
+    queryKey: getBackendsQueryKey(),
     queryFn: () => api.getBackends(),
     refetchInterval: autoRefresh ? 5000 : false,
-    refetchIntervalInBackground: true,
     enabled: shouldFetch,
   });
 
@@ -196,7 +175,7 @@ export function useDashboard(): UseDashboardReturn {
   const activeBackendId = activeBackend?.id;
 
   // WebSocket
-  const wsEnabled = autoRefresh && isWsSummaryTab && !!activeBackendId;
+  const wsEnabled = autoRefresh && !!wsSummaryFields && !!activeBackendId;
   const { status: wsStatus, lastMessage: wsSummary } = useStatsWebSocket({
     backendId: activeBackendId,
     range: stableTimeRange,
@@ -208,128 +187,39 @@ export function useDashboard(): UseDashboardReturn {
         if (!activeBackendId) return;
         setAutoRefreshTick((tick) => (tick + 1) % 3600);
 
-        const summaryPatch: Partial<StatsSummary> = {};
-
-        if (wsSummaryFieldSet.has("totals")) {
-          summaryPatch.totalUpload = stats.totalUpload;
-          summaryPatch.totalDownload = stats.totalDownload;
-          summaryPatch.totalConnections = stats.totalConnections;
-          summaryPatch.totalDomains = stats.totalDomains;
-          summaryPatch.totalIPs = stats.totalIPs;
-          summaryPatch.totalProxies = stats.totalProxies;
-          summaryPatch.totalRules = stats.totalRules;
-        }
-        if (wsSummaryFieldSet.has("topDomains")) {
-          summaryPatch.topDomains = stats.topDomains;
-        }
-        if (wsSummaryFieldSet.has("topIPs")) {
-          summaryPatch.topIPs = stats.topIPs;
-        }
-        if (wsSummaryFieldSet.has("proxyStats")) {
-          summaryPatch.proxyStats = stats.proxyStats;
-        }
-        if (wsSummaryFieldSet.has("countryStats") && stats.countryStats) {
-          summaryPatch.countryStats = stats.countryStats;
-        }
-        if (wsSummaryFieldSet.has("deviceStats") && stats.deviceStats) {
-          summaryPatch.deviceStats = stats.deviceStats;
-        }
-        if (wsSummaryFieldSet.has("ruleStats") && stats.ruleStats) {
-          summaryPatch.ruleStats = stats.ruleStats;
-        }
-        if (wsSummaryFieldSet.has("hourlyStats")) {
-          summaryPatch.hourlyStats = stats.hourlyStats;
-        }
-
-        queryClient.setQueryData(
-          getSummaryQueryKey(activeBackendId, stableTimeRange),
-          (previous) => ({
-            ...(typeof previous === "object" && previous ? previous : {}),
-            ...summaryPatch,
-          })
-        );
+        // A partial push is not a full summary. Never populate the export
+        // summary cache with omitted (zero-filled) fields.
         if (stats.countryStats) {
           queryClient.setQueryData(
             getCountriesQueryKey(activeBackendId, 50, stableTimeRange),
             stats.countryStats
           );
         }
-        if (stats.deviceStats) {
-          queryClient.setQueryData(
-            getDevicesQueryKey(activeBackendId, 50, stableTimeRange),
-            stats.deviceStats
-          );
-        }
       },
-      [activeBackendId, queryClient, stableTimeRange, wsSummaryFieldSet]
+      [activeBackendId, queryClient, stableTimeRange]
     ),
   });
 
   const wsConnected = wsStatus === "connected";
   const wsRealtimeActive = wsEnabled && wsConnected;
-  const shouldReducePolling = wsRealtimeActive;
-  const shouldUseHttpFallback =
-    !wsEnabled || wsStatus === "disconnected" || wsStatus === "error" || wsStatus === "connecting";
-  const fallbackRefetchInterval =
-    autoRefresh && isWsSummaryTab && shouldUseHttpFallback ? 5000 : false;
-  const showsCountries =
-    activeTab === "overview" ||
-    (activeTab === "flow" && flowView === "regions");
-  const hasWsCountries =
-    wsRealtimeActive && !!wsSummary?.countryStats && showsCountries;
-
-  const needsSummaryData =
-    activeTab === "routing" ||
-    activeTab === "devices" ||
-    activeTab === "export";
-  const needsCountries = showsCountries;
-
-  // Stats Queries
-  const summaryQuery = useQuery({
-    queryKey: getSummaryQueryKey(activeBackendId, stableTimeRange),
-    queryFn: () => api.getSummary(activeBackendId, stableTimeRange),
-    enabled: !!activeBackendId && needsSummaryData && shouldUseHttpFallback,
-    placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
-    refetchInterval: fallbackRefetchInterval,
-    refetchIntervalInBackground: true,
-  });
+  const needsCountries = activeTab === "overview" || (activeTab === "flow" && flowView === "regions");
+  const hasWsCountries = wsRealtimeActive && !!wsSummary?.countryStats && needsCountries;
 
   const countriesQuery = useQuery({
     queryKey: getCountriesQueryKey(activeBackendId, 50, stableTimeRange),
     queryFn: () => api.getCountries(activeBackendId, 50, stableTimeRange),
-    enabled: !!activeBackendId && needsCountries && !hasWsCountries && shouldUseHttpFallback,
+    enabled: !!activeBackendId && needsCountries && !hasWsCountries,
     placeholderData: (previous, query) => keepPreviousByIdentity(previous, query, { backendId: activeBackendId ?? null }),
-    refetchInterval: needsCountries ? fallbackRefetchInterval : false,
-    refetchIntervalInBackground: true,
+    refetchInterval: needsCountries && !hasWsCountries && autoRefresh ? 5000 : false,
   });
 
   const data: StatsSummary | null =
-    (wsEnabled && wsConnected && wsSummary) || summaryQuery.data || null;
+    wsRealtimeActive ? wsSummary ?? null : null;
   const countryData: CountryStats[] =
     (hasWsCountries ? wsSummary?.countryStats : countriesQuery.data) ?? [];
 
-  // Errors
-  const summaryError = useMemo(() => {
-    if (!summaryQuery.error) return null;
-    return summaryQuery.error instanceof Error
-      ? summaryQuery.error.message
-      : "Unknown error";
-  }, [summaryQuery.error]);
-  const effectiveSummaryError = wsEnabled && wsConnected ? null : summaryError;
-
-  const countriesError = useMemo(() => {
-    if (!countriesQuery.error) return null;
-    return countriesQuery.error instanceof Error
-      ? countriesQuery.error.message
-      : "Unknown error";
-  }, [countriesQuery.error]);
-  const effectiveCountriesError = hasWsCountries ? null : countriesError;
-
-  const queryError = effectiveSummaryError ?? effectiveCountriesError;
-  const isSummaryTransitioning =
-    needsSummaryData &&
-    shouldUseHttpFallback &&
-    (summaryQuery.isLoading || summaryQuery.isFetching);
+  const queryError = needsCountries && !hasWsCountries && countriesQuery.error
+    ? countriesQuery.error.message : null;
 
   // Backend Status
   const backendStatus: BackendStatus = useMemo(() => {
@@ -337,21 +227,19 @@ export function useDashboard(): UseDashboardReturn {
       if (selectedBackends.some(backend => backend.listening && backend.health?.status !== "unhealthy")) return "healthy";
       return selectedBackends.length ? "unhealthy" : "unknown";
     }
-    if (effectiveSummaryError) return "unhealthy";
     // Prefer the live health-check result when available
     if (activeBackend.health?.status === "unhealthy") return "unhealthy";
     if (activeBackend.health?.status === "healthy") return "healthy";
     // Fallback: infer from listening flag
     if (activeBackend.listening) return "healthy";
     return "unhealthy";
-  }, [activeBackend, effectiveSummaryError, selectedBackends]);
+  }, [activeBackend, selectedBackends]);
 
   const backendStatusHint = useMemo(() => {
-    if (effectiveSummaryError) return effectiveSummaryError;
     if (activeBackend && !activeBackend.listening)
       return dashboardT("backendUnavailableHint");
     return null;
-  }, [effectiveSummaryError, activeBackend, dashboardT]);
+  }, [activeBackend, dashboardT]);
 
   // Actions
   const refreshNow = useCallback(
@@ -365,7 +253,8 @@ export function useDashboard(): UseDashboardReturn {
         }
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["stats"] }),
-          queryClient.invalidateQueries({ queryKey: ["backends"] }),
+          queryClient.invalidateQueries({ queryKey: ["gateway-diagnostics"] }),
+          queryClient.invalidateQueries({ queryKey: getBackendsQueryKey() }),
         ]);
       } finally {
         if (showLoading) {
@@ -397,53 +286,66 @@ export function useDashboard(): UseDashboardReturn {
     const intervalMs =
       activeTab === "routing" && routingView === "rules"
         ? 30000
-        : shouldReducePolling
+        : wsRealtimeActive
           ? 30000
           : 5000;
     const interval = setInterval(() => {
+      if (document.hidden) return;
       setAutoRefreshTick((tick) => (tick + 1) % 3600);
-      setTimeRange(getPresetTimeRange(timePreset));
+      const next = getPresetTimeRange(timePreset);
+      setTimeRange(prev => prev.start === next.start && prev.end === next.end ? prev : next);
     }, intervalMs);
     return () => clearInterval(interval);
-  }, [activeTab, routingView, autoRefresh, shouldReducePolling, timePreset]);
+  }, [activeTab, routingView, autoRefresh, wsRealtimeActive, timePreset]);
 
-  // Restore the selected tab from the URL (legacy ids are mapped forward).
-  // The URL is external state read once on mount; without this a bookmarked
-  // ?tab= link would silently fall back to the overview tab.
+  // Normalize initial/legacy URLs in place. User navigation gets a history
+  // entry, but restoring one with Back/Forward must not push it again.
+  const restoring = useRef(true);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const target = resolveSubView(
-      resolveTab(params.get(TAB_QUERY_PARAM)),
-      params.get(VIEW_QUERY_PARAM),
-    );
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActiveTabState(target.tab);
-    if (target.flow) setFlowView(target.flow);
-    if (target.routing) setRoutingView(target.routing);
-    if (target.gateway) setGatewayView(target.gateway);
-    setBackendSelection(parseBackendSelection(params.get("backends")));
-    setTabRestored(true);
+    const restore = () => {
+      const params = new URLSearchParams(window.location.search);
+      const target = resolveSubView(resolveTab(params.get(TAB_QUERY_PARAM)), params.get(VIEW_QUERY_PARAM));
+      restoring.current = true;
+      setActiveTabState(target.tab);
+      setDeviceView(target.device ?? "overview");
+      if (target.flow) setFlowView(target.flow);
+      if (target.routing) setRoutingView(target.routing);
+      if (target.gateway) setGatewayView(target.gateway);
+      setBackendSelection(parseBackendSelection(params.get("backends")));
+      setRestoration(count => count + 1);
+    };
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
   }, []);
 
-  // Keep the URL in sync so tabs and sub-views stay shareable/bookmarkable.
   useEffect(() => {
-    if (!tabRestored) return;
+    if (!restoration) return;
     const params = new URLSearchParams(buildTabQuery({
-      tab: activeTab,
-      flow: activeTab === "flow" ? flowView : undefined,
-      routing: activeTab === "routing" ? routingView : undefined,
-      gateway: activeTab === "gateway" ? gatewayView : undefined,
+      tab: activeTab, flow: flowView, routing: routingView, gateway: gatewayView, device: deviceView,
     }));
-    if (backendSelection) params.set("backends", backendSelection === "all" ? backendSelection : backendSelection.join(","));
-    const query = params.toString();
-    if (window.location.search.replace(/^\?/, "") !== query) {
-      window.history.replaceState(null, "", `${pathname}?${query}`);
+    if (backendSelection) params.set("backends", backendSelection === "all" ? "all" : backendSelection.join(","));
+    const url = new URL(window.location.href);
+    for (const key of [TAB_QUERY_PARAM, VIEW_QUERY_PARAM, "backends"]) {
+      const value = params.get(key);
+      if (value === null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
     }
-  }, [activeTab, flowView, routingView, gatewayView, backendSelection, tabRestored, pathname]);
+    if (activeTab !== "gateway" || gatewayView !== "diagnostics") url.searchParams.delete("panel");
+    if (url.search !== window.location.search) {
+      if (restoring.current) window.history.replaceState(null, "", url);
+      else {
+        window.history.pushState(null, "", url);
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    }
+    restoring.current = false;
+  }, [activeTab, flowView, routingView, gatewayView, deviceView, backendSelection, restoration]);
 
   const navigateTo = useCallback((id: string) => {
     const target = resolveTab(id);
     setActiveTabState(target.tab);
+    if (target.tab === "devices") setDeviceView("overview");
     if (target.flow) setFlowView(target.flow);
     if (target.routing) setRoutingView(target.routing);
     if (target.gateway) setGatewayView(target.gateway);
@@ -455,6 +357,7 @@ export function useDashboard(): UseDashboardReturn {
       return;
     const intervalMs = 5000;
     const interval = setInterval(() => {
+      if (document.hidden) return;
       setAutoRefreshTick((tick) => (tick + 1) % 3600);
       queryClient.invalidateQueries({ queryKey: ["stats"] });
     }, intervalMs);
@@ -464,6 +367,7 @@ export function useDashboard(): UseDashboardReturn {
   return {
     // State
     activeTab,
+    deviceView,
     flowView,
     routingView,
     gatewayView,
@@ -487,18 +391,17 @@ export function useDashboard(): UseDashboardReturn {
     backendStatus,
     backendStatusHint,
     queryError,
+    retryCountries: () => void countriesQuery.refetch(),
     wsConnected,
     wsRealtimeActive,
-    isLoading: isAuthLoading || summaryQuery.isLoading || (shouldFetch && backendsQuery.isPending && !backends.length),
+    isLoading: isAuthLoading || (shouldFetch && backendsQuery.isPending && !backends.length),
     countriesLoading: needsCountries && countriesQuery.isLoading && !countryData.length,
-    isTransitioning: (isSummaryTransitioning || isManualRefreshing) && !queryError,
+    isTransitioning: isManualRefreshing || (needsCountries && countriesQuery.isLoading),
 
     // Actions
     setActiveTab: navigateTo,
     navigateTo,
-    setFlowView,
-    setRoutingView,
-    setGatewayView,
+    setDeviceView,
     setAutoRefresh,
     setShowBackendDialog: (open: boolean) => {
       setShowBackendDialog(open);
@@ -509,10 +412,6 @@ export function useDashboard(): UseDashboardReturn {
     setBackendSelection,
     handleBackendChange,
     refreshNow,
-
-    // Theme
-    theme,
-    setTheme,
 
     // Locale/Router
     locale,

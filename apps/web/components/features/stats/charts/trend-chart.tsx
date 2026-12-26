@@ -14,7 +14,7 @@ import { Activity, Clock, BarChart3, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn, formatBytes, formatBytesPerSecond } from "@/lib/utils";
+import { cn, formatBytes, formatBytesPerSecond, parseApiTimestamp } from "@/lib/utils";
 import type { TrafficTrendPoint } from "@neko-master/shared";
 
 type TimeRange = "30m" | "1h" | "24h" | "today";
@@ -48,11 +48,7 @@ interface TrendTooltipProps {
 function TrendTooltip({ active, payload, granularity, formatValue, labels }: TrendTooltipProps) {
   if (active && payload && payload.length) {
     const dataPoint = payload[0].payload;
-    // Append Z to indicate UTC if not present, then convert to local
-    const timeStr = dataPoint.time.endsWith("Z")
-      ? dataPoint.time
-      : dataPoint.time + "Z";
-    const date = new Date(timeStr);
+    const date = parseApiTimestamp(dataPoint.time);
     const title =
       granularity === "day"
         ? date.toLocaleDateString(undefined, {
@@ -71,7 +67,7 @@ function TrendTooltip({ active, payload, granularity, formatValue, labels }: Tre
         <p className="text-xs text-muted-foreground mb-2">{title}</p>
         <div className="space-y-1">
           <p className="text-sm flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-blue-500" />
+            <span className="w-2 h-2 rounded-full bg-chart-1" />
             <span className="text-muted-foreground">
               {labels.download}:
             </span>
@@ -80,7 +76,7 @@ function TrendTooltip({ active, payload, granularity, formatValue, labels }: Tre
             </span>
           </p>
           <p className="text-sm flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-purple-500" />
+            <span className="w-2 h-2 rounded-full bg-chart-2" />
             <span className="text-muted-foreground">
               {labels.upload}:
             </span>
@@ -135,16 +131,9 @@ export const TrafficTrendChart = React.memo(
     const [mode, setMode] = useState<TrendMode>("traffic");
     const bucketSeconds = Math.max(60, Math.round(bucketMinutes * 60));
     const formatValue = mode === "speed" ? formatBytesPerSecond : formatBytes;
-    const nowMs = useNow(mode === "speed");
-    // Upper bound of complete buckets: now, or the query end for past windows.
-    const rangeEndMs = Math.max(rangeEnd ? new Date(rangeEnd).getTime() || 0 : 0, nowMs);
-    
-    // Track if we've ever received data to avoid showing empty state on initial load
-    const [hasEverReceivedData, setHasEverReceivedData] = useState(false);
-    if (data.length > 0 && !hasEverReceivedData) {
-      // Adjusting state while rendering (React's documented pattern) instead of a ref.
-      setHasEverReceivedData(true);
-    }
+    const nowMs = useNow(mode === "speed" && !rangeEnd);
+    // Never extend a historical query past its actual end.
+    const rangeEndMs = rangeEnd ? Date.parse(rangeEnd) : nowMs;
 
     const selectorOptions = useMemo(() => {
       const allOptions: { value: TimeRange; label: string }[] = [
@@ -187,16 +176,12 @@ export const TrafficTrendChart = React.memo(
       const points =
         mode === "speed" && rangeEndMs
           ? data.filter((point) => {
-              const start = new Date(point.time.endsWith("Z") ? point.time : `${point.time}Z`).getTime();
+              const start = parseApiTimestamp(point.time).getTime();
               return !Number.isFinite(start) || start + bucketMs <= rangeEndMs;
             })
           : data;
       return points.map((point) => {
-        // Append Z to indicate UTC if not present, then convert to local
-        const timeStr = point.time.endsWith("Z")
-          ? point.time
-          : point.time + "Z";
-        const date = new Date(timeStr);
+        const date = parseApiTimestamp(point.time);
         const timeLabel =
           granularity === "day"
             ? date.toLocaleDateString(undefined, {
@@ -220,14 +205,12 @@ export const TrafficTrendChart = React.memo(
     }, [data, granularity, mode, bucketSeconds, rangeEndMs]);
 
 
-    // Loading skeleton - show when loading or on initial load with no data yet
-    // This prevents flickering from empty state to skeleton on first load
-    if ((isLoading && chartData.length === 0) || (chartData.length === 0 && !hasEverReceivedData)) {
+    if (isLoading && !data.length) {
       return (
         <Card className="h-full">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between flex-wrap gap-3">
-                <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <Activity className="w-4 h-4" />
                 {t("title")}
                 </CardTitle>
@@ -256,54 +239,16 @@ export const TrafficTrendChart = React.memo(
       );
     }
 
-    // If no data and we've previously received data, show empty state
-    // Otherwise (initial load with no data), keep showing skeleton to avoid flickering
-    if (!isLoading && chartData.length === 0 && hasEverReceivedData) {
-      return (
-        <Card className="h-full">
-          <CardHeader className="pb-2">
-             <div className="flex items-center justify-between flex-wrap gap-3">
-              <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                <Activity className="w-4 h-4" />
-                {t("title")}
-              </CardTitle>
-              {/* Maintain height of selector */}
-              <div className="h-7 w-[168px] hidden lg:block" />
-            </div>
-            
-            {/* Maintain height of stats row */}
-             <div className="hidden lg:flex items-center gap-6 mt-3 opacity-0 pointer-events-none" aria-hidden="true">
-                <div className="h-4 w-24" />
-             </div>
-             <div className="grid grid-cols-3 gap-2 mt-2 lg:hidden opacity-0 pointer-events-none" aria-hidden="true">
-                <div className="h-10" />
-             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[200px] rounded-xl border border-dashed border-border/60 bg-card/20 flex flex-col items-center justify-center text-center px-4">
-              <Activity className="w-5 h-5 text-muted-foreground mb-2" />
-              <p className="text-sm font-medium text-muted-foreground">
-                {t("noData")}
-              </p>
-              <p className="text-xs text-muted-foreground/80 mt-1">
-                {emptyHint || t("noDataHint")}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      );
-    }
-
     return (
       <Card className="h-full">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
               <Activity className="w-4 h-4" />
               {t("title")}
             </CardTitle>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div
                 role="radiogroup"
                 aria-label={t("modeLabel")}
@@ -316,7 +261,7 @@ export const TrafficTrendChart = React.memo(
                     role="radio"
                     aria-checked={mode === option}
                     className={cn(
-                      "h-7 px-3 text-xs rounded-md transition-all",
+                      "h-8 px-2.5 text-xs rounded-md transition-all",
                       mode === option
                         ? "bg-background shadow-sm text-primary font-medium"
                         : "text-muted-foreground hover:text-foreground",
@@ -335,7 +280,7 @@ export const TrafficTrendChart = React.memo(
                         variant="ghost"
                         size="sm"
                         className={cn(
-                          "h-7 px-3 text-xs rounded-md transition-all",
+                          "h-8 px-2.5 text-xs rounded-md transition-all",
                           timeRange === option.value
                             ? "bg-background shadow-sm text-primary font-medium"
                             : "text-muted-foreground hover:text-foreground",
@@ -356,8 +301,8 @@ export const TrafficTrendChart = React.memo(
           {/* Mobile layout */}
           <div className="grid grid-cols-3 gap-2 mt-2 lg:hidden">
             <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-              <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-                <Clock className="w-2.5 h-2.5" />
+              <span className="text-xs text-center text-muted-foreground flex items-center gap-0.5">
+                <Clock className="size-3 shrink-0 max-[420px]:hidden" />
                 {t("totalDownload")}
               </span>
               <span className="text-xs font-semibold tabular-nums">
@@ -365,8 +310,8 @@ export const TrafficTrendChart = React.memo(
               </span>
             </div>
             <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-              <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-                <BarChart3 className="w-2.5 h-2.5" />
+              <span className="text-xs text-center text-muted-foreground flex items-center gap-0.5">
+                <BarChart3 className="size-3 shrink-0 max-[420px]:hidden" />
                 {t("totalUpload")}
               </span>
               <span className="text-xs font-semibold tabular-nums">
@@ -374,8 +319,8 @@ export const TrafficTrendChart = React.memo(
               </span>
             </div>
             <div className="flex flex-col items-center py-1.5 px-1 rounded-md bg-secondary/50 border border-border/50">
-              <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-                <Activity className="w-2.5 h-2.5" />
+              <span className="text-xs text-center text-muted-foreground flex items-center gap-0.5">
+                <Activity className="size-3 shrink-0 max-[420px]:hidden" />
                 {t("total")}
               </span>
               <span className="text-xs font-bold tabular-nums">
@@ -390,14 +335,14 @@ export const TrafficTrendChart = React.memo(
               <span className="text-muted-foreground">
                 {t("totalDownload")}:
               </span>
-              <span className="font-semibold text-blue-500 tabular-nums">
+              <span className="font-semibold text-foreground tabular-nums">
                 {formatBytes(stats.totalDownload)}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
               <span className="text-muted-foreground">{t("totalUpload")}:</span>
-              <span className="font-semibold text-purple-500 tabular-nums">
+              <span className="font-semibold text-foreground tabular-nums">
                 {formatBytes(stats.totalUpload)}
               </span>
             </div>
@@ -413,11 +358,10 @@ export const TrafficTrendChart = React.memo(
         <CardContent className="pt-0">
           <div className="relative h-[200px] w-full">
             {chartData.length === 0 ? (
-              <div className="absolute inset-x-0 top-0 bottom-6 flex items-center justify-center text-muted-foreground">
-                <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/90 px-3 py-1.5 shadow-sm">
-                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                  <span className="text-xs font-medium">{t("loading")}</span>
-                </div>
+              <div role="status" className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed px-4 text-center">
+                <Activity className="mb-2 size-5 text-muted-foreground" />
+                <p className="text-sm font-medium">{t("noData")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{emptyHint || t("noDataHint")}</p>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
@@ -431,8 +375,8 @@ export const TrafficTrendChart = React.memo(
                       y1="0"
                       x2="0"
                       y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                      <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient
                       id="colorUpload"
@@ -440,34 +384,34 @@ export const TrafficTrendChart = React.memo(
                       y1="0"
                       x2="0"
                       y2="1">
-                      <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
+                      <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#888888"
+                    stroke="var(--muted-foreground)"
                     strokeOpacity={0.2}
                   />
                   <XAxis
                     dataKey="timeLabel"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 10, fill: "#888888" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     interval="preserveStartEnd"
                     minTickGap={30}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 10, fill: "#888888" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     tickFormatter={(value) =>
                       mode === "speed"
                         ? `${formatBytes(value, 1).replace(" ", "")}/s`
-                        : formatBytes(value).replace(" ", "")
+                        : formatBytes(value, 1).replace(" ", "")
                     }
-                    width={mode === "speed" ? 70 : 60}
+                    width={mode === "speed" ? 84 : 76}
                   />
                   <Tooltip
                     content={
@@ -485,7 +429,7 @@ export const TrafficTrendChart = React.memo(
                   <Area
                     type="monotone"
                     dataKey="download"
-                    stroke="#3b82f6"
+                    stroke="var(--chart-1)"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorDownload)"
@@ -495,7 +439,7 @@ export const TrafficTrendChart = React.memo(
                   <Area
                     type="monotone"
                     dataKey="upload"
-                    stroke="#a855f7"
+                    stroke="var(--chart-2)"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorUpload)"
@@ -517,18 +461,6 @@ export const TrafficTrendChart = React.memo(
           </div>
         </CardContent>
       </Card>
-    );
-  },
-  (prev, next) => {
-    return (
-      JSON.stringify(prev.data) === JSON.stringify(next.data) &&
-      prev.granularity === next.granularity &&
-      prev.bucketMinutes === next.bucketMinutes &&
-      prev.rangeEnd === next.rangeEnd &&
-      prev.timeRange === next.timeRange &&
-      JSON.stringify(prev.timeRangeOptions) ===
-        JSON.stringify(next.timeRangeOptions) &&
-      prev.isLoading === next.isLoading
     );
   },
 );

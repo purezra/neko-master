@@ -78,7 +78,7 @@ function Panel({
         <div>
           <h3 className="text-sm font-medium">{title}</h3>
           {hint ? (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
           ) : null}
         </div>
         {children}
@@ -486,7 +486,7 @@ export function ErrorLogPanel({
                     <Badge
                       key={row.kind}
                       variant="outline"
-                      className="gap-1 bg-muted/40 text-[11px] dark:bg-muted/30">
+                      className="gap-1 bg-muted/40 text-xs dark:bg-muted/30">
                       {kindLabel(row.kind)}
                       <span className="tabular-nums text-muted-foreground">{row.count}</span>
                     </Badge>
@@ -504,7 +504,7 @@ export function ErrorLogPanel({
                     <Badge
                       key={row.owner}
                       variant="outline"
-                      className="gap-1 bg-muted/40 text-[11px] dark:bg-muted/30">
+                      className="gap-1 bg-muted/40 text-xs dark:bg-muted/30">
                       {t(`owners.${row.owner}`)}
                       <span className="tabular-nums text-muted-foreground">{row.count}</span>
                     </Badge>
@@ -514,7 +514,7 @@ export function ErrorLogPanel({
                 <p className="text-xs text-muted-foreground">{t("overview.noData")}</p>
               )}
               <div className="border-t pt-2">
-                <p className="mb-1 text-[11px] text-muted-foreground">
+                <p className="mb-1 text-xs text-muted-foreground">
                   {t("overview.byDevice")}
                 </p>
                 {summary && summary.byDevice.length > 0 ? (
@@ -590,7 +590,7 @@ export function ErrorLogPanel({
                                 <Badge
                                   variant="outline"
                                   className={cn(
-                                    "text-[11px]",
+                                    "text-xs",
                                     entry.level === "error"
                                       ? "border-destructive/40 bg-destructive/10 text-destructive dark:border-destructive/50 dark:bg-destructive/20"
                                       : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300",

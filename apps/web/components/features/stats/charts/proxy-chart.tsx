@@ -230,13 +230,13 @@ export function TopDomainsChart({ data, activeBackendId, timeRange }: TopDomains
           <Tabs
             value={topN.toString()}
             onValueChange={(v) => setTopN(parseInt(v, 10) as TopOption)}>
-            <TabsList className="h-8">
+            <TabsList className="h-auto w-full sm:w-fit">
               {TOP_OPTIONS.map((n) => (
                 <TabsTrigger
                   key={n}
                   value={n.toString()}
-                  className="text-xs px-3">
-                  Top {n}
+                  className="min-h-8 px-1.5 text-xs sm:px-3">
+                  Top {n}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -265,14 +265,14 @@ export function TopDomainsChart({ data, activeBackendId, timeRange }: TopDomains
               }}>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="#888888"
+                stroke="var(--muted-foreground)"
                 opacity={0.2}
                 horizontal={false}
               />
               <XAxis
                 type="number"
                 tickFormatter={(value) => formatBytes(value, 0)}
-                tick={{ fill: "#888888", fontSize: 11 }}
+                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
               />
@@ -286,7 +286,7 @@ export function TopDomainsChart({ data, activeBackendId, timeRange }: TopDomains
                     y={Number(y) - rowHeight / 2}
                     width={domainLabelWidth}
                     height={rowHeight}>
-                    <div className="flex h-full items-center justify-end text-right font-mono text-[11px] leading-4 text-foreground">
+                    <div className="flex h-full items-center justify-end text-right font-mono text-xs leading-4 text-foreground">
                       <span className="min-w-0 break-all" title={String(payload.value)}>{payload.value}</span>
                     </div>
                   </foreignObject>

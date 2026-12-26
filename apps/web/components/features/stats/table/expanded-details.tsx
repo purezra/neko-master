@@ -106,7 +106,7 @@ function AssociatedLoadingList({ count }: { count: number }) {
         </div>
       ))}
       {remaining > 0 && (
-        <div className="px-1 pt-1 text-[11px] text-muted-foreground tabular-nums">
+        <div className="px-1 pt-1 text-xs text-muted-foreground tabular-nums">
           +{remaining}
         </div>
       )}
@@ -248,7 +248,7 @@ function ProxyTrafficCards({
                   {chainLabel}
                 </span>
               </span>
-              <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+              <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                 {percent.toFixed(1)}%
               </span>
             </div>
@@ -257,7 +257,7 @@ function ProxyTrafficCards({
               downloadPercent={downloadPercent}
               uploadPercent={uploadPercent}
             />
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs tabular-nums">
               <span className="text-blue-500">↓ {formatBytes(ps.totalDownload)}</span>
               <span className="text-purple-500">↑ {formatBytes(ps.totalUpload)}</span>
               <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -429,7 +429,7 @@ export function DomainExpandedDetails({
                         <Waypoints className="h-3 w-3 text-orange-500 shrink-0" />
                         <code className="text-xs font-mono">{ipStat.ip}</code>
                       </div>
-                      <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                         {percent.toFixed(1)}%
                       </span>
                     </div>
@@ -439,7 +439,7 @@ export function DomainExpandedDetails({
                       uploadPercent={uploadPercent}
                     />
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-0">
-                      <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] tabular-nums">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs tabular-nums">
                         <span className="text-blue-500">↓ {formatBytes(ipStat.totalDownload)}</span>
                         <span className="text-purple-500">↑ {formatBytes(ipStat.totalUpload)}</span>
                         <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -448,7 +448,7 @@ export function DomainExpandedDetails({
                         </span>
                       </div>
                       {location && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                           <CountryFlag country={country} className="h-3 w-4" />
                           <span>{location}</span>
                         </span>
@@ -505,7 +505,7 @@ export function IPExpandedDetails({
     <div className="px-1">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="px-3 py-2 rounded-lg bg-card border border-border/50">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <MapPin className="h-3 w-3" />
             {ipsT("location")}
           </p>
@@ -522,7 +522,7 @@ export function IPExpandedDetails({
         </div>
 
         <div className="px-3 py-2 rounded-lg bg-card border border-border/50">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <Building2 className="h-3 w-3" />
             {ipsT("city")}
           </p>
@@ -532,7 +532,7 @@ export function IPExpandedDetails({
         </div>
 
         <div className="px-3 py-2 rounded-lg bg-card border border-border/50">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <Network className="h-3 w-3" />
             {ipsT("asn")}
           </p>
@@ -542,7 +542,7 @@ export function IPExpandedDetails({
         </div>
 
         <div className="px-3 py-2 rounded-lg bg-card border border-border/50">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <Server className="h-3 w-3" />
             {ipsT("asOrganization")}
           </p>
@@ -648,7 +648,7 @@ export function IPExpandedDetails({
                           interactive={!disableNestedInteractions}
                         />
                       </div>
-                      <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                         {percent.toFixed(1)}%
                       </span>
                     </div>
@@ -657,7 +657,7 @@ export function IPExpandedDetails({
                       downloadPercent={downloadPercent}
                       uploadPercent={uploadPercent}
                     />
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs tabular-nums">
                       <span className="text-blue-500">↓ {formatBytes(domain.totalDownload)}</span>
                       <span className="text-purple-500">↑ {formatBytes(domain.totalUpload)}</span>
                       <span className="inline-flex items-center gap-1 text-muted-foreground">

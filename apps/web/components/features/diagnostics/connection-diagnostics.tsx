@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { Activity, ArrowRight, Check, HeartPulse, RefreshCw, Search, Unplug } from "lucide-react";
+import { ArrowRight, Check, HeartPulse, RefreshCw, Search, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { DIAGNOSTIC_SERVICE_IDS, getDiagnosticConnectionStatus } from "@neko-master/shared";
 import type { DiagnosticProxy, DiagnosticServiceId } from "@neko-master/shared";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
+import { useDiagnosticTab } from "./use-diagnostic-tab";
 import { diagnosticKeys } from "@/lib/stats-query-keys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,6 @@ function selectedLeaf(name: string, proxies: Record<string, DiagnosticProxy>): s
 export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: number; autoRefresh: boolean }) {
   const t = useTranslations("diagnostics");
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState("connections");
   const [minutes, setMinutes] = useState(3);
   const [minutesInput, setMinutesInput] = useState("3");
   const [search, setSearch] = useState("");
@@ -52,14 +52,15 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
   const [focusedGroup, setFocusedGroup] = useState<string | null>(null);
   const [policyChoices, setPolicyChoices] = useState<string[]>([]);
   const validMinutes = /^[1-5]$/.test(minutesInput);
+  const proxies = useQuery({
+    queryKey: diagnosticKeys.proxies(backendId ?? 0), queryFn: () => api.getDiagnosticProxies(backendId!),
+    enabled: !!backendId, refetchInterval: autoRefresh ? 30_000 : false, retry: false,
+  });
+  const [tab, setTab] = useDiagnosticTab(proxies.data?.honkOutbounds ? ["nodes", "outbounds"] : ["nodes"]);
   const connections = useQuery({
     queryKey: diagnosticKeys.connections(backendId ?? 0, minutes, searchTerm(search), offset, service, outbound),
     queryFn: () => api.getDiagnosticConnections(backendId!, minutes, searchTerm(search), offset, service, outbound),
     enabled: !!backendId && tab === "connections", refetchInterval: autoRefresh ? 1000 : false, retry: false,
-  });
-  const proxies = useQuery({
-    queryKey: diagnosticKeys.proxies(backendId ?? 0), queryFn: () => api.getDiagnosticProxies(backendId!),
-    enabled: !!backendId, refetchInterval: autoRefresh ? 30_000 : false, retry: false,
   });
   const honkOutboundsQuery = useQuery({
     queryKey: diagnosticKeys.honkOutbounds(backendId ?? 0), queryFn: () => api.getHonkOutbounds(backendId!),
@@ -151,9 +152,8 @@ export function ConnectionDiagnostics({ backendId, autoRefresh }: { backendId?: 
   if (!backendId) return <Card><CardContent className="py-10 text-center text-muted-foreground">{t("noBackend")}</CardContent></Card>;
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Activity className="size-6" />{t("title")}</h2>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{t("description")}</p></div>
-      <Button variant="outline" disabled={connections.isFetching || proxies.isFetching} onClick={() => { void connections.refetch(); void proxies.refetch(); }}>
+      <p className="max-w-3xl text-sm text-muted-foreground">{t("description")}</p>
+      <Button variant="outline" disabled={connections.isFetching || proxies.isFetching} onClick={() => void queryClient.invalidateQueries({ queryKey: ["gateway-diagnostics"] })}>
         <RefreshCw className="size-4" />{t("refresh")}</Button>
     </div>
     {unsupported ? <Card><CardContent className="py-8 text-sm text-muted-foreground">{t("unsupported")}</CardContent></Card> : <Tabs value={tab} onValueChange={setTab}>

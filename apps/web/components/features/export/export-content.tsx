@@ -241,35 +241,27 @@ export function ExportContent({
   return (
     <div className="space-y-6">
       {/* Header card */}
-      <Card className="overflow-hidden">
-        <CardContent className="p-5 sm:p-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex min-w-0 flex-1 items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Download className="h-5 w-5" />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold">{t("title")}</h2>
+      <Card className="py-0">
+        <CardContent className="p-4 sm:p-5">
+          <div className="space-y-1">
                 <p className="max-w-xl text-sm text-muted-foreground">
                   {t("description")}
                 </p>
-                <p className="pt-1 text-xs text-muted-foreground/80">
+                <p className="pt-1 text-xs text-muted-foreground">
                   {t("selectedRange", {
                     start: formatBeijingDateTime(timeRange.start),
                     end: formatBeijingDateTime(timeRange.end),
                   })}
                 </p>
-                <p className="text-xs text-muted-foreground/80">
+                <p className="text-xs text-muted-foreground">
                   {exportRange ? t("currentRange", {
                     start: formatBeijingDateTime(exportRange.start),
                     end: formatBeijingDateTime(exportRange.end),
                   }) : t("noCompleteBuckets")}
                 </p>
                 {hourlyAlignment && <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">{t("hourAlignmentHint")}</p>}
-                <p className="text-xs text-muted-foreground/80">{t("timeZoneHint")}</p>
+                <p className="text-xs text-muted-foreground">{t("timeZoneHint")}</p>
                 <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">{t("rangeHint")}</p>
-              </div>
-            </div>
           </div>
 
           {lastExport && !historyDismissed && (
@@ -332,7 +324,7 @@ export function ExportContent({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         {/* Dataset selection */}
         <Card>
           <CardHeader className="pb-3">
@@ -383,11 +375,11 @@ export function ExportContent({
                         <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                         {t(`datasets.items.${id}.label`)}
                       </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                      <span className="mt-0.5 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         {t(`datasets.items.${id}.description`)}
                       </span>
                       {checked && (
-                        <span className="mt-1 block text-[11px] font-medium text-primary/80">
+                        <span className="mt-1 block text-xs font-medium text-primary/80">
                           {rowCounts[id] !== undefined
                             ? t("datasets.rowCount", { count: rowCounts[id] ?? 0 })
                             : t("datasets.loading")}
@@ -539,7 +531,7 @@ export function ExportContent({
             <TooltipProvider delayDuration={200}>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="block text-center text-[11px] text-muted-foreground">
+                  <span className="block text-center text-xs text-muted-foreground">
                     {noneSelected
                       ? t("emptySelection")
                       : !exportRange

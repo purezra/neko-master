@@ -19,11 +19,10 @@ export const NAV_LEAVES = [
 export type NavLeafId = (typeof NAV_LEAVES)[number]["id"];
 
 export const NAV_GROUPS = [
-  { id: "pinned", leaves: ["overview", "diagnostics", "devices", "domains", "rules", "errors"] },
-  { id: "traffic", leaves: ["domains", "ip", "regions", "comparison"] },
+  { id: "workspace", leaves: ["overview", "devices", "comparison", "export"] },
+  { id: "traffic", leaves: ["domains", "ip", "regions"] },
   { id: "routing", leaves: ["rules", "proxies"] },
   { id: "gateway", leaves: ["health", "diagnostics", "errors"] },
-  { id: "more", leaves: ["export"] },
 ] as const;
 
 export type NavGroupId = (typeof NAV_GROUPS)[number]["id"];
@@ -38,7 +37,7 @@ export function leafTarget(id: string): TabTarget {
   return resolveTab(id);
 }
 
-/** Same destination can sit in 常用 and in its own group. Both highlight. */
+/** Each dashboard destination has exactly one parent. */
 export function isLeafActive(id: string, active: TabTarget): boolean {
   const target = resolveTab(id);
   if (target.tab !== active.tab) return false;
@@ -48,11 +47,15 @@ export function isLeafActive(id: string, active: TabTarget): boolean {
   return true;
 }
 
-/** Group shown next to a search hit. Prefer the topical group over 常用. */
-export function leafGroupId(id: string): NavGroupId {
-  const topical = NAV_GROUPS.find(
-    (group) => group.id !== "pinned" && (group.leaves as readonly string[]).includes(id),
-  );
-  if (topical) return topical.id;
-  return "pinned";
+export function leafGroupId(id: NavLeafId): NavGroupId {
+  return NAV_GROUPS.find(group => group.leaves.some(leaf => leaf === id))!.id;
+}
+
+export function activeLeaf(target: TabTarget): NavLeafId {
+  switch (target.tab) {
+    case "flow": return target.flow ?? "domains";
+    case "routing": return target.routing ?? "rules";
+    case "gateway": return target.gateway ?? "health";
+    default: return target.tab;
+  }
 }

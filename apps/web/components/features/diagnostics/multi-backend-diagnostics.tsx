@@ -3,10 +3,12 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { Activity, ArrowRight, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { getDiagnosticConnectionStatus } from "@neko-master/shared";
 import type { DiagnosticConnection, HonkGroupDiagnostic, HonkProviderSnapshot, HonkUsageHistory, HonkUsageRow } from "@neko-master/shared";
 import { api, type Backend } from "@/lib/api";
+import { useDiagnosticTab } from "./use-diagnostic-tab";
+import { honkUsageWindow } from "@/lib/honk-usage-window";
 import { diagnosticKeys } from "@/lib/stats-query-keys";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -126,7 +128,7 @@ function MergedQuotaCards({ histories }: { histories: Array<{ backend: Backend; 
                 <h4 className="truncate text-base font-semibold">{provider}</h4>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   {routers.map(name => (
-                    <Badge key={name} variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">{name}</Badge>
+                    <Badge key={name} variant="secondary" className="h-5 px-1.5 text-xs font-normal">{name}</Badge>
                   ))}
                   <span className="text-xs text-muted-foreground">{t("quotaNodes", { count: latest.nodeCount })}</span>
                 </div>
@@ -154,7 +156,7 @@ function MergedQuotaCards({ histories }: { histories: Array<{ backend: Backend; 
                 <p className="mt-0.5 font-medium tabular-nums">{latest.totalBytes === null ? "—" : formatBytes(latest.totalBytes)}</p>
               </div>
             </div>
-            <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+            <p className="border-t border-border/60 pt-2 text-xs text-muted-foreground">
               {t("quotaExpires")}: {time(latest.expiresAt)}
             </p>
           </div>
@@ -447,13 +449,13 @@ function GroupAttributionPanel({
         {entries.map(({ backend, diagnostic }) => (
           <div key={backend.id} className="rounded-lg border border-border bg-card p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+              <Badge variant="secondary" className="h-5 px-1.5 text-xs font-normal">
                 {shortRouterName(backend.name)}
               </Badge>
               <span className="font-semibold">{group}</span>
               {diagnostic && <AttributionBadge value={diagnostic.attribution} />}
               {diagnostic?.provider && (
-                <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+                <Badge variant="outline" className="h-5 px-1.5 text-xs font-normal">
                   {t("provider")}: {diagnostic.provider}
                 </Badge>
               )}
@@ -543,7 +545,7 @@ function ConnectionRow({
               {connection.host || connection.destinationIP || t("unknownHost")}
               {connection.destinationPort && <span className="text-muted-foreground">:{connection.destinationPort}</span>}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {connection.network.toUpperCase()}
               {connection.process ? ` · ${connection.process}` : ""}
               {connection.host && connection.destinationIP ? ` · ${connection.destinationIP}` : ""}
@@ -563,7 +565,7 @@ function ConnectionRow({
           >
             {connection.sourceIP}
           </button>
-          <span className="text-[11px] text-muted-foreground">{shortRouterName(connection.backendName)}</span>
+          <span className="text-xs text-muted-foreground">{shortRouterName(connection.backendName)}</span>
         </div>
       </TableCell>
       <TableCell className="max-w-[260px] py-2">
@@ -573,7 +575,7 @@ function ConnectionRow({
               type="button"
               onClick={() => onPickGroup(policyGroup)}
               className={cn(
-                "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                "inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-medium transition-colors",
                 activeGroup === policyGroup
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-muted/40 hover:bg-muted",
@@ -584,7 +586,7 @@ function ConnectionRow({
             {exitNode && exitNode !== policyGroup && (
               <>
                 <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
-                <span className="max-w-[160px] truncate text-[11px] text-muted-foreground" title={exitNode}>
+                <span className="max-w-[160px] truncate text-xs text-muted-foreground" title={exitNode}>
                   {exitNode}
                 </span>
               </>
@@ -596,14 +598,14 @@ function ConnectionRow({
       </TableCell>
       <TableCell className="whitespace-nowrap py-2 text-right font-mono tabular-nums">
         <div className="text-foreground">↓ {formatBytes(connection.download)}</div>
-        <div className="text-[11px] text-muted-foreground">↑ {formatBytes(connection.upload)}</div>
+        <div className="text-xs text-muted-foreground">↑ {formatBytes(connection.upload)}</div>
       </TableCell>
       <TableCell className="max-w-[200px] py-2">
         <div className="flex flex-col gap-0.5">
           <Badge
             variant="secondary"
             className={cn(
-              "w-fit px-1.5 py-0 text-[10px]",
+              "w-fit px-1.5 py-0 text-xs",
               responseStatus === "responded"
                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                 : responseStatus === "rejected" || responseStatus === "suspectedTimeout" || responseStatus === "noResponse"
@@ -613,7 +615,7 @@ function ConnectionRow({
           >
             {t(`response.${responseStatus}`)}
           </Badge>
-          <span className="truncate text-[11px] text-muted-foreground" title={connection.rulePayload || connection.rule}>
+          <span className="truncate text-xs text-muted-foreground" title={connection.rulePayload || connection.rule}>
             {connection.rulePayload || connection.rule || "—"}
           </span>
         </div>
@@ -665,6 +667,7 @@ function AllBackendConnections({ backends, autoRefresh }: { backends: Backend[];
   });
 
   const all: LiveConnection[] = queries.flatMap((query, index) => {
+    if (query.isError) return [];
     const backend = backends[index];
     return (query.data?.connections ?? []).map(connection => ({
       ...connection,
@@ -902,7 +905,7 @@ function AllBackendConnections({ backends, autoRefresh }: { backends: Backend[];
 
       {waiting ? (
         <div className="h-64 animate-pulse rounded-xl bg-muted" aria-label={t("loading")} />
-      ) : !visible.length ? (
+      ) : failed.length === backends.length ? null : !visible.length ? (
         <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">{tm("noConnections")}</CardContent></Card>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -931,14 +934,14 @@ function AllBackendConnections({ backends, autoRefresh }: { backends: Backend[];
                           <div className="flex flex-wrap items-center gap-2">
                             {collapsed ? <ChevronRight className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
                             <span className={cn("font-semibold", groupBy === "device" && "font-mono")}>{section.label}</span>
-                            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">
+                            <Badge variant="outline" className="h-5 px-1.5 text-xs font-normal">
                               {tm("groupMeta", { active: section.active, total: section.rows.length })}
                             </Badge>
                             {[...section.routers].map(name => (
-                              <Badge key={name} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{name}</Badge>
+                              <Badge key={name} variant="secondary" className="h-5 px-1.5 text-xs font-normal">{name}</Badge>
                             ))}
                           </div>
-                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          <span className="font-mono text-xs tabular-nums text-muted-foreground">
                             ↓ {formatBytes(section.download)} · ↑ {formatBytes(section.upload)}
                           </span>
                         </div>
@@ -979,26 +982,22 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
   const tm = useTranslations("diagnostics.multi");
   const locale = useLocale();
   const [rangeKey, setRangeKey] = useState<RangeKey>("24");
-  const [anchor, setAnchor] = useState(() => Date.now());
   const [provider, setProvider] = useState("all");
   const [group, setGroup] = useState("all");
   const [usageView, setUsageView] = useState<"table" | "flow">("table");
   const [source, setSource] = useState<SourceFilter>("outboundGroups");
   const [diagnosticGroup, setDiagnosticGroup] = useState<string | null>(null);
-  const range = useMemo(() => ({
-    start: new Date(anchor - RANGE_HOURS[rangeKey] * 3_600_000).toISOString(),
-    end: new Date(anchor).toISOString(),
-  }), [anchor, rangeKey]);
+  const hours = RANGE_HOURS[rangeKey];
   const queries = useQueries({
     queries: backends.map(backend => ({
-      queryKey: diagnosticKeys.honkUsage(backend.id, range),
-      queryFn: () => api.getHonkUsage(backend.id, range),
+      queryKey: diagnosticKeys.honkUsageWindow(backend.id, hours),
+      queryFn: () => api.getHonkUsage(backend.id, honkUsageWindow(hours)),
       refetchInterval: autoRefresh ? 15_000 : false,
       retry: false,
     })),
   });
   const histories = backends.flatMap((backend, index) => {
-    const data = queries[index]?.data;
+    const data = queries[index]?.isError ? undefined : queries[index]?.data;
     return data ? [{ backend, data }] : [];
   });
   const providerOptions = useMemo(() => [...new Set(histories.flatMap(({ data }) => [
@@ -1041,7 +1040,6 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
   const failed = backends.filter((_, index) => queries[index]?.isError);
   const pending = queries.some(query => query.isPending && !query.data);
   const refresh = () => {
-    setAnchor(Date.now());
     queries.forEach(query => { if (!query.isFetching) void query.refetch(); });
   };
 
@@ -1085,7 +1083,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                     <button
                       key={option}
                       type="button"
-                      onClick={() => { setRangeKey(option); setAnchor(Date.now()); }}
+                      onClick={() => { setRangeKey(option); }}
                       aria-pressed={rangeKey === option}
                       className={cn(
                         "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -1134,7 +1132,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                       </div>
 
                       {item.byRouter.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
                           {item.byRouter.map(router => (
                             <Badge key={router.name} variant="secondary" className="h-5 px-1.5 font-normal tabular-nums">
                               {router.name}: {formatBytes(router.totalBytes)}
@@ -1276,7 +1274,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                                 </button>
                               ) : (row.group || "—")}
                             </TableCell>
-                            <TableCell><Badge variant="outline" className="text-[11px]">{t(kindLabelKey(row.kind))}</Badge></TableCell>
+                            <TableCell><Badge variant="outline" className="text-xs">{t(kindLabelKey(row.kind))}</Badge></TableCell>
                             <TableCell className="text-right tabular-nums">{formatBytes(row.upload)}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatBytes(row.download)}</TableCell>
                             <TableCell className="text-right font-medium tabular-nums">{formatBytes(row.totalBytes)}</TableCell>
@@ -1360,7 +1358,7 @@ function MultiHonkUsage({ backends, autoRefresh }: { backends: Backend[]; autoRe
                         {data.partialReasons.length > 0 && (
                           <div className="flex flex-wrap gap-1">
                             {data.partialReasons.map(reason => (
-                              <Badge key={reason} variant="outline" className="font-mono text-[10px]">{reason}</Badge>
+                              <Badge key={reason} variant="outline" className="font-mono text-xs">{reason}</Badge>
                             ))}
                           </div>
                         )}
@@ -1383,26 +1381,21 @@ export function MultiBackendDiagnostics({ backends, autoRefresh }: { backends: B
   const t = useTranslations("diagnostics");
   const tm = useTranslations("diagnostics.multi");
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState("connections");
   const honkBackends = backends.filter(backend => backend.type === "honk");
+  const [tab, setTab] = useDiagnosticTab(honkBackends.length ? ["usage"] : []);
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["gateway-diagnostics"] }); };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <Activity className="size-5" />{tm("title")}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{tm("description")}</p>
-        </div>
+        <p className="max-w-3xl text-sm text-muted-foreground">{tm("description")}</p>
         <Button variant="outline" size="sm" onClick={refresh}><RefreshCw className="size-3.5" />{t("refresh")}</Button>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        {honkBackends.length > 0 && <TabsList>
           <TabsTrigger value="connections">{tm("connectionsTab")}</TabsTrigger>
-          {honkBackends.length > 0 && <TabsTrigger value="usage">{tm("usageTab")}</TabsTrigger>}
-        </TabsList>
+          <TabsTrigger value="usage">{tm("usageTab")}</TabsTrigger>
+        </TabsList>}
         <TabsContent value="connections" className="mt-4">
           <AllBackendConnections backends={backends} autoRefresh={autoRefresh} />
         </TabsContent>

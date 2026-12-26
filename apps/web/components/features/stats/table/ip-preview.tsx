@@ -146,7 +146,7 @@ export function IPPreview({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               <div className="min-h-[70px] rounded-md border border-border/55 bg-card/70 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
-                <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <MapPin className="h-3 w-3" />
                   {locationLabel}
                 </p>
@@ -161,7 +161,7 @@ export function IPPreview({
               </div>
 
               <div className="min-h-[70px] rounded-md border border-border/55 bg-card/70 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
-                <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <Building2 className="h-3 w-3" />
                   {cityLabel}
                 </p>
@@ -169,7 +169,7 @@ export function IPPreview({
               </div>
 
               <div className="min-h-[70px] rounded-md border border-border/55 bg-card/70 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
-                <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <Network className="h-3 w-3" />
                   {asnLabel}
                 </p>
@@ -177,7 +177,7 @@ export function IPPreview({
               </div>
 
               <div className="min-h-[70px] rounded-md border border-border/55 bg-card/70 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
-                <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <Server className="h-3 w-3" />
                   {asOrganizationLabel}
                 </p>

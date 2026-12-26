@@ -17,6 +17,13 @@ describe("dashboard backend scope", () => {
     expect(resolveSelectedBackends(backends, parseBackendSelection("99")).map(({ id }) => id)).toEqual([3]);
   });
 
+  it("merges explicit offsets and fractional UTC keys without dropping timestamped rows", () => {
+    const points = ["2026-12-02T16:00:00+08:00", "2026-12-02T08:00:00.000", "2026-12-02 08:00:00"];
+    expect(mergeTrafficTrends(points.map(time => [{ time, upload: 1, download: 2 }]))).toEqual([
+      { time: "2026-12-02T08:00:00.000Z", upload: 3, download: 6 },
+    ]);
+  });
+
   it("adds totals and aligns UTC trend buckets before summing all sources", () => {
     expect(sumTraffic([
       { totalUpload: 1, totalDownload: 2, totalConnections: 3 },

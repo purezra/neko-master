@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api, type TimeRange } from "@/lib/api";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
 import { useStatsWebSocket } from "@/lib/websocket";
 import { getDomainsQueryKey } from "@/lib/stats-query-keys";
+import { StatsQueryError } from "@/components/features/stats/stats-query-error";
 import { QUERY_CONFIG } from "@/lib/query-config";
 import {
   type DomainSortKey,
@@ -38,6 +39,7 @@ type DomainsPageState = {
   data: DomainStats[];
   total: number;
   query: DomainsPageQueryState;
+  range?: TimeRange;
   backendId?: number;
 };
 
@@ -49,7 +51,7 @@ export function DomainsTable({
   onPageSizeChange,
 }: DomainsTableProps) {
   const t = useTranslations("domains");
-  const stableTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableTimeRange = useStableTimeRange(timeRange);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -108,15 +110,18 @@ export function DomainsTable({
             search: query.search || undefined,
           },
           backendId: activeBackendId,
+          range: stableTimeRange,
         });
       },
-      [activeBackendId],
+      [activeBackendId, stableTimeRange],
     ),
   });
 
   const wsDomainsPageMatchesCurrent =
     wsDomainsPage !== null &&
     wsDomainsPage.backendId === activeBackendId &&
+    wsDomainsPage.range?.start === stableTimeRange?.start &&
+    wsDomainsPage.range?.end === stableTimeRange?.end &&
     wsDomainsPage.query.offset === pageOffset &&
     wsDomainsPage.query.limit === pageSize &&
     (wsDomainsPage.query.sortBy || "totalDownload") === sortKey &&
@@ -160,7 +165,7 @@ export function DomainsTable({
     enabled:
       !!activeBackendId &&
       (!wsPageEnabled || wsPageStatus !== "connected" || !wsDomainsPageMatchesCurrent),
-    placeholderData: keepPreviousData,
+    refetchInterval: autoRefresh && wsPageStatus !== "connected" ? 5000 : false,
     staleTime: QUERY_CONFIG.STALE_TIME.LIST,
   });
 
@@ -182,6 +187,10 @@ export function DomainsTable({
     },
     [sortKey, sortOrder],
   );
+
+  if (!hasWsDomainsPage && domainsQuery.isError) {
+    return <StatsQueryError title={t("title")} onRetry={() => void domainsQuery.refetch()} />;
+  }
 
   return (
     <DomainStatsTable

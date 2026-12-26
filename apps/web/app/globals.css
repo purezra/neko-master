@@ -60,7 +60,7 @@
   --radius-4xl: calc(var(--radius) + 16px);
 
   /* UniFi Style Colors */
-  --color-unifi-blue: #0063ff;
+  --color-unifi-blue: #1554c7;
   --color-unifi-purple: #7b61ff;
   --color-unifi-cyan: #00c7ff;
   --color-unifi-green: #00d084;
@@ -77,38 +77,38 @@
   --card-foreground: #1a1d29;
   --popover: #ffffff;
   --popover-foreground: #1a1d29;
-  --primary: #0063ff;
+  --primary: #1554c7;
   --primary-foreground: #ffffff;
   --secondary: #e8ecf2;
   --secondary-foreground: #1a1d29;
   --muted: #e8ecf2;
-  --muted-foreground: #6b7280;
+  --muted-foreground: #536071;
   --accent: #e8ecf2;
   --accent-foreground: #1a1d29;
   --destructive: #ef4444;
   --border: #e2e8f0;
   --input: #e2e8f0;
-  --ring: #0063ff;
-  --chart-1: #0063ff;
+  --ring: #1554c7;
+  --chart-1: #1554c7;
   --chart-2: #7b61ff;
   --chart-3: #00c7ff;
   --chart-4: #00d084;
   --chart-5: #ff8c42;
   --sidebar: #ffffff;
   --sidebar-foreground: #1a1d29;
-  --sidebar-primary: #0063ff;
+  --sidebar-primary: #1554c7;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e8ecf2;
   --sidebar-accent-foreground: #1a1d29;
   --sidebar-border: #e2e8f0;
-  --sidebar-ring: #0063ff;
+  --sidebar-ring: #1554c7;
 
   /* Decorative tokens — overridden per palette below */
   --ambient-1: rgba(137, 180, 250, 0.1);
   --ambient-2: rgba(203, 166, 247, 0.07);
   --ambient-3: rgba(137, 220, 235, 0.05);
-  --glass-bg: rgba(24, 24, 37, 0.6);
-  --glass-border: rgba(205, 214, 244, 0.08);
+  --glass-bg: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(26, 29, 41, 0.12);
   --glass-inset: rgba(205, 214, 244, 0.05);
   --gradient-from: #89b4fa;
   --gradient-via: #cba6f7;
@@ -187,13 +187,13 @@
   --primary-foreground: #ffffff;
   --secondary: rgba(136, 57, 239, 0.1);
   --secondary-foreground: #4c4f69;
-  --muted: #ccd0da;
-  --muted-foreground: #6c6f85;
+  --muted: #e1e4ec;
+  --muted-foreground: #555970;
   --accent: rgba(136, 57, 239, 0.1);
   --accent-foreground: #4c4f69;
   --destructive: #d20f39;
-  --border: #ccd0da;
-  --input: #ccd0da;
+  --border: #e1e4ec;
+  --input: #e1e4ec;
   --ring: #8839ef;
   --chart-1: #1e66f5;
   --chart-2: #8839ef;
@@ -204,9 +204,9 @@
   --sidebar-foreground: #4c4f69;
   --sidebar-primary: #8839ef;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ccd0da;
+  --sidebar-accent: #e1e4ec;
   --sidebar-accent-foreground: #4c4f69;
-  --sidebar-border: #ccd0da;
+  --sidebar-border: #e1e4ec;
   --sidebar-ring: #8839ef;
 
   /* Decorative tokens */
@@ -242,13 +242,13 @@
   --lavender: #7287fd;
   --text: #4c4f69;
   --subtext1: #5c5f77;
-  --subtext0: #6c6f85;
+  --subtext0: #555970;
   --overlay2: #7c7f93;
   --overlay1: #8c8fa1;
   --overlay0: #9ca0b0;
   --surface2: #acb0be;
   --surface1: #bcc0cc;
-  --surface0: #ccd0da;
+  --surface0: #e1e4ec;
   --base: #eff1f5;
   --mantle: #e6e9ef;
   --crust: #dce0e8;
@@ -262,18 +262,18 @@
   --card-foreground: #383a42;
   --popover: #ffffff;
   --popover-foreground: #383a42;
-  --primary: #3a6ce0;
+  --primary: #295bc6;
   --primary-foreground: #ffffff;
   --secondary: rgba(64, 120, 242, 0.1);
   --secondary-foreground: #383a42;
   --muted: #eaeaeb;
-  --muted-foreground: #696c77;
+  --muted-foreground: #575d6b;
   --accent: rgba(64, 120, 242, 0.1);
   --accent-foreground: #383a42;
   --destructive: #e45649;
   --border: #eaeaeb;
   --input: #eaeaeb;
-  --ring: #3a6ce0;
+  --ring: #295bc6;
   --chart-1: #4078f2;
   --chart-2: #a626a4;
   --chart-3: #0997b3;
@@ -281,12 +281,12 @@
   --chart-5: #d75f00;
   --sidebar: #f4f4f5;
   --sidebar-foreground: #383a42;
-  --sidebar-primary: #3a6ce0;
+  --sidebar-primary: #295bc6;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #eaeaeb;
   --sidebar-accent-foreground: #383a42;
   --sidebar-border: #eaeaeb;
-  --sidebar-ring: #3a6ce0;
+  --sidebar-ring: #295bc6;
 
   /* Decorative tokens */
   --ambient-1: rgba(64, 120, 242, 0.07);
@@ -321,7 +321,7 @@
   --lavender: #8e7bd8;
   --text: #383a42;
   --subtext1: #4f525e;
-  --subtext0: #696c77;
+  --subtext0: #575d6b;
   --overlay2: #8b8d94;
   --overlay1: #a0a1a7;
   --overlay0: #b8b9be;
@@ -341,18 +341,18 @@
   --card-foreground: #4d636a;
   --popover: #fffaf0;
   --popover-foreground: #4d636a;
-  --primary: #2176b8;
+  --primary: #165d94;
   --primary-foreground: #ffffff;
   --secondary: rgba(38, 139, 210, 0.1);
   --secondary-foreground: #4d636a;
   --muted: #e6dfc9;
-  --muted-foreground: #657b83;
+  --muted-foreground: #455d65;
   --accent: rgba(38, 139, 210, 0.1);
   --accent-foreground: #4d636a;
   --destructive: #dc322f;
   --border: #e6dfc9;
   --input: #e6dfc9;
-  --ring: #2176b8;
+  --ring: #165d94;
   --chart-1: #268bd2;
   --chart-2: #2aa198;
   --chart-3: #b58900;
@@ -360,12 +360,12 @@
   --chart-5: #dc322f;
   --sidebar: #f7f1de;
   --sidebar-foreground: #4d636a;
-  --sidebar-primary: #2176b8;
+  --sidebar-primary: #165d94;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e6dfc9;
   --sidebar-accent-foreground: #4d636a;
   --sidebar-border: #e6dfc9;
-  --sidebar-ring: #2176b8;
+  --sidebar-ring: #165d94;
 
   /* Decorative tokens */
   --ambient-1: rgba(38, 139, 210, 0.07);
@@ -400,7 +400,7 @@
   --lavender: #6c71c4;
   --text: #4d636a;
   --subtext1: #586e75;
-  --subtext0: #657b83;
+  --subtext0: #455d65;
   --overlay2: #93a1a1;
   --overlay1: #a9b4b3;
   --overlay0: #c5cdcb;
@@ -425,7 +425,7 @@
   --secondary: rgba(144, 122, 169, 0.12);
   --secondary-foreground: #575279;
   --muted: #f2e9e1;
-  --muted-foreground: #797593;
+  --muted-foreground: #635a77;
   --accent: rgba(144, 122, 169, 0.12);
   --accent-foreground: #575279;
   --destructive: #b4637a;
@@ -479,7 +479,7 @@
   --lavender: #907aa9;
   --text: #575279;
   --subtext1: #6b6689;
-  --subtext0: #797593;
+  --subtext0: #635a77;
   --overlay2: #9893a5;
   --overlay1: #b0acbd;
   --overlay0: #cdc9d6;
@@ -662,7 +662,7 @@
   --secondary: rgba(202, 158, 230, 0.15);
   --secondary-foreground: #c6d0f5;
   --muted: #414559;
-  --muted-foreground: #a5adce;
+  --muted-foreground: #b8c0df;
   --accent: rgba(202, 158, 230, 0.15);
   --accent-foreground: #c6d0f5;
   --destructive: #e78284;
@@ -716,7 +716,7 @@
   --lavender: #babbf1;
   --text: #c6d0f5;
   --subtext1: #b5bfe2;
-  --subtext0: #a5adce;
+  --subtext0: #b8c0df;
   --overlay2: #949cbb;
   --overlay1: #838ba7;
   --overlay0: #737994;
@@ -805,6 +805,954 @@
   --base: #282a36;
   --mantle: #21222c;
   --crust: #191a21;
+}
+
+/* Lagoon (light) */
+[data-theme="lagoon-light"] {
+  --background: #eff7f8;
+  --foreground: #123343;
+  --card: #f9fdfe;
+  --card-foreground: #123343;
+  --popover: #f9fdfe;
+  --popover-foreground: #123343;
+  --primary: #006e70;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #006e70 9%, transparent);
+  --secondary-foreground: #123343;
+  --muted: #dcebed;
+  --muted-foreground: #45616e;
+  --accent: color-mix(in srgb, #006e70 9%, transparent);
+  --accent-foreground: #123343;
+  --destructive: #bc3047;
+  --border: #dcebed;
+  --input: #dcebed;
+  --ring: #006e70;
+  --chart-1: #006e70;
+  --chart-2: #145eb1;
+  --chart-3: #b45216;
+  --chart-4: #7541ae;
+  --chart-5: #2055ad;
+  --sidebar: #f9fdfe;
+  --sidebar-foreground: #123343;
+  --sidebar-primary: #006e70;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dcebed;
+  --sidebar-accent-foreground: #123343;
+  --sidebar-border: #dcebed;
+  --sidebar-ring: #006e70;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #006e70 5%, transparent);
+  --ambient-2: color-mix(in srgb, #145eb1 5%, transparent);
+  --ambient-3: color-mix(in srgb, #b45216 5%, transparent);
+  --glass-bg: color-mix(in srgb, #f9fdfe 92%, transparent);
+  --glass-border: color-mix(in srgb, #123343 12%, transparent);
+  --glass-inset: color-mix(in srgb, #123343 4%, transparent);
+  --gradient-from: #006e70;
+  --gradient-via: #145eb1;
+  --gradient-to: #b45216;
+  --glow-primary: color-mix(in srgb, #006e70 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #006e70 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #145eb1 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #45616e 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #45616e 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ae6761;
+  --flamingo: #b45058;
+  --pink: #b13273;
+  --mauve: #7541ae;
+  --red: #bc3047;
+  --maroon: #ac4351;
+  --peach: #b45216;
+  --yellow: #966508;
+  --green: #22763e;
+  --teal: #006e70;
+  --sky: #07738c;
+  --sapphire: #145eb1;
+  --blue: #2055ad;
+  --lavender: #6350bd;
+  --text: #123343;
+  --subtext1: #2f5060;
+  --subtext0: #45616e;
+  --overlay2: #607983;
+  --overlay1: #859da6;
+  --overlay0: #a4bac3;
+  --surface2: #b7cdd2;
+  --surface1: #c8dfe2;
+  --surface0: #dcebed;
+  --base: #eff7f8;
+  --mantle: #f9fdfe;
+  --crust: #ffffff;
+}
+
+/* Lagoon (dark) */
+[data-theme="lagoon-dark"] {
+  --background: #102635;
+  --foreground: #e0f3f7;
+  --card: #0b1b28;
+  --card-foreground: #e0f3f7;
+  --popover: #0b1b28;
+  --popover-foreground: #e0f3f7;
+  --primary: #56dfcf;
+  --primary-foreground: #061622;
+  --secondary: color-mix(in srgb, #56dfcf 14%, transparent);
+  --secondary-foreground: #e0f3f7;
+  --muted: #203848;
+  --muted-foreground: #a4c1ce;
+  --accent: color-mix(in srgb, #56dfcf 14%, transparent);
+  --accent-foreground: #e0f3f7;
+  --destructive: #ff8896;
+  --border: #203848;
+  --input: #203848;
+  --ring: #56dfcf;
+  --chart-1: #56dfcf;
+  --chart-2: #7abefa;
+  --chart-3: #ffad72;
+  --chart-4: #c6a4ff;
+  --chart-5: #86adff;
+  --sidebar: #0b1b28;
+  --sidebar-foreground: #e0f3f7;
+  --sidebar-primary: #56dfcf;
+  --sidebar-primary-foreground: #061622;
+  --sidebar-accent: #203848;
+  --sidebar-accent-foreground: #e0f3f7;
+  --sidebar-border: #203848;
+  --sidebar-ring: #56dfcf;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #56dfcf 5%, transparent);
+  --ambient-2: color-mix(in srgb, #7abefa 5%, transparent);
+  --ambient-3: color-mix(in srgb, #ffad72 5%, transparent);
+  --glass-bg: color-mix(in srgb, #0b1b28 92%, transparent);
+  --glass-border: color-mix(in srgb, #e0f3f7 12%, transparent);
+  --glass-inset: color-mix(in srgb, #e0f3f7 4%, transparent);
+  --gradient-from: #56dfcf;
+  --gradient-via: #7abefa;
+  --gradient-to: #ffad72;
+  --glow-primary: color-mix(in srgb, #56dfcf 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #56dfcf 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #7abefa 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #a4c1ce 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #a4c1ce 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ffbdac;
+  --flamingo: #f79898;
+  --pink: #ff94bd;
+  --mauve: #c6a4ff;
+  --red: #ff8896;
+  --maroon: #ff9b8b;
+  --peach: #ffad72;
+  --yellow: #f5ce72;
+  --green: #86d795;
+  --teal: #56dfcf;
+  --sky: #60c9eb;
+  --sapphire: #7abefa;
+  --blue: #86adff;
+  --lavender: #a9a3ff;
+  --text: #e0f3f7;
+  --subtext1: #bed4df;
+  --subtext0: #a4c1ce;
+  --overlay2: #8aabb8;
+  --overlay1: #6d8c9c;
+  --overlay0: #527182;
+  --surface2: #3c5969;
+  --surface1: #2b4859;
+  --surface0: #203848;
+  --base: #102635;
+  --mantle: #0b1b28;
+  --crust: #061622;
+}
+
+/* Grove (light) */
+[data-theme="grove-light"] {
+  --background: #f2f7f0;
+  --foreground: #1c332b;
+  --card: #fbfdf9;
+  --card-foreground: #1c332b;
+  --popover: #fbfdf9;
+  --popover-foreground: #1c332b;
+  --primary: #206342;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #206342 9%, transparent);
+  --secondary-foreground: #1c332b;
+  --muted: #e1ebe1;
+  --muted-foreground: #496459;
+  --accent: color-mix(in srgb, #206342 9%, transparent);
+  --accent-foreground: #1c332b;
+  --destructive: #b9304a;
+  --border: #e1ebe1;
+  --input: #e1ebe1;
+  --ring: #206342;
+  --chart-1: #206342;
+  --chart-2: #b45416;
+  --chart-3: #365dab;
+  --chart-4: #7e51ad;
+  --chart-5: #116f93;
+  --sidebar: #fbfdf9;
+  --sidebar-foreground: #1c332b;
+  --sidebar-primary: #206342;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e1ebe1;
+  --sidebar-accent-foreground: #1c332b;
+  --sidebar-border: #e1ebe1;
+  --sidebar-ring: #206342;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #206342 5%, transparent);
+  --ambient-2: color-mix(in srgb, #b45416 5%, transparent);
+  --ambient-3: color-mix(in srgb, #365dab 5%, transparent);
+  --glass-bg: color-mix(in srgb, #fbfdf9 92%, transparent);
+  --glass-border: color-mix(in srgb, #1c332b 12%, transparent);
+  --glass-inset: color-mix(in srgb, #1c332b 4%, transparent);
+  --gradient-from: #206342;
+  --gradient-via: #b45416;
+  --gradient-to: #365dab;
+  --glow-primary: color-mix(in srgb, #206342 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #206342 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #b45416 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #496459 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #496459 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ab5052;
+  --flamingo: #bd526b;
+  --pink: #9f3a70;
+  --mauve: #7e51ad;
+  --red: #b9304a;
+  --maroon: #ac4840;
+  --peach: #b45416;
+  --yellow: #956012;
+  --green: #206342;
+  --teal: #087576;
+  --sky: #116f93;
+  --sapphire: #2066a9;
+  --blue: #365dab;
+  --lavender: #5b56b4;
+  --text: #1c332b;
+  --subtext1: #355347;
+  --subtext0: #496459;
+  --overlay2: #637c70;
+  --overlay1: #869f90;
+  --overlay0: #a7bcaf;
+  --surface2: #bdcebf;
+  --surface1: #d0dfd2;
+  --surface0: #e1ebe1;
+  --base: #f2f7f0;
+  --mantle: #fbfdf9;
+  --crust: #fffffe;
+}
+
+/* Grove (dark) */
+[data-theme="grove-dark"] {
+  --background: #172921;
+  --foreground: #e5f2e8;
+  --card: #10201b;
+  --card-foreground: #e5f2e8;
+  --popover: #10201b;
+  --popover-foreground: #e5f2e8;
+  --primary: #91e2a8;
+  --primary-foreground: #0b1713;
+  --secondary: color-mix(in srgb, #91e2a8 14%, transparent);
+  --secondary-foreground: #e5f2e8;
+  --muted: #233b30;
+  --muted-foreground: #a4bfaf;
+  --accent: color-mix(in srgb, #91e2a8 14%, transparent);
+  --accent-foreground: #e5f2e8;
+  --destructive: #ff8591;
+  --border: #233b30;
+  --input: #233b30;
+  --ring: #91e2a8;
+  --chart-1: #91e2a8;
+  --chart-2: #fcb478;
+  --chart-3: #98b5ff;
+  --chart-4: #d6a1f3;
+  --chart-5: #75cfe5;
+  --sidebar: #10201b;
+  --sidebar-foreground: #e5f2e8;
+  --sidebar-primary: #91e2a8;
+  --sidebar-primary-foreground: #0b1713;
+  --sidebar-accent: #233b30;
+  --sidebar-accent-foreground: #e5f2e8;
+  --sidebar-border: #233b30;
+  --sidebar-ring: #91e2a8;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #91e2a8 5%, transparent);
+  --ambient-2: color-mix(in srgb, #fcb478 5%, transparent);
+  --ambient-3: color-mix(in srgb, #98b5ff 5%, transparent);
+  --glass-bg: color-mix(in srgb, #10201b 92%, transparent);
+  --glass-border: color-mix(in srgb, #e5f2e8 12%, transparent);
+  --glass-inset: color-mix(in srgb, #e5f2e8 4%, transparent);
+  --gradient-from: #91e2a8;
+  --gradient-via: #fcb478;
+  --gradient-to: #98b5ff;
+  --glow-primary: color-mix(in srgb, #91e2a8 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #91e2a8 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #fcb478 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #a4bfaf 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #a4bfaf 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ffc8b5;
+  --flamingo: #f99e97;
+  --pink: #f398bc;
+  --mauve: #d6a1f3;
+  --red: #ff8591;
+  --maroon: #f49387;
+  --peach: #fcb478;
+  --yellow: #eed279;
+  --green: #91e2a8;
+  --teal: #61dcc4;
+  --sky: #75cfe5;
+  --sapphire: #7cbafb;
+  --blue: #98b5ff;
+  --lavender: #b6a2fa;
+  --text: #e5f2e8;
+  --subtext1: #c1daca;
+  --subtext0: #a4bfaf;
+  --overlay2: #829f8e;
+  --overlay1: #668475;
+  --overlay0: #506c5d;
+  --surface2: #395847;
+  --surface1: #2c463c;
+  --surface0: #233b30;
+  --base: #172921;
+  --mantle: #10201b;
+  --crust: #0b1713;
+}
+
+/* Terracotta (light) */
+[data-theme="terracotta-light"] {
+  --background: #faf5ed;
+  --foreground: #372820;
+  --card: #fffbf6;
+  --card-foreground: #372820;
+  --popover: #fffbf6;
+  --popover-foreground: #372820;
+  --primary: #9e4323;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #9e4323 9%, transparent);
+  --secondary-foreground: #372820;
+  --muted: #f0e5da;
+  --muted-foreground: #69564c;
+  --accent: color-mix(in srgb, #9e4323 9%, transparent);
+  --accent-foreground: #372820;
+  --destructive: #bc3047;
+  --border: #f0e5da;
+  --input: #f0e5da;
+  --ring: #9e4323;
+  --chart-1: #9e4323;
+  --chart-2: #116c68;
+  --chart-3: #795298;
+  --chart-4: #906512;
+  --chart-5: #335eaa;
+  --sidebar: #fffbf6;
+  --sidebar-foreground: #372820;
+  --sidebar-primary: #9e4323;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0e5da;
+  --sidebar-accent-foreground: #372820;
+  --sidebar-border: #f0e5da;
+  --sidebar-ring: #9e4323;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #9e4323 5%, transparent);
+  --ambient-2: color-mix(in srgb, #116c68 5%, transparent);
+  --ambient-3: color-mix(in srgb, #795298 5%, transparent);
+  --glass-bg: color-mix(in srgb, #fffbf6 92%, transparent);
+  --glass-border: color-mix(in srgb, #372820 12%, transparent);
+  --glass-inset: color-mix(in srgb, #372820 4%, transparent);
+  --gradient-from: #9e4323;
+  --gradient-via: #116c68;
+  --gradient-to: #795298;
+  --glow-primary: color-mix(in srgb, #9e4323 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #9e4323 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #116c68 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #69564c 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #69564c 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #a14a35;
+  --flamingo: #ad4135;
+  --pink: #a3396c;
+  --mauve: #795298;
+  --red: #bc3047;
+  --maroon: #993a4a;
+  --peach: #9e4323;
+  --yellow: #906512;
+  --green: #507026;
+  --teal: #116c68;
+  --sky: #176b89;
+  --sapphire: #1967aa;
+  --blue: #335eaa;
+  --lavender: #6054b1;
+  --text: #372820;
+  --subtext1: #59433b;
+  --subtext0: #69564c;
+  --overlay2: #846c5f;
+  --overlay1: #a28d80;
+  --overlay0: #bfa89a;
+  --surface2: #d6c2b4;
+  --surface1: #e5d3c5;
+  --surface0: #f0e5da;
+  --base: #faf5ed;
+  --mantle: #fffbf6;
+  --crust: #ffffff;
+}
+
+/* Terracotta (dark) */
+[data-theme="terracotta-dark"] {
+  --background: #261e1c;
+  --foreground: #fbecdf;
+  --card: #1d1716;
+  --card-foreground: #fbecdf;
+  --popover: #1d1716;
+  --popover-foreground: #fbecdf;
+  --primary: #ffaf83;
+  --primary-foreground: #160f0e;
+  --secondary: color-mix(in srgb, #ffaf83 14%, transparent);
+  --secondary-foreground: #fbecdf;
+  --muted: #392e29;
+  --muted-foreground: #c9b4a9;
+  --accent: color-mix(in srgb, #ffaf83 14%, transparent);
+  --accent-foreground: #fbecdf;
+  --destructive: #ff8b91;
+  --border: #392e29;
+  --input: #392e29;
+  --ring: #ffaf83;
+  --chart-1: #ffaf83;
+  --chart-2: #76d3c8;
+  --chart-3: #d7aaf8;
+  --chart-4: #e7ca77;
+  --chart-5: #9bb8ff;
+  --sidebar: #1d1716;
+  --sidebar-foreground: #fbecdf;
+  --sidebar-primary: #ffaf83;
+  --sidebar-primary-foreground: #160f0e;
+  --sidebar-accent: #392e29;
+  --sidebar-accent-foreground: #fbecdf;
+  --sidebar-border: #392e29;
+  --sidebar-ring: #ffaf83;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #ffaf83 5%, transparent);
+  --ambient-2: color-mix(in srgb, #76d3c8 5%, transparent);
+  --ambient-3: color-mix(in srgb, #d7aaf8 5%, transparent);
+  --glass-bg: color-mix(in srgb, #1d1716 92%, transparent);
+  --glass-border: color-mix(in srgb, #fbecdf 12%, transparent);
+  --glass-inset: color-mix(in srgb, #fbecdf 4%, transparent);
+  --gradient-from: #ffaf83;
+  --gradient-via: #76d3c8;
+  --gradient-to: #d7aaf8;
+  --glow-primary: color-mix(in srgb, #ffaf83 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #ffaf83 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #76d3c8 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #c9b4a9 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #c9b4a9 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ffcab5;
+  --flamingo: #fba587;
+  --pink: #f198bd;
+  --mauve: #d7aaf8;
+  --red: #ff8b91;
+  --maroon: #f38c85;
+  --peach: #ffaf83;
+  --yellow: #e7ca77;
+  --green: #b8d788;
+  --teal: #76d3c8;
+  --sky: #87d1ec;
+  --sapphire: #82bffa;
+  --blue: #9bb8ff;
+  --lavender: #b5a7f3;
+  --text: #fbecdf;
+  --subtext1: #e2cbbd;
+  --subtext0: #c9b4a9;
+  --overlay2: #a88e80;
+  --overlay1: #896f62;
+  --overlay0: #70574a;
+  --surface2: #5b463d;
+  --surface1: #473830;
+  --surface0: #392e29;
+  --base: #261e1c;
+  --mantle: #1d1716;
+  --crust: #160f0e;
+}
+
+/* One Dark (dark) */
+[data-theme="one-dark"] {
+  --background: #252a33;
+  --foreground: #e3e7ee;
+  --card: #1e222a;
+  --card-foreground: #e3e7ee;
+  --popover: #1e222a;
+  --popover-foreground: #e3e7ee;
+  --primary: #79bbff;
+  --primary-foreground: #171b22;
+  --secondary: color-mix(in srgb, #79bbff 14%, transparent);
+  --secondary-foreground: #e3e7ee;
+  --muted: #333a46;
+  --muted-foreground: #adb6c7;
+  --accent: color-mix(in srgb, #79bbff 14%, transparent);
+  --accent-foreground: #e3e7ee;
+  --destructive: #f37a89;
+  --border: #333a46;
+  --input: #333a46;
+  --ring: #79bbff;
+  --chart-1: #79bbff;
+  --chart-2: #c69af5;
+  --chart-3: #56cfc5;
+  --chart-4: #99cf87;
+  --chart-5: #62c7e6;
+  --sidebar: #1e222a;
+  --sidebar-foreground: #e3e7ee;
+  --sidebar-primary: #79bbff;
+  --sidebar-primary-foreground: #171b22;
+  --sidebar-accent: #333a46;
+  --sidebar-accent-foreground: #e3e7ee;
+  --sidebar-border: #333a46;
+  --sidebar-ring: #79bbff;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #79bbff 5%, transparent);
+  --ambient-2: color-mix(in srgb, #c69af5 5%, transparent);
+  --ambient-3: color-mix(in srgb, #56cfc5 5%, transparent);
+  --glass-bg: color-mix(in srgb, #1e222a 92%, transparent);
+  --glass-border: color-mix(in srgb, #e3e7ee 12%, transparent);
+  --glass-inset: color-mix(in srgb, #e3e7ee 4%, transparent);
+  --gradient-from: #79bbff;
+  --gradient-via: #c69af5;
+  --gradient-to: #56cfc5;
+  --glow-primary: color-mix(in srgb, #79bbff 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #79bbff 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #c69af5 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #adb6c7 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #adb6c7 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #edb49b;
+  --flamingo: #eb908d;
+  --pink: #f58aad;
+  --mauve: #c69af5;
+  --red: #f37a89;
+  --maroon: #eb8791;
+  --peach: #eda667;
+  --yellow: #e5c07b;
+  --green: #99cf87;
+  --teal: #56cfc5;
+  --sky: #62c7e6;
+  --sapphire: #61afef;
+  --blue: #79bbff;
+  --lavender: #a5a3ff;
+  --text: #e3e7ee;
+  --subtext1: #c5ccdc;
+  --subtext0: #adb6c7;
+  --overlay2: #909bad;
+  --overlay1: #768197;
+  --overlay0: #606a7c;
+  --surface2: #4b5464;
+  --surface1: #3f4654;
+  --surface0: #333a46;
+  --base: #252a33;
+  --mantle: #1e222a;
+  --crust: #171b22;
+}
+
+/* Solarized Dark (dark) */
+[data-theme="solarized-dark"] {
+  --background: #002b36;
+  --foreground: #e7eddf;
+  --card: #00212b;
+  --card-foreground: #e7eddf;
+  --popover: #00212b;
+  --popover-foreground: #e7eddf;
+  --primary: #67bdeb;
+  --primary-foreground: #001921;
+  --secondary: color-mix(in srgb, #67bdeb 14%, transparent);
+  --secondary-foreground: #e7eddf;
+  --muted: #103b47;
+  --muted-foreground: #9fb9ba;
+  --accent: color-mix(in srgb, #67bdeb 14%, transparent);
+  --accent-foreground: #e7eddf;
+  --destructive: #ff8276;
+  --border: #103b47;
+  --input: #103b47;
+  --ring: #67bdeb;
+  --chart-1: #67bdeb;
+  --chart-2: #51ccc2;
+  --chart-3: #e3b941;
+  --chart-4: #adca57;
+  --chart-5: #b29bf9;
+  --sidebar: #00212b;
+  --sidebar-foreground: #e7eddf;
+  --sidebar-primary: #67bdeb;
+  --sidebar-primary-foreground: #001921;
+  --sidebar-accent: #103b47;
+  --sidebar-accent-foreground: #e7eddf;
+  --sidebar-border: #103b47;
+  --sidebar-ring: #67bdeb;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #67bdeb 5%, transparent);
+  --ambient-2: color-mix(in srgb, #51ccc2 5%, transparent);
+  --ambient-3: color-mix(in srgb, #e3b941 5%, transparent);
+  --glass-bg: color-mix(in srgb, #00212b 92%, transparent);
+  --glass-border: color-mix(in srgb, #e7eddf 12%, transparent);
+  --glass-inset: color-mix(in srgb, #e7eddf 4%, transparent);
+  --gradient-from: #67bdeb;
+  --gradient-via: #51ccc2;
+  --gradient-to: #e3b941;
+  --glow-primary: color-mix(in srgb, #67bdeb 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #67bdeb 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #51ccc2 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #9fb9ba 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #9fb9ba 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #e4ae86;
+  --flamingo: #ff927b;
+  --pink: #e783af;
+  --mauve: #b29bf9;
+  --red: #ff8276;
+  --maroon: #f59689;
+  --peach: #f69965;
+  --yellow: #e3b941;
+  --green: #adca57;
+  --teal: #51ccc2;
+  --sky: #64cfe6;
+  --sapphire: #36b9d1;
+  --blue: #67bdeb;
+  --lavender: #9b9be7;
+  --text: #e7eddf;
+  --subtext1: #bfced0;
+  --subtext0: #9fb9ba;
+  --overlay2: #819fa4;
+  --overlay1: #698995;
+  --overlay0: #537882;
+  --surface2: #37626c;
+  --surface1: #244e5b;
+  --surface0: #103b47;
+  --base: #002b36;
+  --mantle: #00212b;
+  --crust: #001921;
+}
+
+/* Rosé Pine (dark) */
+[data-theme="rose-pine"] {
+  --background: #191724;
+  --foreground: #e0def4;
+  --card: #1f1d2e;
+  --card-foreground: #e0def4;
+  --popover: #1f1d2e;
+  --popover-foreground: #e0def4;
+  --primary: #9ccfd8;
+  --primary-foreground: #13111f;
+  --secondary: color-mix(in srgb, #9ccfd8 14%, transparent);
+  --secondary-foreground: #e0def4;
+  --muted: #2c293f;
+  --muted-foreground: #b3aecb;
+  --accent: color-mix(in srgb, #9ccfd8 14%, transparent);
+  --accent-foreground: #e0def4;
+  --destructive: #eb6f92;
+  --border: #2c293f;
+  --input: #2c293f;
+  --ring: #9ccfd8;
+  --chart-1: #9ccfd8;
+  --chart-2: #c4a7e7;
+  --chart-3: #f6c177;
+  --chart-4: #eb9fba;
+  --chart-5: #9ccfd8;
+  --sidebar: #1f1d2e;
+  --sidebar-foreground: #e0def4;
+  --sidebar-primary: #9ccfd8;
+  --sidebar-primary-foreground: #13111f;
+  --sidebar-accent: #2c293f;
+  --sidebar-accent-foreground: #e0def4;
+  --sidebar-border: #2c293f;
+  --sidebar-ring: #9ccfd8;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #9ccfd8 5%, transparent);
+  --ambient-2: color-mix(in srgb, #c4a7e7 5%, transparent);
+  --ambient-3: color-mix(in srgb, #f6c177 5%, transparent);
+  --glass-bg: color-mix(in srgb, #1f1d2e 92%, transparent);
+  --glass-border: color-mix(in srgb, #e0def4 12%, transparent);
+  --glass-inset: color-mix(in srgb, #e0def4 4%, transparent);
+  --gradient-from: #9ccfd8;
+  --gradient-via: #c4a7e7;
+  --gradient-to: #f6c177;
+  --glow-primary: color-mix(in srgb, #9ccfd8 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #9ccfd8 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #c4a7e7 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #b3aecb 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #b3aecb 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #f2c8b5;
+  --flamingo: #ebbcac;
+  --pink: #eb9fba;
+  --mauve: #c4a7e7;
+  --red: #eb6f92;
+  --maroon: #f38795;
+  --peach: #f2b39c;
+  --yellow: #f6c177;
+  --green: #95cdad;
+  --teal: #83c9c5;
+  --sky: #9ccfd8;
+  --sapphire: #76bccc;
+  --blue: #9ccfd8;
+  --lavender: #b1b1ee;
+  --text: #e0def4;
+  --subtext1: #cccae1;
+  --subtext0: #b3aecb;
+  --overlay2: #908caa;
+  --overlay1: #797593;
+  --overlay0: #615d77;
+  --surface2: #47445d;
+  --surface1: #353347;
+  --surface0: #2c293f;
+  --base: #191724;
+  --mantle: #1f1d2e;
+  --crust: #13111f;
+}
+
+/* Macchiato Light (light) */
+[data-theme="macchiato-light"] {
+  --background: #f2f4fa;
+  --foreground: #313958;
+  --card: #fafbff;
+  --card-foreground: #313958;
+  --popover: #fafbff;
+  --popover-foreground: #313958;
+  --primary: #7541ae;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #7541ae 9%, transparent);
+  --secondary-foreground: #313958;
+  --muted: #e4e8f2;
+  --muted-foreground: #545e77;
+  --accent: color-mix(in srgb, #7541ae 9%, transparent);
+  --accent-foreground: #313958;
+  --destructive: #bc3047;
+  --border: #e4e8f2;
+  --input: #e4e8f2;
+  --ring: #7541ae;
+  --chart-1: #2055ad;
+  --chart-2: #7541ae;
+  --chart-3: #07738c;
+  --chart-4: #22763e;
+  --chart-5: #b45216;
+  --sidebar: #fafbff;
+  --sidebar-foreground: #313958;
+  --sidebar-primary: #7541ae;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e4e8f2;
+  --sidebar-accent-foreground: #313958;
+  --sidebar-border: #e4e8f2;
+  --sidebar-ring: #7541ae;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #2055ad 5%, transparent);
+  --ambient-2: color-mix(in srgb, #7541ae 5%, transparent);
+  --ambient-3: color-mix(in srgb, #07738c 5%, transparent);
+  --glass-bg: color-mix(in srgb, #fafbff 92%, transparent);
+  --glass-border: color-mix(in srgb, #313958 12%, transparent);
+  --glass-inset: color-mix(in srgb, #313958 4%, transparent);
+  --gradient-from: #2055ad;
+  --gradient-via: #7541ae;
+  --gradient-to: #07738c;
+  --glow-primary: color-mix(in srgb, #7541ae 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #7541ae 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #7541ae 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #545e77 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #545e77 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ae6761;
+  --flamingo: #b45058;
+  --pink: #b13273;
+  --mauve: #7541ae;
+  --red: #bc3047;
+  --maroon: #ac4351;
+  --peach: #b45216;
+  --yellow: #966508;
+  --green: #22763e;
+  --teal: #006e70;
+  --sky: #07738c;
+  --sapphire: #145eb1;
+  --blue: #2055ad;
+  --lavender: #6350bd;
+  --text: #313958;
+  --subtext1: #475074;
+  --subtext0: #545e77;
+  --overlay2: #74809f;
+  --overlay1: #8b95ad;
+  --overlay0: #a7aec2;
+  --surface2: #c0c6d8;
+  --surface1: #d0d7e3;
+  --surface0: #e4e8f2;
+  --base: #f2f4fa;
+  --mantle: #fafbff;
+  --crust: #ffffff;
+}
+
+/* Frappé Light (light) */
+[data-theme="frappe-light"] {
+  --background: #f6f7fb;
+  --foreground: #30364b;
+  --card: #fbfbff;
+  --card-foreground: #30364b;
+  --popover: #fbfbff;
+  --popover-foreground: #30364b;
+  --primary: #7e51ad;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #7e51ad 9%, transparent);
+  --secondary-foreground: #30364b;
+  --muted: #e8eaf0;
+  --muted-foreground: #555d75;
+  --accent: color-mix(in srgb, #7e51ad 9%, transparent);
+  --accent-foreground: #30364b;
+  --destructive: #b9304a;
+  --border: #e8eaf0;
+  --input: #e8eaf0;
+  --ring: #7e51ad;
+  --chart-1: #365dab;
+  --chart-2: #7e51ad;
+  --chart-3: #116f93;
+  --chart-4: #206342;
+  --chart-5: #b45416;
+  --sidebar: #fbfbff;
+  --sidebar-foreground: #30364b;
+  --sidebar-primary: #7e51ad;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8eaf0;
+  --sidebar-accent-foreground: #30364b;
+  --sidebar-border: #e8eaf0;
+  --sidebar-ring: #7e51ad;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #365dab 5%, transparent);
+  --ambient-2: color-mix(in srgb, #7e51ad 5%, transparent);
+  --ambient-3: color-mix(in srgb, #116f93 5%, transparent);
+  --glass-bg: color-mix(in srgb, #fbfbff 92%, transparent);
+  --glass-border: color-mix(in srgb, #30364b 12%, transparent);
+  --glass-inset: color-mix(in srgb, #30364b 4%, transparent);
+  --gradient-from: #365dab;
+  --gradient-via: #7e51ad;
+  --gradient-to: #116f93;
+  --glow-primary: color-mix(in srgb, #7e51ad 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #7e51ad 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #7e51ad 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #555d75 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #555d75 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #ab5052;
+  --flamingo: #bd526b;
+  --pink: #9f3a70;
+  --mauve: #7e51ad;
+  --red: #b9304a;
+  --maroon: #ac4840;
+  --peach: #b45416;
+  --yellow: #956012;
+  --green: #206342;
+  --teal: #087576;
+  --sky: #116f93;
+  --sapphire: #2066a9;
+  --blue: #365dab;
+  --lavender: #5b56b4;
+  --text: #30364b;
+  --subtext1: #474e69;
+  --subtext0: #555d75;
+  --overlay2: #717a98;
+  --overlay1: #8c93ac;
+  --overlay0: #a8afc1;
+  --surface2: #c3c9d7;
+  --surface1: #d6dbe8;
+  --surface0: #e8eaf0;
+  --base: #f6f7fb;
+  --mantle: #fbfbff;
+  --crust: #ffffff;
+}
+
+/* Dracula Light (light) */
+[data-theme="dracula-light"] {
+  --background: #faf7fe;
+  --foreground: #302d42;
+  --card: #fdfaff;
+  --card-foreground: #302d42;
+  --popover: #fdfaff;
+  --popover-foreground: #302d42;
+  --primary: #a52b70;
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, #a52b70 9%, transparent);
+  --secondary-foreground: #302d42;
+  --muted: #ece7f3;
+  --muted-foreground: #605670;
+  --accent: color-mix(in srgb, #a52b70 9%, transparent);
+  --accent-foreground: #302d42;
+  --destructive: #b72c46;
+  --border: #ece7f3;
+  --input: #ece7f3;
+  --ring: #a52b70;
+  --chart-1: #086985;
+  --chart-2: #703db3;
+  --chart-3: #257241;
+  --chart-4: #ad500e;
+  --chart-5: #a52b70;
+  --sidebar: #fdfaff;
+  --sidebar-foreground: #302d42;
+  --sidebar-primary: #a52b70;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ece7f3;
+  --sidebar-accent-foreground: #302d42;
+  --sidebar-border: #ece7f3;
+  --sidebar-ring: #a52b70;
+
+  /* Decorative tokens */
+  --ambient-1: color-mix(in srgb, #086985 5%, transparent);
+  --ambient-2: color-mix(in srgb, #703db3 5%, transparent);
+  --ambient-3: color-mix(in srgb, #257241 5%, transparent);
+  --glass-bg: color-mix(in srgb, #fdfaff 92%, transparent);
+  --glass-border: color-mix(in srgb, #302d42 12%, transparent);
+  --glass-inset: color-mix(in srgb, #302d42 4%, transparent);
+  --gradient-from: #086985;
+  --gradient-via: #703db3;
+  --gradient-to: #257241;
+  --glow-primary: color-mix(in srgb, #a52b70 25%, transparent);
+  --glow-primary-strong: color-mix(in srgb, #a52b70 45%, transparent);
+  --glow-secondary: color-mix(in srgb, #703db3 25%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, #605670 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, #605670 55%, transparent);
+
+  /* Full 26-slot palette — accents first, then Text → Crust */
+  --rosewater: #a74d43;
+  --flamingo: #b64440;
+  --pink: #a52b70;
+  --mauve: #703db3;
+  --red: #b72c46;
+  --maroon: #aa3c54;
+  --peach: #ad500e;
+  --yellow: #916012;
+  --green: #257241;
+  --teal: #006960;
+  --sky: #086985;
+  --sapphire: #1361ac;
+  --blue: #2657b2;
+  --lavender: #544dbc;
+  --text: #302d42;
+  --subtext1: #4f486c;
+  --subtext0: #605670;
+  --overlay2: #796e8b;
+  --overlay1: #958ba7;
+  --overlay0: #b3acc1;
+  --surface2: #ccc6dc;
+  --surface1: #ddd7ea;
+  --surface0: #ece7f3;
+  --base: #faf7fe;
+  --mantle: #fdfaff;
+  --crust: #ffffff;
 }
 
 @layer base {
@@ -1018,4 +1966,63 @@
 
 .animate-progress-indeterminate {
   animation: progress-indeterminate 1.5s ease-in-out infinite;
+}
+
+/* Use the available card width, including when the navigation rail is open. */
+[data-slot="table-container"]:has(> .record-table) {
+  container: records / inline-size;
+}
+
+@container records (width < 84rem) {
+  .device-records { display: block; --record-mode: cards; }
+}
+
+@container records (width < 52rem) {
+  .backend-records { display: block; --record-mode: cards; }
+}
+
+@container style(--record-mode: cards) {
+  .record-table colgroup { display: none; }
+  .record-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .record-table tbody {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  }
+  .record-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 0.75rem;
+    padding: 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .record-table td[data-label] {
+    display: block;
+    padding: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .record-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    margin-bottom: 0.125rem;
+  }
+  .backend-records td:not(.tabular-nums),
+  .device-records td:is(:nth-child(6), :last-child) {
+    grid-column: 1 / -1;
+  }
 }

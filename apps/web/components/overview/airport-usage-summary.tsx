@@ -45,7 +45,7 @@ function SummaryMetric({
         <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", tone)}>
           <Icon className="size-3.5" />
         </span>
-        <span className="truncate text-[11px] font-medium tracking-wide">{label}</span>
+        <span className="truncate text-xs font-medium tracking-wide">{label}</span>
       </div>
       <p
         className="mt-2.5 truncate text-lg font-semibold leading-none tabular-nums"
@@ -53,7 +53,7 @@ function SummaryMetric({
       >
         {formatBytes(bucket.totalBytes)}
       </p>
-      <p className="mt-1.5 truncate text-[11px] tabular-nums text-muted-foreground" title={sub}>{sub}</p>
+      <p className="mt-1.5 truncate text-xs tabular-nums text-muted-foreground" title={sub}>{sub}</p>
     </div>
   );
 }

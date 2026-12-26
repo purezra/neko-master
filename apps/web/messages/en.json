@@ -5,6 +5,7 @@
     "description": "Gateway traffic visualization, connection diagnostics and proxy policy management"
   },
   "nav": {
+    "location": "Current location",
     "overview": "Overview",
     "comparison": "Compare",
     "flow": "Flow",
@@ -16,7 +17,7 @@
     "showcaseMode": "Showcase Mode",
     "more": "More",
     "groups": {
-      "pinned": "Pinned",
+      "workspace": "Workspace",
       "traffic": "Traffic",
       "routing": "Routing",
       "gateway": "Gateway",
@@ -37,7 +38,7 @@
       "export": "Export Data"
     },
     "search": {
-      "shortcut": "Search pages",
+      "shortcut": "Search",
       "title": "Search pages",
       "description": "Jump to a view. Recent searches stay here so the next visit is one click.",
       "placeholder": "Try domains, errors, proxies",
@@ -715,13 +716,16 @@
     "system": "System",
     "palettes": {
       "title": "Color themes",
-      "mocha": "Catppuccin Mocha",
-      "macchiato": "Catppuccin Macchiato",
-      "frappe": "Catppuccin Frappé",
-      "latte": "Catppuccin Latte",
-      "oneLight": "Atom One Light",
-      "solarizedLight": "Solarized Light",
-      "rosePineDawn": "Rosé Pine Dawn",
+      "classic": "Classic",
+      "lagoon": "Lagoon",
+      "grove": "Grove",
+      "terracotta": "Terracotta",
+      "catppuccin": "Catppuccin",
+      "one": "Atom One",
+      "solarized": "Solarized",
+      "rosePine": "Rosé Pine",
+      "macchiato": "Macchiato",
+      "frappe": "Frappé",
       "dracula": "Dracula"
     },
     "modeDark": "Dark",
@@ -1399,6 +1403,7 @@
     "exportFailed": "Export failed. Please try again later."
   },
   "hourlyPolicyGroups": {
+    "partialError": "Failed to load {count} backend(s). The chart only includes successful responses.",
     "title": "24h Hourly Policy Group Breakdown",
     "subtitle": "Top 5 policy groups per hour over the past 24 hours (hover a bar for exact shares; click a legend chip to highlight)",
     "modeBytes": "Traffic",

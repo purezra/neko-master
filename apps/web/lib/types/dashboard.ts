@@ -10,6 +10,8 @@ export type TimePreset =
   | "today"
   | "custom";
 
+export type DeviceViewId = "overview" | "details";
+
 export type BackendStatus = "healthy" | "unhealthy" | "unknown";
 
 /**

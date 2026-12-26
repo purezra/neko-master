@@ -1,24 +1,22 @@
 import rawPalettes from "./theme-palettes.json";
 
-/**
- * Color themes.
- *
- * Every palette ships the full 26-slot semantic palette (14 accents +
- * Text/Subtext/Overlay/Surface/Base/Mantle/Crust) so each theme maps to the
- * app's semantic tokens the same way. Four palettes are light and four are
- * dark — a monitoring panel is easier on the eyes with a light option that is
- * not stark white. `app/globals.css` holds the matching `[data-theme="..."]`
- * blocks — regenerate them with `node scripts/gen-theme-css.mjs`.
- */
-export type ThemePaletteId =
-  | "latte"
-  | "one-light"
-  | "solarized-light"
-  | "rose-pine-dawn"
-  | "mocha"
-  | "macchiato"
-  | "frappe"
-  | "dracula";
+/** Regenerate CSS with node scripts/gen-theme-css.mjs after changing the palette data. */
+export const THEME_FAMILIES = [
+  { id: "classic", light: "light", dark: "dark" },
+  { id: "lagoon", light: "lagoon-light", dark: "lagoon-dark" },
+  { id: "grove", light: "grove-light", dark: "grove-dark" },
+  { id: "terracotta", light: "terracotta-light", dark: "terracotta-dark" },
+  { id: "catppuccin", light: "latte", dark: "mocha" },
+  { id: "one", light: "one-light", dark: "one-dark" },
+  { id: "solarized", light: "solarized-light", dark: "solarized-dark" },
+  { id: "rosePine", light: "rose-pine-dawn", dark: "rose-pine" },
+  { id: "macchiato", light: "macchiato-light", dark: "macchiato" },
+  { id: "frappe", light: "frappe-light", dark: "frappe" },
+  { id: "dracula", light: "dracula-light", dark: "dracula" },
+] as const;
+
+export type ThemeFamily = (typeof THEME_FAMILIES)[number];
+export type ThemePaletteId = ThemeFamily["light" | "dark"];
 
 export type ThemeMode = "light" | "dark";
 
@@ -35,24 +33,23 @@ export const THEME_PALETTES = rawPalettes.palettes as ThemePalette[];
 
 export const THEME_PALETTE_IDS = THEME_PALETTES.map((p) => p.id);
 
-/**
- * i18n key under the `theme` namespace for each palette. Palette ids are not
- * valid next-intl paths (`one-light` would resolve to `palettes.one.light`), so
- * both theme menus look the key up here instead of interpolating the id.
- */
-const PALETTE_LABEL_KEYS: Record<ThemePaletteId, string> = {
-  latte: "palettes.latte",
-  "one-light": "palettes.oneLight",
-  "solarized-light": "palettes.solarizedLight",
-  "rose-pine-dawn": "palettes.rosePineDawn",
-  mocha: "palettes.mocha",
-  macchiato: "palettes.macchiato",
-  frappe: "palettes.frappe",
-  dracula: "palettes.dracula",
-};
+export type ThemePreference = ThemeMode | "system";
+
+export function themeValue(family: ThemeFamily, mode: ThemePreference): string {
+  if (mode !== "system") return family[mode];
+  return family.id === "classic" ? "system" : `${family.id}-system`;
+}
+
+export function themeSelection(value?: string): { family: ThemeFamily; mode: ThemePreference } {
+  const family = THEME_FAMILIES.find(item =>
+    item.light === value || item.dark === value || themeValue(item, "system") === value,
+  ) ?? THEME_FAMILIES[0];
+  const mode = value === family.light ? "light" : value === family.dark ? "dark" : "system";
+  return { family, mode };
+}
 
 export function getThemePaletteLabelKey(id: string): string {
-  return PALETTE_LABEL_KEYS[id as ThemePaletteId] ?? id;
+  return `palettes.${themeSelection(id).family.id}`;
 }
 
 export const DEFAULT_DARK_THEME: ThemePaletteId = "mocha";
@@ -63,7 +60,7 @@ export const DEFAULT_DARK_THEME: ThemePaletteId = "mocha";
  * it, which this synthetic palette provides.
  */
 export const CLASSIC_LIGHT_PALETTE: ThemePalette = {
-  id: "light" as ThemePaletteId,
+  id: "light",
   name: "UniFi Light",
   mode: "light",
   accent: "blue",
@@ -84,7 +81,7 @@ export const CLASSIC_LIGHT_PALETTE: ThemePalette = {
     lavender: "#8b5cf6",
     text: "#1a1d29",
     subtext1: "#374151",
-    subtext0: "#6b7280",
+    subtext0: "#536071",
     overlay2: "#9ca3af",
     overlay1: "#cbd5e1",
     overlay0: "#e2e8f0",
@@ -122,13 +119,9 @@ export function resolveThemePalette(
   theme: string | undefined,
   systemTheme: string | undefined,
 ): ThemePalette {
-  if (isThemePaletteId(theme)) return getThemePalette(theme);
-  if (theme === "light") return CLASSIC_LIGHT_PALETTE;
-  if (theme === "dark") return getThemePalette(DEFAULT_DARK_THEME);
-  // Plain "system" follows the OS mode with the matching default palette.
-  return systemTheme === "light"
-    ? CLASSIC_LIGHT_PALETTE
-    : getThemePalette(DEFAULT_DARK_THEME);
+  const { family, mode } = themeSelection(theme);
+  const effective = mode === "system" ? (systemTheme === "light" ? "light" : "dark") : mode;
+  return getThemePalette(family[effective]);
 }
 
 /** Page background used for the browser `theme-color` meta tag. */

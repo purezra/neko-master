@@ -1,6 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
+import { useTranslations } from "next-intl";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,87 +12,87 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTranslations } from "next-intl";
 import { useThemePalette } from "@/lib/hooks/use-theme-palette";
 import {
+  getThemePalette,
   getThemePaletteLabelKey,
-  THEME_PALETTES,
+  THEME_FAMILIES,
+  themeSelection,
+  themeValue,
 } from "@/lib/theme-palettes";
 import { cn } from "@/lib/utils";
 
+const MODES = [
+  { id: "light", icon: Sun },
+  { id: "dark", icon: Moon },
+  { id: "system", icon: Monitor },
+] as const;
 
-export function ThemeToggle() {
+export function ThemeMenuItems() {
   const { theme, setTheme } = useTheme();
-  const { palette, isDark } = useThemePalette();
+  const { family, mode } = themeSelection(theme);
+  const { isDark } = useThemePalette();
   const t = useTranslations("theme");
 
   return (
+    <>
+      <DropdownMenuLabel className="flex items-center gap-2 text-sm">
+        <Palette className="size-4" />{t("palettes.title")}
+      </DropdownMenuLabel>
+      <div className="mx-1 flex rounded-lg bg-muted p-1">
+        {MODES.map(({ id, icon: Icon }) => (
+          <DropdownMenuItem
+            key={id}
+            role="menuitemradio"
+            aria-checked={mode === id}
+            onSelect={event => {
+              event.preventDefault();
+              setTheme(themeValue(family, id));
+            }}
+            className={cn("min-h-9 flex-1 justify-center gap-1 rounded-md px-1 text-xs font-medium",
+              mode === id && "bg-card shadow-xs")}>
+            <Icon className="size-4" />{t(id)}
+          </DropdownMenuItem>
+        ))}
+      </div>
+      <DropdownMenuSeparator />
+      {THEME_FAMILIES.map(item => {
+        const active = item.id === family.id;
+        const preview = getThemePalette(isDark ? item.dark : item.light);
+        return (
+          <DropdownMenuItem
+            key={item.id}
+            role="menuitemradio"
+            aria-checked={active}
+            onSelect={() => setTheme(themeValue(item, mode))}
+            className={cn("min-h-10 gap-3 rounded-lg px-3", active && "bg-primary/10 font-medium")}>
+            <span aria-hidden className="flex shrink-0 -space-x-1">
+              {[preview.colors.base, ...preview.chart.slice(0, 3)].map((color, index) => (
+                <span key={index} className="size-4 rounded-full border border-popover ring-1 ring-foreground/10"
+                  style={{ backgroundColor: color }} />
+              ))}
+            </span>
+            {t(getThemePaletteLabelKey(item.light))}
+            {active && <Check className="ml-auto size-4" />}
+          </DropdownMenuItem>
+        );
+      })}
+    </>
+  );
+}
+
+export function ThemeToggle() {
+  const { isDark } = useThemePalette();
+  const t = useTranslations("theme");
+  return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 rounded-full hover:bg-secondary"
-          aria-label={t("toggle")}>
-          {isDark ? (
-            <Moon className="h-4 w-4" />
-          ) : (
-            <Sun className="h-4 w-4" />
-          )}
+        <Button variant="ghost" size="icon" className="size-9 rounded-full hover:bg-secondary" aria-label={t("toggle")}>
+          {isDark ? <Moon className="size-4" /> : <Sun className="size-4" />}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          <Sun className="mr-2 h-4 w-4 text-amber-500" />
-          {t("light")}
-          {theme === "light" && <Check className="ml-auto h-4 w-4" />}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          <Moon className="mr-2 h-4 w-4 text-indigo-500" />
-          {t("dark")}
-          {theme === "dark" && <Check className="ml-auto h-4 w-4" />}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          <Monitor className="mr-2 h-4 w-4 text-slate-500" />
-          {t("system")}
-          {theme === "system" && <Check className="ml-auto h-4 w-4" />}
-        </DropdownMenuItem>
-
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Palette className="h-3.5 w-3.5" />
-          {t("palettes.title")}
-        </DropdownMenuLabel>
-        {THEME_PALETTES.map((item) => {
-          const active = palette.id === item.id;
-          return (
-            <DropdownMenuItem
-              key={item.id}
-              onClick={() => setTheme(item.id)}
-              className={cn("gap-2", active && "bg-muted")}>
-              <span className="flex shrink-0 -space-x-1">
-                <span
-                  className="h-4 w-4 rounded-full border border-black/10 dark:border-white/20"
-                  style={{ backgroundColor: item.colors.base }}
-                />
-                <span
-                  className="h-4 w-4 rounded-full border border-black/10 dark:border-white/20"
-                  style={{ backgroundColor: item.colors[item.accent] }}
-                />
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {t(getThemePaletteLabelKey(item.id))}
-              </span>
-              {active ? (
-                <Check className="h-4 w-4 shrink-0" />
-              ) : (
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  {item.mode === "dark" ? t("modeDark") : t("modeLight")}
-                </span>
-              )}
-            </DropdownMenuItem>
-          );
-        })}
+      <DropdownMenuContent align="end" className="w-72 rounded-xl p-2">
+        <ThemeMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>
   );

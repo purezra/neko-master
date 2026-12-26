@@ -1,3 +1,4 @@
+import { parseApiTimestamp } from "@/lib/utils";
 import type { TrafficTrendPoint } from "@neko-master/shared";
 
 export interface TrafficTotals {
@@ -18,8 +19,7 @@ export function mergeTrafficTrends(series: readonly TrafficTrendPoint[][]): Traf
   const buckets = new Map<number, TrafficTrendPoint>();
   for (const points of series) {
     for (const point of points) {
-      const utc = point.time.replace(" ", "T");
-      const time = Date.parse(utc.endsWith("Z") ? utc : `${utc}Z`);
+      const time = parseApiTimestamp(point.time).getTime();
       if (!Number.isFinite(time)) continue;
       const bucket = buckets.get(time);
       if (bucket) {

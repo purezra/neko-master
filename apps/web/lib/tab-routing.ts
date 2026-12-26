@@ -1,4 +1,5 @@
 import type {
+  DeviceViewId,
   FlowView,
   GatewayView,
   RoutingView,
@@ -7,6 +8,7 @@ import type {
 
 export interface TabTarget {
   tab: TabId;
+  device?: DeviceViewId;
   flow?: FlowView;
   routing?: RoutingView;
   gateway?: GatewayView;
@@ -62,6 +64,9 @@ export function resolveTab(id: string | null | undefined): TabTarget {
 /** Narrow a raw `?view=` value to the sub-view union of the given tab. */
 export function resolveSubView(target: TabTarget, view: string | null): TabTarget {
   if (!view) return target;
+  if (target.tab === "devices" && view === "details") {
+    return { ...target, device: view };
+  }
   if (target.tab === "flow" && FLOW_VIEWS.includes(view)) {
     return { ...target, flow: view as FlowView };
   }
@@ -78,7 +83,11 @@ export function resolveSubView(target: TabTarget, view: string | null): TabTarge
 export function buildTabQuery(target: TabTarget): string {
   const params = new URLSearchParams();
   params.set(TAB_QUERY_PARAM, target.tab);
-  const view = target.flow ?? target.routing ?? target.gateway;
+  const view = target.tab === "flow" ? target.flow
+    : target.tab === "routing" ? target.routing
+    : target.tab === "gateway" ? target.gateway
+    : target.tab === "devices" && target.device === "details" ? target.device
+    : undefined;
   if (view) params.set(VIEW_QUERY_PARAM, view);
   return params.toString();
 }

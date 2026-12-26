@@ -218,7 +218,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
   if (data.nodeType === "proxy") {
     return (
       <div className="relative" style={wrapStyle}>
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-semibold tracking-wider z-10 shadow-sm">
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-xs font-semibold tracking-wider z-10 shadow-sm">
           PROXY
         </div>
         <div className="relative px-5 py-3.5 rounded-xl border border-emerald-400/50 bg-gradient-to-br from-emerald-50 to-teal-50/50 dark:from-emerald-500/15 dark:to-emerald-500/5 min-w-[170px] shadow-md shadow-emerald-500/10 ring-1 ring-emerald-500/10">
@@ -239,7 +239,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
               {data.name}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="flex items-center gap-3 text-xs">
             <span className="text-emerald-600 dark:text-emerald-400">
               ↓ {formatBytes(data.totalDownload)}
             </span>
@@ -269,7 +269,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
               {data.name}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="text-blue-500">
               ↓ {formatBytes(data.totalDownload)}
             </span>
@@ -277,7 +277,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
               ↑ {formatBytes(data.totalUpload)}
             </span>
           </div>
-          <div className="absolute -top-2.5 -right-2.5 px-1.5 py-0.5 rounded-full bg-violet-500 text-white text-[10px] font-medium shadow-sm">
+          <div className="absolute -top-2.5 -right-2.5 px-1.5 py-0.5 rounded-full bg-violet-500 text-white text-xs font-medium shadow-sm">
             {formatNumber(data.totalConnections)}
           </div>
           <Handle
@@ -294,7 +294,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
   if (data.nodeType === "direct") {
     return (
       <div className="relative" style={wrapStyle}>
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-orange-500 text-white text-[9px] font-semibold tracking-wider z-10 shadow-sm">
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-orange-500 text-white text-xs font-semibold tracking-wider z-10 shadow-sm">
           DIRECT
         </div>
         <div className="relative px-5 py-3.5 rounded-xl border border-orange-400/50 bg-gradient-to-br from-orange-50 to-amber-50/50 dark:from-orange-500/15 dark:to-orange-500/5 min-w-[170px] shadow-md shadow-orange-500/10 ring-1 ring-orange-500/10">
@@ -315,7 +315,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
               {data.name}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="flex items-center gap-3 text-xs">
             <span className="text-orange-600 dark:text-orange-400">
               ↓ {formatBytes(data.totalDownload)}
             </span>
@@ -349,7 +349,7 @@ const MergedChainNodeComponent = memo(function MergedChainNodeComponent({
             {data.name}
           </span>
         </div>
-        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="text-blue-500">
             ↓ {formatBytes(data.totalDownload)}
           </span>
@@ -943,7 +943,7 @@ function RuleChainFlowContent({
 }: UnifiedRuleChainFlowProps) {
   const t = useTranslations("rules");
   // Round timeRange to the minute so WS/HTTP only re-fires on minute boundaries
-  const stableRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableRange = useStableTimeRange(timeRange);
   const [data, setData] = useState<AllChainFlowData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

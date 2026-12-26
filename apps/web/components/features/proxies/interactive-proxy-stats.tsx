@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { BarChart3, Link2, Waypoints } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -71,32 +71,10 @@ function renderCustomBarLabel(props: import("recharts").LabelProps) {
   const { x, y, width, value, height } = props;
   if (typeof x !== "number" || typeof y !== "number" || typeof width !== "number" || typeof height !== "number") return <></>;
   return (
-    <text x={x + width + 6} y={y + height / 2} fill="currentColor" fontSize={11} dominantBaseline="central" textAnchor="start" style={{ fontVariantNumeric: "tabular-nums" }}>
+    <text x={x + width + 6} y={y + height / 2} fill="currentColor" fontSize={12} dominantBaseline="central" textAnchor="start" style={{ fontVariantNumeric: "tabular-nums" }}>
       {formatBytes(Number(value) || 0, 0)}
     </text>
   );
-}
-
-// Hook to detect container width for responsive chart items
-function useContainerWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0);
-  
-  useEffect(() => {
-    if (!ref.current) return;
-    
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setWidth(entry.contentRect.width);
-      }
-    });
-    
-    observer.observe(ref.current);
-    setWidth(ref.current.getBoundingClientRect().width);
-    
-    return () => observer.disconnect();
-  }, [ref]);
-  
-  return width;
 }
 
 export function InteractiveProxyStats({
@@ -111,7 +89,7 @@ export function InteractiveProxyStats({
   const domainsT = useTranslations("domains");
   const backendT = useTranslations("dashboard");
   const queryClient = useQueryClient();
-  const stableTimeRange = useStableTimeRange(timeRange, { roundToMinute: true });
+  const stableTimeRange = useStableTimeRange(timeRange);
   const detailTimeRange = stableTimeRange;
   const isWindows = useIsWindows();
 
@@ -120,6 +98,7 @@ export function InteractiveProxyStats({
     limit: 50,
     range: stableTimeRange,
     enabled: !data && !!activeBackendId,
+    autoRefresh,
   });
   
   const proxyData = useMemo(() => data ?? listData ?? [], [data, listData]);
@@ -128,19 +107,16 @@ export function InteractiveProxyStats({
   const [proxyChoice, setSelectedProxy] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("domains");
   const [detailPageSize, setDetailPageSize] = useState<PageSize>(10);
-  const [showDomainBarLabels, setShowDomainBarLabels] = useState(true);
-  
-  // Ref for TOP DOMAINS card to detect container width
-  const topDomainsCardRef = useRef<HTMLDivElement>(null);
-  const topDomainsWidth = useContainerWidth(topDomainsCardRef);
+  const [domainsCard, setDomainsCard] = useState<HTMLDivElement | null>(null);
+  const [topDomainsWidth, setTopDomainsWidth] = useState(0);
+  const showDomainBarLabels = topDomainsWidth >= 380;
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 640px)");
-    const update = () => setShowDomainBarLabels(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+    if (!domainsCard) return;
+    const observer = new ResizeObserver(([entry]) => setTopDomainsWidth(entry.contentRect.width));
+    observer.observe(domainsCard);
+    return () => observer.disconnect();
+  }, [domainsCard]);
 
   const chartData = useMemo(() => {
     if (!proxyData) return [];
@@ -225,7 +201,7 @@ export function InteractiveProxyStats({
   const domainChartData = useMemo(() => {
     // Show more items in wide container (single column layout)
     const itemCount = topDomainsWidth >= 500 ? 15 : 10;
-    const maxNameLength = topDomainsWidth >= 500 ? 35 : 25;
+    const maxNameLength = topDomainsWidth >= 500 ? 24 : 14;
     return [...proxyDomains]
       .sort((a, b) => (b.totalDownload + b.totalUpload) - (a.totalDownload + a.totalUpload))
       .slice(0, itemCount)
@@ -325,7 +301,7 @@ export function InteractiveProxyStats({
                   return (
                     <button key={item.rawName} onClick={() => handleProxyClick(item.rawName)} className={cn("w-full p-2.5 rounded-xl border text-left transition-all duration-200 overflow-hidden", isSelected ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border/50 bg-card/50 hover:bg-card hover:border-primary/30")}>
                       <div className="flex items-center gap-2 mb-1.5 min-w-0">
-                        <span className={cn("w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0", badgeColor)}>{item.rank + 1}</span>
+                        <span className={cn("w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0", badgeColor)}>{item.rank + 1}</span>
                         <span className={cn("flex-1 text-sm font-medium truncate min-w-0", isWindows && "emoji-flag-font")} title={rawDisplayName}>
                           {rawDisplayName}
                         </span>
@@ -354,14 +330,14 @@ export function InteractiveProxyStats({
         </Card>
 
         {/* Top Domains Chart */}
-        <Card className="min-w-0 md:col-span-2 xl:col-span-5" ref={topDomainsCardRef}>
+        <Card className="min-w-0 md:col-span-2 xl:col-span-5" ref={setDomainsCard}>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2"><BarChart3 className="h-4 w-4" />{domainsT("title")}</CardTitle>
               {selectedProxyData && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="inline-flex min-w-0 max-w-[55%] items-center gap-1.5 text-xs text-muted-foreground">
                   <CountryFlag country={selectedProxyData.countryCode} className="h-3.5 w-5" />
-                  <span>{selectedProxyData.name}</span>
+                  <span className="truncate" title={selectedProxyData.name}>{selectedProxyData.name}</span>
                 </span>
               )}
             </div>
@@ -375,11 +351,11 @@ export function InteractiveProxyStats({
                 <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{domainEmptyHint}</p>
               </div>
             ) : (
-              <div className="h-[280px] w-full">
+              <div className="h-[280px] w-full min-w-0 overflow-clip">
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                   <BarChart data={domainChartData} layout="vertical" margin={{ left: 0, right: showDomainBarLabels ? 70 : 10, top: 5, bottom: 5 }}>
                     <XAxis type="number" hide />
-                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                    <YAxis type="category" dataKey="name" width={topDomainsWidth >= 500 ? 188 : 112} tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
                     <RechartsTooltip content={({ active, payload }) => {
                       if (active && payload && payload.length) {
                         const item = payload[0].payload;

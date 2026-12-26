@@ -37,6 +37,13 @@ describe("tab-routing", () => {
     expect(resolveSubView(flow, null)).toEqual(flow);
   });
 
+  it("restores device detail links and ignores inactive subviews", () => {
+    const target = resolveSubView(resolveTab("devices"), "details");
+    expect(buildTabQuery({ ...target, flow: "ip", gateway: "health" })).toBe("tab=devices&view=details");
+    expect(buildTabQuery({ ...target, tab: "overview" })).toBe("tab=overview");
+    expect(resolveSubView(resolveTab("devices"), "ip")).toEqual({ tab: "devices" });
+  });
+
   it("round-trips the current selection through the query string", () => {
     expect(buildTabQuery({ tab: "routing", routing: "proxies" })).toBe(
       "tab=routing&view=proxies",

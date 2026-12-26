@@ -136,7 +136,7 @@ export const TopDomainsSimple = React.memo(function TopDomainsSimple({
             >
               <div className="flex items-center gap-2 mb-1.5">
                 <span className={cn(
-                  "w-5 h-5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0",
+                  "w-5 h-5 rounded-md text-xs font-bold flex items-center justify-center shrink-0",
                   badgeColor
                 )}>
                   {index + 1}
@@ -157,7 +157,7 @@ export const TopDomainsSimple = React.memo(function TopDomainsSimple({
                         target.style.display = "none";
                         const parent = target.parentElement;
                         if (parent) {
-                          parent.innerHTML = `<span class="text-[9px] font-bold text-muted-foreground">${getInitials(domain.domain)}</span>`;
+                          parent.innerHTML = `<span class="text-xs font-bold text-muted-foreground">${getInitials(domain.domain)}</span>`;
                         }
                       }}
                     />
@@ -259,14 +259,5 @@ export const TopDomainsSimple = React.memo(function TopDomainsSimple({
         </Button>
       </div>
     </div>
-  );
-}, (prev, next) => {
-  return (
-    JSON.stringify(prev.domains) === JSON.stringify(next.domains) &&
-    prev.sortBy === next.sortBy &&
-      prev.isLoading === next.isLoading &&
-      prev.onSelect === next.onSelect &&
-      prev.onSortChange === next.onSortChange &&
-      prev.onViewAll === next.onViewAll
   );
 });
