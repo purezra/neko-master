@@ -33,20 +33,22 @@ sh -n setup.sh
 ### 1) Main product (Docker)
 
 ```bash
-git tag vX.Y.Z
-git push origin vX.Y.Z
+jj tag set vX.Y.Z -r main
+jj git push --bookmark main --tag vX.Y.Z
 ```
 
 Expected result:
 
 - Docker workflow runs
-- Docker Hub / GHCR updated
+- GHCR manifest contains linux/amd64 and linux/arm64. Check the image revision.
+- Only stable tags publish latest and the major.minor alias. Mark release candidates as GitHub prereleases.
+- Download both image-* workflow artifacts, verify their versions and attach the archives and SHA256SUMS to the matching release.
 
 ### 2) Agent packages
 
 ```bash
-git tag agent-vX.Y.Z
-git push origin agent-vX.Y.Z
+jj tag set agent-vX.Y.Z -r main
+jj git push --bookmark main --tag agent-vX.Y.Z
 ```
 
 Expected result:

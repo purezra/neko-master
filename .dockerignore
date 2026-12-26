@@ -10,6 +10,12 @@
 
 # Development
 .git
+.jj
+.ui-acceptance
+.env
+**/.env
+**/*.db-wal
+**/*.db-shm
 .gitignore
 .env.local
 .env.*.local
@@ -37,6 +43,7 @@ Dockerfile
 # Documentation (keep minimal)
 README.md
 *.md
+!THIRD_PARTY_NOTICES.md
 
 # Data (will be mounted as volume)
 data

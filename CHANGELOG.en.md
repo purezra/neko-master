@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0-rc.1] - 2026-12-27
+
+### Added
+
+- Four navigation groups with searchable destinations, a mobile drawer and shareable device and gateway detail views.
+- Lagoon, Grove and Terracotta themes. All 11 theme families support light, dark and system modes.
+- Native AMD64 and ARM64 builds published to GHCR. Release candidates use versioned tags and leave the stable aliases unchanged.
+
+### Changed
+
+- Cards, chart labels, filters and detail tables adapt to the available width. Reduced redundant overview requests and improved retry behavior when only one gateway is unavailable.
+- Run the initial SQLite retention sweep before opening gateway sessions so a slow sweep cannot consume the Honk login timeout.
+
+### Fixed
+
+- Honk usage windows now advance on every poll. Fixed policy-name collisions, UTC timestamps and speed calculations for historical and combined traffic.
+- Backported the [Neko Master v1.4.5 fixes](https://github.com/foru17/neko-master/releases/tag/v1.4.5) from [@foru17](https://github.com/foru17). Showcase WebSockets follow the 24-hour history limit. Access-control changes invalidate obsolete connections. Backend creation, editing and connection tests reject URLs with queries or fragments.
+- Guarded pending agent writes against backend clears and deletions. Bounded delayed ClickHouse deletion by the clear minute, aligned minute queries and included current and legacy traffic tables in database usage.
+- Prevented duplicate Surge and gateway counts after outages. Stopped backend restarts during shutdown and restored the agent command copy message.
+- Preserved minute precision for retained historical rows and reported the actual interval when falling back to hourly summaries.
+- Agent source now detects reused connection IDs and isolates each instance's settings during batch operations.
+
+### Upgrade notes
+
+- This is a prerelease. Back up the data directory and keep the existing cookie secret. No database migration or agent protocol change is required.
+- Existing backend URLs are preserved. Remove query strings and fragments when editing affected URLs.
+- The panel and agent have independent release lines. This tag ships panel images only.
+
 ## [1.5.0] - 2026-11-14
 
 This release adds two "after the fact" surfaces: airport subscription usage trends, and gateway error logs you can keep and export. The main navigation shrinks from 10 entries to 7.

@@ -176,7 +176,7 @@ docker compose up -d --build
 
 打开 <http://localhost:3000> 即可。
 
-> 本 Fork 使用仓库自带的 `Dockerfile` 本地构建镜像（多阶段构建，可移植到 `linux/amd64` / `linux/arm64`）。上游项目在 Docker Hub 发布的预构建镜像跟随的是 Neko Master 上游版本，不包含本 Fork 的改动。
+> 使用候选版预构建镜像时，在 `.env` 中设置 `FLOWLENS_IMAGE=ghcr.io/purezra/neko-master:1.6.0-rc.1`，再执行 `docker compose up -d --no-build`。镜像支持 AMD64 和 ARM64。也可从 [Releases](https://github.com/purezra/neko-master/releases) 下载对应架构的离线镜像，用 `docker load -i 文件名.tar.gz` 导入。
 >
 > 仓库自带的 `docker-compose.yml` 默认映射 `3000/3001/3002`，ClickHouse 放在 `clickhouse` profile 下（默认不启动）。
 

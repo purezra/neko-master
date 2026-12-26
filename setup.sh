@@ -361,12 +361,16 @@ download_compose_file() {
 	if [ ! -f "docker-compose.yml" ]; then
 		print_info "Downloading docker-compose.yml..."
 		if command -v curl &>/dev/null; then
-			curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/foru17/neko-master/main/docker-compose.yml
+			curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/purezra/neko-master/main/docker-compose.yml
 		elif command -v wget &>/dev/null; then
-			wget -qO docker-compose.yml https://raw.githubusercontent.com/foru17/neko-master/main/docker-compose.yml
+			wget -qO docker-compose.yml https://raw.githubusercontent.com/purezra/neko-master/main/docker-compose.yml
 		else
 			print_error "Neither curl nor wget is available"
 			exit 1
+		fi
+		# A script-only install has no local Docker build context.
+		if [ ! -f Dockerfile ]; then
+			printf '\nFLOWLENS_IMAGE=%s\n' "${FLOWLENS_IMAGE:-ghcr.io/purezra/neko-master:main}" >>.env
 		fi
 		print_success "docker-compose.yml downloaded"
 	fi

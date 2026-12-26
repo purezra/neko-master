@@ -1,6 +1,6 @@
 services:
   neko-master:
-    image: neko-master:latest
+    image: ${FLOWLENS_IMAGE:-neko-master:latest}
     build: .
     container_name: neko-master
     restart: unless-stopped

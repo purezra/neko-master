@@ -64,8 +64,8 @@ COPY --from=base /app/apps/web/.next/standalone ./apps/web/.next/standalone
 COPY --from=base /app/apps/web/.next/static ./apps/web/.next/standalone/apps/web/.next/static
 COPY --from=base /app/apps/web/public ./apps/web/.next/standalone/apps/web/public
 
-# Copy root package.json (optional, for reference)
-COPY --from=base /app/package.json ./
+# Ship the version and license notices alongside the runtime.
+COPY --from=base /app/package.json /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
 
 # Expose ports
 EXPOSE 3000 3001 3002

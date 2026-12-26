@@ -8,98 +8,165 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
-env:
-  DOCKERHUB_IMAGE_OLD: foru17/clash-master
-  DOCKERHUB_IMAGE_NEW: foru17/neko-master
-  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+permissions:
+  contents: read
 
 jobs:
-  build:
+  metadata:
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      tags: ${{ steps.tags.outputs.tags }}
+      version: ${{ steps.tags.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve GHCR tags
+        id: tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=$(node -p "require('./package.json').version")
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::Release tag and package version differ"; exit 1; }
+              tags="$version v$version"
+              if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                tags="$tags ${version%.*} latest"
+              fi
+              ;;
+            refs/heads/main) tags="main sha-${GITHUB_SHA:0:12}" ;;
+            refs/heads/dev) tags="dev $version-dev dev-${GITHUB_SHA:0:12}" ;;
+            refs/heads/preview/*)
+              safe=$(printf '%s' "${GITHUB_REF_NAME#preview/}" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+              tags="dev-${safe:0:120}"
+              ;;
+            refs/pull/*) tags="" ;;
+            *) echo "::error::Choose main, dev, a preview branch or a release tag"; exit 1 ;;
+          esac
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: metadata
     permissions:
       contents: read
       packages: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      IMAGE: ${{ needs.metadata.outputs.image }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Read version from package.json
-        id: pkg
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-
-      - name: Derive preview tag for preview/* branches
-        id: preview
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF_TYPE}" == "branch" && "${GITHUB_REF_NAME}" == preview/* ]]; then
-            raw="${GITHUB_REF_NAME#preview/}"
-            safe="$(echo "${raw}" | tr '[:upper:]' '[:lower:]' | sed 's#[^a-z0-9._-]#-#g')"
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "tag=dev-${safe}" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "tag=" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Log in to GitHub Container Registry
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ${{ env.DOCKERHUB_IMAGE_OLD }}
-            ${{ env.DOCKERHUB_IMAGE_NEW }}
-            ${{ env.GHCR_IMAGE }}
-          tags: |
-            type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
-            type=raw,value=${{ steps.pkg.outputs.version }},enable=${{ github.ref_name == 'main' }}
-            type=raw,value=${{ steps.preview.outputs.tag }},enable=${{ steps.preview.outputs.enabled == 'true' }}
-            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=ref,event=pr
-            type=sha,prefix=,enable={{is_default_branch}}
-            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
-            type=raw,value=${{ steps.pkg.outputs.version }}-dev,enable=${{ github.ref_name == 'dev' }}
-            type=sha,prefix=dev-,enable=${{ github.ref_name == 'dev' }}
-
-      - name: Build and push Docker image
+      - name: Build on native hardware
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          platforms: linux/amd64,linux/arm64
-
-      - name: Update Docker Hub description
-        if: github.event_name != 'pull_request' && github.ref_name == 'main'
-        uses: peter-evans/dockerhub-description@v4
+          platforms: linux/${{ matrix.arch }}
+          outputs: ${{ github.event_name == 'pull_request' && 'type=cacheonly' || format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) }}
+          labels: |
+            org.opencontainers.image.title=FlowLens
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.metadata.outputs.version }}
+          cache-from: type=gha,scope=flowlens-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=flowlens-${{ matrix.arch }}
+      - name: Verify image and record digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE@$DIGEST"
+          test "$(docker image inspect "$IMAGE@$DIGEST" --format '{{.Architecture}}')" = "$ARCH"
+          docker run --rm --entrypoint node "$IMAGE@$DIGEST" -e '
+            const {existsSync} = require("node:fs")
+            for (const f of ["apps/collector/dist/index.js", "apps/web/.next/standalone/apps/web/server.js"]) {
+              if (!existsSync(f)) throw Error("Missing " + f)
+            }
+            const Database = require("node:module").createRequire("/app/apps/collector/dist/index.js")("better-sqlite3")
+            new Database(":memory:").close()
+          '
+          mkdir -p "$RUNNER_TEMP/digests"
+          echo "$DIGEST" > "$RUNNER_TEMP/digests/$ARCH"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: foru17/neko-master
-          readme-filepath: ./README.md
-          short-description: "Modern traffic analytics for edge gateways"
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          retention-days: 2
+          overwrite: true
+      - name: Export offline release image
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker tag "$IMAGE@$DIGEST" "$IMAGE:$VERSION"
+          docker save "$IMAGE:$VERSION" | gzip -1 > "$RUNNER_TEMP/flowlens-v$VERSION-linux-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/flowlens-*.tar.gz
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: [metadata, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.metadata.outputs.image }}
+      TAGS: ${{ needs.metadata.outputs.tags }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and check multi-platform manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -ra tags <<< "$TAGS"
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$IMAGE:$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$(cat digests/amd64)" "$IMAGE@$(cat digests/arm64)"
+          ref="$IMAGE:${tags[0]}"
+          docker buildx imagetools inspect "$ref"
+          docker buildx imagetools inspect --raw "$ref" | jq -e '
+            [.manifests[].platform | select(.os == "linux") | .architecture] | unique == ["amd64", "arm64"]'

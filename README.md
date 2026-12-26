@@ -176,7 +176,7 @@ docker compose up -d --build
 
 Open <http://localhost:3000>.
 
-> This fork builds its own image from the bundled `Dockerfile` (multi-stage, portable to `linux/amd64` / `linux/arm64`). Prebuilt Docker Hub images published under the upstream project track upstream Neko Master and do not include this fork's changes.
+> To use the prebuilt release candidate, set `FLOWLENS_IMAGE=ghcr.io/purezra/neko-master:1.6.0-rc.1` in `.env` and run `docker compose up -d --no-build`. Both AMD64 and ARM64 are supported. Offline archives are available from [Releases](https://github.com/purezra/neko-master/releases) for use with `docker load -i <archive.tar.gz>`.
 >
 > The bundled `docker-compose.yml` maps `3000/3001/3002` and includes ClickHouse behind the `clickhouse` profile (off by default).
 
