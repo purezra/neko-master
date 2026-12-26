@@ -160,8 +160,9 @@ export class StatsWebSocketServer {
   private authService: AuthService;
   private clients: Map<WebSocket, ClientInfo> = new Map();
   private port: number;
-  private lastBroadcastTime = 0;
-  private broadcastThrottleMs = 1000; // minimum interval between broadcasts
+  // Gateways often poll in lockstep. One gateway must not consume another's interval.
+  private readonly lastBroadcastByBackend = new Map<number | undefined, number>();
+  private readonly broadcastThrottleMs = 1000;
   // Cache for expensive full-summary queries: avoids re-querying all 8 base tables
   // when multiple broadcasts fire within a short window.
   private summaryInflight = new Map<string, Promise<void>>();
@@ -1285,14 +1286,13 @@ export class StatsWebSocketServer {
   }
 
   private async broadcastStatsInternal(changedBackendId?: number, force = false): Promise<void> {
+    if (this.clients.size === 0) return;
     const now = Date.now();
-
-    if (!force && now - this.lastBroadcastTime < this.broadcastThrottleMs) {
+    const last = this.lastBroadcastByBackend.get(changedBackendId);
+    if (!force && last !== undefined && now - last < this.broadcastThrottleMs) {
       return;
     }
-    this.lastBroadcastTime = now;
-
-    if (this.clients.size === 0) return;
+    this.lastBroadcastByBackend.set(changedBackendId, now);
 
     this.wsMetrics.broadcastCalls += 1;
 
@@ -1309,6 +1309,7 @@ export class StatsWebSocketServer {
     for (const [ws, clientInfo] of this.clients) {
       try {
         if (ws.readyState !== WebSocket.OPEN) continue;
+        if (changedBackendId !== undefined && clientInfo.backendId !== null && clientInfo.backendId !== changedBackendId) continue;
 
         if (!force && clientInfo.minPushIntervalMs > 0) {
           const elapsed = now - clientInfo.lastSentAt;
@@ -1435,6 +1436,10 @@ export class StatsWebSocketServer {
       return;
     }
 
+    for (const [id, last] of this.lastBroadcastByBackend) {
+      if (now - last >= this.broadcastThrottleMs) this.lastBroadcastByBackend.delete(id);
+    }
+
     const elapsedSec = Math.max(1, elapsedMs / 1000);
     const getStatsQps = this.wsMetrics.getStatsCalls / elapsedSec;
     const subscribeQps = this.wsMetrics.subscribeTotal / elapsedSec;
@@ -1482,6 +1487,7 @@ export class StatsWebSocketServer {
     authChangeEvents.off(AUTH_CHANGED, this.onAuthChanged);
     this.clients.forEach((info) => info.ws.close());
     this.clients.clear();
+    this.lastBroadcastByBackend.clear();
     this.wss?.close();
     console.info('[WebSocket] Server stopped');
   }

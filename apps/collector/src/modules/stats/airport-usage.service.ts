@@ -44,8 +44,32 @@ export class AirportUsageService {
 
   private supported(backend: BackendConfig): boolean { return backend.type === 'clash' && !isAgentBackendUrl(backend.url); }
 
+  private canSample(backend: BackendConfig): boolean {
+    return backend.enabled && backend.listening && this.supported(backend);
+  }
+
+  private resetAttempt(id: number): void {
+    this.lastAttempt.delete(id);
+    this.failed.delete(id);
+  }
+
+  private isCurrent(backend: BackendConfig): boolean {
+    if (this.shutdown.signal.aborted) return false;
+    const current = this.db.getBackend(backend.id);
+    if (!current || !this.canSample(current) || current.url !== backend.url || current.token !== backend.token) {
+      this.resetAttempt(backend.id);
+      return false;
+    }
+    return true;
+  }
+
   async sample(backend: BackendConfig): Promise<void> {
-    if (!this.supported(backend) || this.shutdown.signal.aborted) return;
+    if (this.shutdown.signal.aborted) return;
+    // History reads can also trigger a refresh. Paused gateways stay readable offline.
+    if (!this.canSample(backend)) {
+      this.resetAttempt(backend.id);
+      return;
+    }
     const pending = this.pending.get(backend.id);
     if (pending) return pending;
     // Failed samples can be retried from the error state without waiting five minutes.
@@ -61,13 +85,11 @@ export class AirportUsageService {
         });
         if (!response.ok) throw new Error(`Gateway provider request failed (${response.status})`);
         const providers = parseAirportProviders(await response.json(), new Date().toISOString());
-        // Deletion/reconfiguration or shutdown while fetching must not resurrect old metadata.
-        const current = this.db.getBackend(backend.id);
-        if (!current || current.url !== backend.url || current.token !== backend.token || this.shutdown.signal.aborted) return;
+        if (!this.isCurrent(backend)) return;
         this.db.repos.airport.save(backend.id, providers);
         this.failed.delete(backend.id);
       } catch (error: unknown) {
-        if (!this.shutdown.signal.aborted) {
+        if (this.isCurrent(backend)) {
           this.failed.add(backend.id);
           console.warn(`[Airports:${backend.id}] Quota sampling failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
@@ -91,12 +113,12 @@ export class AirportUsageService {
   start(): void {
     const poll = async () => {
       try {
-        const backends = this.db.getAllBackends();
+        const backends = this.db.getListeningBackends().filter(backend => this.supported(backend));
         const ids = new Set(backends.map(backend => backend.id));
-        for (const id of this.lastAttempt.keys()) if (!ids.has(id)) { this.lastAttempt.delete(id); this.failed.delete(id); }
+        for (const id of this.lastAttempt.keys()) if (!ids.has(id)) this.resetAttempt(id);
         // Concurrent sampling keeps the interval at five minutes per backend; sample()
         // already de-duplicates in-flight work per backend.
-        await Promise.allSettled(backends.filter(backend => backend.enabled).map(backend => this.sample(backend)));
+        await Promise.allSettled(backends.map(backend => this.sample(backend)));
       } catch (error: unknown) {
         // An unhandled rejection here would kill the collector on Node's default policy.
         console.error(`[Airports] Sampling round failed: ${error instanceof Error ? error.message : 'Unknown error'}`);

@@ -52,6 +52,61 @@ describe('airport usage snapshots and attribution', () => {
     expect((await app.inject(url('history', other, '', from, to))).json()).toMatchObject({ supported: false, providers: [] });
   });
 
+  it('only polls enabled, listening gateways and resumes sampling after listening restarts', async () => {
+    fetchMock.mockImplementation(async () => Response.json(payload));
+    const disabled = createTestBackend(db, 'disabled');
+    db.updateBackend(disabled, { enabled: false });
+    db.setBackendListening(backendId, false);
+    const sampler = new AirportUsageService(db);
+    vi.useFakeTimers();
+    try {
+      sampler.start();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(fetchMock).not.toHaveBeenCalled();
+      db.setBackendListening(backendId, true);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await sampler.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads saved history without contacting a paused gateway or reporting a stale failure', async () => {
+    db.repos.airport.save(backendId, [{ name: 'airport1', snapshot: snapshot(start) }]);
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    expect((await app.inject(url('history'))).json().refreshFailed).toBe(true);
+    db.setBackendListening(backendId, false);
+    const paused = await app.inject(url('history'));
+    expect(paused.json()).toMatchObject({ supported: true, refreshFailed: false, providers: [{ name: 'airport1' }] });
+    db.setBackendListening(backendId, true);
+    await app.inject(url('history'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a quota response if listening stopped while the request was in flight', async () => {
+    const sampler = new AirportUsageService(db);
+    const pending = sampler.sample(db.getBackend(backendId)!);
+    db.setBackendListening(backendId, false);
+    await pending;
+    await sampler.stop();
+    expect(db.repos.airport.history(backendId, start, '2099-01-01T00:00:00Z')).toEqual([]);
+  });
+
+  it('does not warn or retry a request that fails after the gateway is disabled', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const sampler = new AirportUsageService(db);
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    const pending = sampler.sample(db.getBackend(backendId)!);
+    db.updateBackend(backendId, { enabled: false });
+    await pending;
+    const history = await sampler.history(db.getBackend(backendId)!, start, end);
+    await sampler.stop();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    expect(history.refreshFailed).toBe(false);
+  });
+
   it('preserves historical counters with a visible failure flag when the gateway is offline', async () => {
     db.repos.airport.save(backendId, [{ name: 'airport1', snapshot: snapshot(start) }]);
     fetchMock.mockRejectedValue(new Error('offline'));
