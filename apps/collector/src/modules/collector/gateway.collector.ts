@@ -297,6 +297,9 @@ export function createCollector(
   const id = backendId || 0;
   const activeConnections = new Map<string, TrackedConnection>();
   const startedAt = Date.now();
+  // A gateway outage must not age out still-open connections. Otherwise
+  // the first snapshot on reconnect counts their cumulative bytes again.
+  let lastSnapshotAt = startedAt;
   let firstSnapshot = true;
   const batchBuffer = new BatchBuffer();
   let lastBroadcastTime = 0;
@@ -313,10 +316,9 @@ export function createCollector(
 
   // Clean up stale connections that haven't been updated for a while
   const cleanupStaleConnections = () => {
-    const now = Date.now();
     let cleaned = 0;
     for (const [connId, conn] of activeConnections) {
-      if (now - conn.lastSeen > STALE_CONNECTION_TIMEOUT) {
+      if (lastSnapshotAt - conn.lastSeen > STALE_CONNECTION_TIMEOUT) {
         activeConnections.delete(connId);
         cleaned++;
       }
@@ -482,6 +484,7 @@ export function createCollector(
       }
 
       const now = Date.now();
+      lastSnapshotAt = now;
       // Honk omits start times when a connection has no retained flow record.
       const baselineUnknownStarts = firstSnapshot && type === "honk";
       firstSnapshot = false;

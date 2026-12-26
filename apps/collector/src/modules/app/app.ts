@@ -148,9 +148,19 @@ export async function createApp(options: AppOptions) {
     Number.parseInt(process.env.AGENT_FLUSH_INTERVAL_MS || '30000', 10) || 30_000,
   );
 
+  // Bumped when a backend's runtime state is cleared (data cleared, backend
+  // deleted). A flush that was awaiting ClickHouse when that happened must not
+  // write its old snapshot back or clear realtime data recorded after the clear.
+  const agentStateGeneration = new Map<number, number>();
+  let agentGlobalGeneration = 0;
+  const agentGeneration = (backendId: number) =>
+    `${agentGlobalGeneration}:${agentStateGeneration.get(backendId) ?? 0}`;
+
   const flushAgentBuffer = async (backendId: number, buffer: BatchBuffer) => {
     if (agentIsFlushing.get(backendId) || !buffer.hasPending()) return;
 
+    const generation = agentGeneration(backendId);
+    const superseded = () => agentGeneration(backendId) !== generation;
     agentIsFlushing.set(backendId, true);
     try {
       const stats = buffer.flush(db, geoService, backendId, 'Agent');
@@ -176,6 +186,7 @@ export async function createApp(options: AppOptions) {
           );
         }
       }
+      if (superseded()) return;
 
       // Durable fallback: SQLite writes were skipped because ClickHouse was
       // considered healthy, but the ClickHouse write failed. Persist the
@@ -227,6 +238,7 @@ export async function createApp(options: AppOptions) {
           );
         }
       }
+      if (superseded()) return;
 
       // Durable fallback for country stats: same rationale as traffic above. See C1.
       if (
@@ -253,8 +265,10 @@ export async function createApp(options: AppOptions) {
         realtimeStore.clearCountries(backendId);
       }
     } finally {
-      agentIsFlushing.set(backendId, false);
+      // A clear resets the flag itself; do not clobber a newer flush's flag.
+      if (!superseded()) agentIsFlushing.set(backendId, false);
     }
+    if (superseded()) return;
 
     // Periodic memory bounds check on realtime store. Without this the
     // per-backend realtime maps grow unbounded while ClickHouse writes keep
@@ -273,6 +287,7 @@ export async function createApp(options: AppOptions) {
   }, AGENT_FLUSH_INTERVAL_MS);
   const clearAgentRuntimeState = (backendId?: number) => {
     if (backendId !== undefined) {
+      agentStateGeneration.set(backendId, (agentStateGeneration.get(backendId) ?? 0) + 1);
       agentBatchBuffers.get(backendId)?.clear();
       agentBatchBuffers.delete(backendId);
       agentCountedByBackend.delete(backendId);
@@ -280,6 +295,7 @@ export async function createApp(options: AppOptions) {
       return;
     }
 
+    agentGlobalGeneration += 1;
     for (const buffer of agentBatchBuffers.values()) {
       buffer.clear();
     }
@@ -341,11 +357,17 @@ export async function createApp(options: AppOptions) {
 
   // Create services
   const authService = new AuthService(db);
+  // Clearing or deleting a backend must also drop agent traffic still waiting
+  // in the batch buffer; otherwise the next flush writes it back.
+  const handleBackendDataCleared = (backendId: number) => {
+    clearAgentRuntimeState(backendId);
+    onBackendDataCleared?.(backendId);
+  };
   const backendService = new BackendService(
     db,
     realtimeStore,
     authService,
-    onBackendDataCleared,
+    handleBackendDataCleared,
   );
   const statsService = new StatsService(db, realtimeStore);
 
@@ -358,7 +380,7 @@ export async function createApp(options: AppOptions) {
   app.decorate('clearAgentRuntimeState', clearAgentRuntimeState);
   app.decorate(
     'notifyBackendDataCleared',
-    (backendId: number) => onBackendDataCleared?.(backendId),
+    handleBackendDataCleared,
   );
 
   const getBackendIdFromQuery = (query: Record<string, unknown>): number | null => {

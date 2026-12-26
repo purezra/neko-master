@@ -24,6 +24,19 @@ describe("dashboard backend scope", () => {
     ]);
   });
 
+  it("rolls minutes into the coarsest backend bucket regardless of response order", () => {
+    const minutes = [
+      { time: "2026-12-02T08:00:00Z", upload: 1, download: 2 },
+      { time: "2026-12-02T08:59:00Z", upload: 2, download: 3 },
+    ];
+    const hours = [{ time: "2026-12-02T08:00:00Z", upload: 4, download: 5, bucketMinutes: 60 }];
+    for (const series of [[minutes, hours], [hours, minutes]]) {
+      expect(mergeTrafficTrends(series)).toEqual([
+        { time: "2026-12-02T08:00:00.000Z", upload: 7, download: 10, bucketMinutes: 60 },
+      ]);
+    }
+  });
+
   it("adds totals and aligns UTC trend buckets before summing all sources", () => {
     expect(sumTraffic([
       { totalUpload: 1, totalDownload: 2, totalConnections: 3 },

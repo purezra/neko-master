@@ -64,7 +64,8 @@ ORDER BY time ASC
 
     expect(fetchMock.mock.calls[0][1]?.body).toBe(query);
     expect(fetchMock.mock.calls[1][1]?.body).toBe(query);
-    expect(original).toEqual([{ time: '2026-10-08 00:00:00', upload: 3, download: 4 }]);
+    // Always a 'T'-separated minute key, the format RealtimeStore.mergeTrend uses.
+    expect(original).toEqual([{ time: '2026-10-08T00:00:00', upload: 3, download: 4 }]);
     expect(zeroOffset).toEqual(original);
   });
 
@@ -86,5 +87,38 @@ ORDER BY time ASC
       "toDateTime(toInt64(floor((toInt64(toUnixTimestamp(minute)) + (28800)) / 86400) * 86400 - (28800)), 'UTC')",
     ));
     expect(result).toEqual([{ time: '2026-10-08T16:00:00', upload: 3, download: 4 }]);
+  });
+
+  it('returns T-separated minute keys from getTrafficTrend', async () => {
+    mockBucket('2026-10-08 20:05:00');
+    const result = await new ClickHouseReader().getTrafficTrend(1, sampleHour, sampleHour);
+
+    expect(result).toEqual([{ time: '2026-10-08T20:05:00', upload: 3, download: 4 }]);
+  });
+});
+
+describe('ClickHouseReader range bounds', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubEnv('CH_ENABLED', '1');
+    vi.stubEnv('CH_DATABASE', 'neko_master');
+    vi.stubEnv('STATS_QUERY_SOURCE', 'clickhouse');
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => Response.json({ data: [] }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('floors start and end to the minute so the first minute is kept', async () => {
+    await new ClickHouseReader().getTrafficTrendAggregated(1, 1, '2026-11-11T12:00:35.120Z', '2026-11-11T12:00:59.999Z');
+
+    const sql = String(fetchMock.mock.calls[0][1]?.body);
+    expect(sql).toContain("minute >= toDateTime('2026-11-11 12:00:00')");
+    expect(sql).toContain("minute <= toDateTime('2026-11-11 12:00:00')");
   });
 });

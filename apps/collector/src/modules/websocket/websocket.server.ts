@@ -3,7 +3,7 @@ import type { StatsSummary, DomainStats, IPStats, ProxyStats, CountryStats, Devi
 import type { StatsDatabase } from '../db/db.js';
 import type { StatsService } from '../stats/stats.service.js';
 import type { SummaryFieldKey, SummaryFieldMask } from './websocket.types.js';
-import { AuthService } from '../auth/auth.service.js';
+import { AuthService, authChangeEvents, AUTH_CHANGED } from '../auth/auth.service.js';
 import { IncomingMessage } from 'http';
 import { URL } from 'url';
 import { readCookie } from '../../shared/utils/cookie-header.js';
@@ -101,7 +101,12 @@ interface ClientInfo {
   includeRuleChainFlow: boolean;
   domainsPage: ClientDomainsPage;
   ipsPage: ClientIPsPage;
+  /** Token the client authenticated with; re-checked when auth changes. */
+  authToken: string | null;
 }
+
+/** Showcase sites only expose the last 24 hours, over HTTP and WebSocket alike. */
+const SHOWCASE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const SUMMARY_FIELD_KEYS: SummaryFieldKey[] = [
   'totals',
@@ -216,7 +221,59 @@ export class StatsWebSocketServer {
     this.authService = new AuthService(db);
   }
 
+  private readonly onAuthChanged = () => {
+    this.revalidateClients().catch((error: unknown) => {
+      console.error('[WebSocket] Failed to re-check connections after an auth change:', error);
+    });
+  };
+
+  /**
+   * Close connections whose token no longer passes verification, e.g. after
+   * authentication is enabled or the token is rotated. Returns how many closed.
+   */
+  async revalidateClients(): Promise<number> {
+    if (!this.authService.isAuthRequired()) return 0;
+    let closed = 0;
+    for (const [ws, info] of [...this.clients]) {
+      const result = info.authToken
+        ? await this.authService.verifyToken(info.authToken)
+        : { valid: false };
+      if (!result.valid) {
+        this.clients.delete(ws);
+        ws.close(info.authToken ? 4003 : 4001, info.authToken ? 'Invalid token' : 'Authentication required');
+        closed += 1;
+      }
+    }
+    return closed;
+  }
+
+  /**
+   * In showcase mode, limit a query range to the last 24 hours like the HTTP
+   * routes do. An open range becomes the last 24 hours up to "now + 1 day" so
+   * realtime data is still merged in.
+   */
+  private applyShowcaseWindow(range: ClientRange): ClientRange {
+    if (!this.authService.isShowcaseMode()) return range;
+    // Floor generated bounds to the minute so cache keys stay stable within a minute.
+    const nowMs = Math.floor(Date.now() / 60000) * 60000;
+    const minStartMs = nowMs - SHOWCASE_WINDOW_MS;
+    const minStart = new Date(minStartMs).toISOString();
+    if (!range.start && !range.end) {
+      return { start: minStart, end: new Date(nowMs + 86400000).toISOString() };
+    }
+    const startMs = range.start ? new Date(range.start).getTime() : Number.NaN;
+    const endMs = range.end ? new Date(range.end).getTime() : nowMs;
+    if (!Number.isFinite(endMs) || endMs < minStartMs) {
+      return { start: minStart, end: new Date(nowMs).toISOString() };
+    }
+    return {
+      start: Number.isFinite(startMs) && startMs > minStartMs ? range.start : minStart,
+      end: range.end ?? new Date(endMs).toISOString(),
+    };
+  }
+
   start() {
+    authChangeEvents.on(AUTH_CHANGED, this.onAuthChanged);
     this.wss = new WSServer({
       port: this.port,
       host: '0.0.0.0',
@@ -227,6 +284,7 @@ export class StatsWebSocketServer {
       // Connection attempt logging removed to reduce noise
 
       // Verify authentication
+      let authToken: string | null;
       try {
         const url = new URL(req.url || '', `http://${req.headers.host}`);
         let token = url.searchParams.get('token');
@@ -235,6 +293,7 @@ export class StatsWebSocketServer {
         if (!token) {
           token = readCookie(req.headers.cookie, 'neko-session');
         }
+        authToken = token;
         
         // Check if auth is required and verify token
         if (this.authService.isAuthRequired()) {
@@ -274,6 +333,7 @@ export class StatsWebSocketServer {
         includeRuleChainFlow: false,
         domainsPage: null,
         ipsPage: null,
+        authToken,
       };
       this.clients.set(ws, clientInfo);
 
@@ -949,6 +1009,7 @@ export class StatsWebSocketServer {
     summaryFields: SummaryFieldMask = DEFAULT_SUMMARY_FIELDS,
   ): Promise<StatsSummary | null> {
     this.wsMetrics.getStatsCalls += 1;
+    range = this.applyShowcaseWindow(range);
     const resolvedBackendId = this.resolveBackendId(backendId);
     if (resolvedBackendId === null) {
       return null;
@@ -1418,6 +1479,7 @@ export class StatsWebSocketServer {
   }
 
   stop() {
+    authChangeEvents.off(AUTH_CHANGED, this.onAuthChanged);
     this.clients.forEach((info) => info.ws.close());
     this.clients.clear();
     this.wss?.close();

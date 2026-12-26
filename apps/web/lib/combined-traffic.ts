@@ -16,17 +16,27 @@ export function sumTraffic(rows: readonly TrafficTotals[]): TrafficTotals {
 }
 
 export function mergeTrafficTrends(series: readonly TrafficTrendPoint[][]): TrafficTrendPoint[] {
+  // SQLite can return hourly rollups while another backend still has the
+  // requested minute samples. Roll both up before computing the combined rate.
+  const bucketMinutes = series.reduce((largest, points) =>
+    points.reduce((size, point) => Math.max(size, point.bucketMinutes ?? 0), largest), 0);
+  const span = bucketMinutes * 60_000;
   const buckets = new Map<number, TrafficTrendPoint>();
   for (const points of series) {
     for (const point of points) {
-      const time = parseApiTimestamp(point.time).getTime();
+      const instant = parseApiTimestamp(point.time).getTime();
+      const time = span ? Math.floor(instant / span) * span : instant;
       if (!Number.isFinite(time)) continue;
       const bucket = buckets.get(time);
       if (bucket) {
         bucket.upload += point.upload;
         bucket.download += point.download;
       } else {
-        buckets.set(time, { ...point, time: new Date(time).toISOString() });
+        buckets.set(time, {
+          ...point,
+          time: new Date(time).toISOString(),
+          ...(bucketMinutes ? { bucketMinutes } : {}),
+        });
       }
     }
   }

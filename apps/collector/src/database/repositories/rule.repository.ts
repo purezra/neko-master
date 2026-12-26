@@ -50,7 +50,7 @@ export class RuleRepository extends BaseRepository {
   getRuleStats(backendId: number, start?: string, end?: string): RuleStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT rule, MAX(chain) as finalProxy,
                SUM(upload) as totalUpload, SUM(download) as totalDownload,
@@ -87,7 +87,7 @@ export class RuleRepository extends BaseRepository {
   getRuleDomains(backendId: number, rule: string, limit = 50, start?: string, end?: string): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT domain, SUM(upload) as totalUpload, SUM(download) as totalDownload,
                SUM(connections) as totalConnections, MAX(${resolved.timeCol}) as lastSeen,
@@ -137,7 +137,7 @@ export class RuleRepository extends BaseRepository {
   getRuleIPs(backendId: number, rule: string, limit = 50, start?: string, end?: string): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT m.ip, SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload,
                SUM(m.connections) as totalConnections, MAX(m.${resolved.timeCol}) as lastSeen,
@@ -200,7 +200,7 @@ export class RuleRepository extends BaseRepository {
   getRuleDomainProxyStats(backendId: number, rule: string, domain: string, start?: string, end?: string): ProxyTrafficStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT chain, SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections
         FROM ${resolved.table}
@@ -214,7 +214,7 @@ export class RuleRepository extends BaseRepository {
 
   getRuleDomainIPDetails(backendId: number, rule: string, domain: string, start?: string, end?: string, limit = 100): IPStats[] {
     const range = this.parseMinuteRange(start, end);
-    const resolved = range ? this.resolveFactTable(start!, end!) : null;
+    const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
     const factTable = resolved?.table ?? 'minute_dim_stats';
     const timeCol = resolved?.timeCol ?? 'minute';
     const conditions = ["m.backend_id = ?", "m.rule = ?", "m.domain = ?", "m.ip != ''"];
@@ -258,7 +258,7 @@ export class RuleRepository extends BaseRepository {
   getRuleIPProxyStats(backendId: number, rule: string, ip: string, start?: string, end?: string): ProxyTrafficStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT chain, SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections
         FROM ${resolved.table}
@@ -272,7 +272,7 @@ export class RuleRepository extends BaseRepository {
 
   getRuleIPDomainDetails(backendId: number, rule: string, ip: string, start?: string, end?: string, limit = 100): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
-    const resolved = range ? this.resolveFactTable(start!, end!) : null;
+    const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
     const factTable = resolved?.table ?? 'minute_dim_stats';
     const timeCol = resolved?.timeCol ?? 'minute';
     const conditions = ["backend_id = ?", "rule = ?", "ip = ?", "domain != ''"];
@@ -318,7 +318,7 @@ export class RuleRepository extends BaseRepository {
     let rows: Array<{ chain: string; totalUpload: number; totalDownload: number; totalConnections: number }>;
 
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT chain, SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections
         FROM ${resolved.table}
@@ -426,7 +426,7 @@ export class RuleRepository extends BaseRepository {
     const maxRows = getRuleChainFlowMaxRows();
 
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT rule, chain, SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections
         FROM ${resolved.table}

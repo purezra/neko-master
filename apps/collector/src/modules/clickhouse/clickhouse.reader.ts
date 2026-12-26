@@ -536,7 +536,7 @@ ORDER BY minute ASC
 `);
     if (!rows) return null;
     return (rows as Array<any>).map((row) => ({
-      time: String(row.time || ''),
+      time: String(row.time || '').replace(' ', 'T'),
       upload: Number(row.upload || 0),
       download: Number(row.download || 0),
     }));
@@ -576,7 +576,7 @@ ORDER BY time ASC
 `);
     if (!rows) return null;
     return (rows as Array<any>).map((row) => ({
-      time: useLocalDay ? String(row.time || '').replace(' ', 'T') : String(row.time || ''),
+      time: String(row.time || '').replace(' ', 'T'),
       upload: Number(row.upload || 0),
       download: Number(row.download || 0),
     }));
@@ -1504,9 +1504,12 @@ ORDER BY rule, chain
       // Return current time so the query scans an effectively empty window
       // instead of defaulting to epoch and pulling all historical data.
       console.warn(`[ClickHouse Reader] Invalid date value: ${JSON.stringify(value)}, clamping to now to prevent full table scan`);
-      return new Date().toISOString().slice(0, 19).replace('T', ' ');
+      return `${new Date().toISOString().slice(0, 16).replace('T', ' ')}:00`;
     }
-    return date.toISOString().slice(0, 19).replace('T', ' ');
+    // Rows are written at whole minutes (HH:MM:00). Floor both bounds to the
+    // minute, like SQLite's parseMinuteRange, so a start with seconds does not
+    // drop its first minute.
+    return `${date.toISOString().slice(0, 16).replace('T', ' ')}:00`;
   }
 
   private buildFilters(filters: Record<string, string | undefined>): string {

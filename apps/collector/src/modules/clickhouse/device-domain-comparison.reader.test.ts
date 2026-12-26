@@ -21,7 +21,7 @@ describe('ClickHouse device domain comparisons', () => {
       const sql = String(call[1]?.body);
       expect(sql).toContain("source_ip = '192.168.1.2'"); expect(sql).toContain('backend_id = 7');
       expect(sql).toContain('currentBytes < baselineBytes'); expect(sql).toContain("positionCaseInsensitiveUTF8(key, '%_')");
-      expect(sql).toContain("minute <= toDateTime('2026-10-19 08:59:59')");
+      expect(sql).toContain("minute <= toDateTime('2026-10-19 08:59:00')");
     }
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('abs(toFloat64(currentBytes) - toFloat64(baselineBytes))');
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('LIMIT 20 OFFSET 20');

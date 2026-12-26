@@ -318,6 +318,12 @@ export class BackendService {
     if (!allowed.includes(parsed.protocol)) {
       throw new Error(`Unsupported backend URL scheme '${parsed.protocol}'. Allowed: http, https, ws, wss, agent`);
     }
+    // API paths are appended to the URL, so a query string or fragment would
+    // change which endpoint is requested. (A bare "?" or "#" parses to an
+    // empty search/hash, hence the raw check.)
+    if (parsed.search || parsed.hash || url.includes('?') || url.includes('#')) {
+      throw new Error('Backend URL must not contain a query string or fragment');
+    }
   }
 
   /**
@@ -393,6 +399,9 @@ export class BackendService {
    * Delete a backend
    */
   async deleteBackend(id: number): Promise<{ message: string }> {
+    // Reset runtime state first so in-flight flushes stop before the slow
+    // ClickHouse delete; it is signalled again once the data is gone.
+    this.onBackendDataCleared?.(id);
     await this.clearClickHouseBackendData(id);
     this.db.deleteBackend(id);
     this.realtimeStore.clearBackend(id);
@@ -445,6 +454,9 @@ export class BackendService {
    * Clear all data for a specific backend
    */
   async clearBackendData(id: number): Promise<{ message: string }> {
+    // Reset runtime state first so in-flight flushes stop before the slow
+    // ClickHouse delete; it is signalled again once the data is gone.
+    this.onBackendDataCleared?.(id);
     await this.clearClickHouseBackendData(id);
     this.db.deleteBackendData(id);
     this.db.repos.health.deleteByBackend(id);
@@ -461,11 +473,13 @@ export class BackendService {
   private async deleteClickHouseBackendRows(
     config: ClickHouseConfig,
     backendId: number,
+    upToMinute?: string,
   ): Promise<void> {
+    const minuteFilter = upToMinute ? ` AND minute <= toDateTime('${upToMinute}')` : '';
     for (const table of this.getClickHouseBaseTables()) {
       await runClickHouseQuery(
         config,
-        `ALTER TABLE ${config.database}.${table} DELETE WHERE backend_id = ${backendId} SETTINGS mutations_sync = 2`,
+        `ALTER TABLE ${config.database}.${table} DELETE WHERE backend_id = ${backendId}${minuteFilter} SETTINGS mutations_sync = 2`,
       );
     }
   }
@@ -473,15 +487,18 @@ export class BackendService {
   private scheduleClickHouseBackendDeleteRetry(
     config: ClickHouseConfig,
     backendId: number,
+    clearedAtMinute: string,
   ): void {
     // Buffer tables flush asynchronously (max_time defaults to 60s).
     // Run one delayed cleanup pass to remove late-flushed rows for this backend.
+    // Only rows up to the minute of the clear are removed: collection resumes
+    // right away, and traffic recorded after the clear must survive this pass.
     const delayMs = Math.max(
       30_000,
       Number.parseInt(process.env.CH_BACKEND_CLEAR_RETRY_DELAY_MS || '70000', 10) || 70_000,
     );
     const timer = setTimeout(() => {
-      void this.deleteClickHouseBackendRows(config, backendId)
+      void this.deleteClickHouseBackendRows(config, backendId, clearedAtMinute)
         .then(() => {
           console.info(
             `[BackendService] Completed delayed ClickHouse cleanup for backend ${backendId}`,
@@ -505,10 +522,12 @@ export class BackendService {
       return;
     }
 
+    // Same "YYYY-MM-DD HH:MM:00" UTC form the writer stores in `minute`.
+    const clearedAtMinute = `${new Date().toISOString().slice(0, 16).replace('T', ' ')}:00`;
     try {
       // Do not drop global buffer tables here: that can lose writes for other backends.
       await this.deleteClickHouseBackendRows(config, backendId);
-      this.scheduleClickHouseBackendDeleteRetry(config, backendId);
+      this.scheduleClickHouseBackendDeleteRetry(config, backendId, clearedAtMinute);
       console.info(`[BackendService] Cleared ClickHouse stats for backend ${backendId}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -570,6 +589,12 @@ export class BackendService {
 
     if (isAgentBackendUrl(url)) {
       return { success: true, message: 'Agent mode backend configured (use backend test by id for realtime online status)' };
+    }
+
+    try {
+      this.validateBackendUrl(url);
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'Invalid backend URL' };
     }
     
     if (type === 'surge') {

@@ -15,7 +15,7 @@ export class ProxyRepository extends BaseRepository {
   getProxyStats(backendId: number, start?: string, end?: string): ProxyStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT chain, SUM(upload) as totalUpload, SUM(download) as totalDownload,
                SUM(connections) as totalConnections, MAX(${resolved.timeCol}) as lastSeen
@@ -36,7 +36,7 @@ export class ProxyRepository extends BaseRepository {
   getProxyDomains(backendId: number, chain: string, limit = 50, start?: string, end?: string): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT domain, SUM(upload) as totalUpload, SUM(download) as totalDownload,
                SUM(connections) as totalConnections, MAX(${resolved.timeCol}) as lastSeen, GROUP_CONCAT(DISTINCT ip) as ips
@@ -67,7 +67,7 @@ export class ProxyRepository extends BaseRepository {
   getProxyIPs(backendId: number, chain: string, limit = 50, start?: string, end?: string): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT m.ip, SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload,
                SUM(m.connections) as totalConnections, MAX(m.${resolved.timeCol}) as lastSeen,

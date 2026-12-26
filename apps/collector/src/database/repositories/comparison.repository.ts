@@ -3,7 +3,7 @@ import { BaseRepository } from './base.repository.js';
 
 export class ComparisonRepository extends BaseRepository {
   getDeviceDomains(backendId: number, sourceIP: string, current: ComparisonRange, baseline: ComparisonRange, options: DeviceDomainComparisonOptions): DeviceDomainComparisonPage {
-    const periods = [current, baseline].map(range => this.resolveFactTable(range.start, range.end));
+    const periods = [current, baseline].map(range => this.resolveFactTable(backendId, range.start, range.end));
     const parts = periods.map((period, index) => `SELECT domain AS key,
       ${index === 0 ? 'SUM(upload + download)' : '0'} AS currentBytes,
       ${index === 1 ? 'SUM(upload + download)' : '0'} AS baselineBytes
@@ -23,7 +23,7 @@ export class ComparisonRepository extends BaseRepository {
   }
 
   getGrowth(backendId: number, dimension: 'domain' | 'source_ip', current: ComparisonRange, baseline: ComparisonRange): TrafficComparisonRow[] {
-    const periods = [current, baseline].map(range => this.resolveFactTable(range.start, range.end));
+    const periods = [current, baseline].map(range => this.resolveFactTable(backendId, range.start, range.end));
     const queries = periods.map((period, index) => `
       SELECT ${dimension} AS key,
         ${index === 0 ? 'SUM(upload + download)' : '0'} AS currentBytes,

@@ -17,8 +17,8 @@ describe('ClickHouse comparison growth', () => {
     const sql = String(fetchMock.mock.calls[0][1]?.body);
     expect(sql).toContain('backend_id = 7');
     expect(sql).toContain(`GROUP BY ${dimension}`);
-    expect(sql).toContain("minute <= toDateTime('2026-10-18 08:59:59')");
-    expect(sql).toContain("minute <= toDateTime('2026-10-17 08:59:59')");
+    expect(sql).toContain("minute <= toDateTime('2026-10-18 08:59:00')");
+    expect(sql).toContain("minute <= toDateTime('2026-10-17 08:59:00')");
     expect(sql).toContain('ORDER BY (currentBytes - baselineBytes) DESC, key ASC LIMIT 10');
   });
 });

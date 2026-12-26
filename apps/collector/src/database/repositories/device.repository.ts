@@ -10,7 +10,7 @@ import { deviceTrafficOrder, type ResolvedDeviceTrafficFilters } from '../../mod
 
 export class DeviceRepository extends BaseRepository {
   getTrafficDetails(backendId: number, start: string, end: string, offset: number, limit: number, filters: ResolvedDeviceTrafficFilters = {}): DeviceTrafficDetail[] {
-    const resolved = this.resolveFactTable(start, end);
+    const resolved = this.resolveFactTable(backendId, start, end);
     const where = ['backend_id = @backendId', `${resolved.timeCol} >= @start`, `${resolved.timeCol} <= @end`];
     const params: Record<string, string | number> = { backendId, start: resolved.startKey, end: resolved.endKey, offset, limit };
     if (filters.sourceIP !== undefined) { where.push('source_ip = @sourceIP'); params.sourceIP = filters.sourceIP; }
@@ -55,7 +55,7 @@ export class DeviceRepository extends BaseRepository {
   getDevices(backendId: number, limit = 50, start?: string, end?: string): DeviceStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT source_ip as sourceIP, SUM(upload) as totalUpload, SUM(download) as totalDownload,
                SUM(connections) as totalConnections, MAX(${resolved.timeCol}) as lastSeen
@@ -81,7 +81,7 @@ export class DeviceRepository extends BaseRepository {
   getDeviceDomains(backendId: number, sourceIP: string, limit = 5000, start?: string, end?: string): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT domain, SUM(upload) as totalUpload, SUM(download) as totalDownload,
                SUM(connections) as totalConnections, MAX(${resolved.timeCol}) as lastSeen,
@@ -116,7 +116,7 @@ export class DeviceRepository extends BaseRepository {
   getDeviceIPs(backendId: number, sourceIP: string, limit = 5000, start?: string, end?: string): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT m.ip, SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload,
                SUM(m.connections) as totalConnections, MAX(m.${resolved.timeCol}) as lastSeen,

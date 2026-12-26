@@ -10,6 +10,8 @@ import { realtimeStore } from './modules/realtime/realtime.store.js';
 import { SurgePolicySyncService } from './modules/surge/surge-policy-sync.js';
 
 let wsServer: StatsWebSocketServer;
+let manageBackendsTimer: ReturnType<typeof setInterval> | undefined;
+let shuttingDown = false;
 
 import { APIServer } from './modules/app/app.js';
 import { GeoIPService } from './modules/geo/geo.service.js';
@@ -133,7 +135,7 @@ async function main() {
   manageBackends();
 
   // Check for backend config changes every 5 seconds
-  setInterval(manageBackends, 5000);
+  manageBackendsTimer = setInterval(manageBackends, 5000);
 
   // Handle graceful shutdown
   process.on('SIGINT', () => { void shutdown(); });
@@ -142,6 +144,8 @@ async function main() {
 
 // Manage backend connections based on database configuration
 async function manageBackends() {
+  // Once shutdown starts, do not (re)start collectors against a closing DB.
+  if (shuttingDown) return;
   try {
     // Get current backend configs from database
     const backends = db.getAllBackends();
@@ -279,6 +283,9 @@ function stopCollector(backendId: number) {
 
 // Graceful shutdown
 async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (manageBackendsTimer) clearInterval(manageBackendsTimer);
   console.info('[Main] Shutting down...');
 
   // Stop all collectors and policy sync

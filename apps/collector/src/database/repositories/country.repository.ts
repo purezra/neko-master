@@ -30,7 +30,7 @@ export class CountryRepository extends BaseRepository {
   getCountryStats(backendId: number, limit = 50, start?: string, end?: string): CountryStatsRow[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveCountryFactTable(start!, end!);
+      const resolved = this.resolveCountryFactTable(backendId, start!, end!);
       const minuteCountryStmt = this.db.prepare(`
         SELECT country, MAX(country_name) as countryName, MAX(continent) as continent,
                SUM(upload) as totalUpload, SUM(download) as totalDownload, SUM(connections) as totalConnections,
@@ -45,7 +45,7 @@ export class CountryRepository extends BaseRepository {
       if (minuteCountryRows.length > 0) return minuteCountryRows;
 
       // Fallback 1: derive from dim_stats + geoip_cache
-      const dimResolved = this.resolveFactTable(start!, end!);
+      const dimResolved = this.resolveFactTable(backendId, start!, end!);
       const minuteDimFallbackStmt = this.db.prepare(`
         SELECT
           COALESCE(g.country, 'UNKNOWN') as country,

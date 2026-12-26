@@ -34,7 +34,7 @@ export class IPRepository extends BaseRepository {
   getIPStats(backendId: number, limit = 100, start?: string, end?: string): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT m.ip, GROUP_CONCAT(DISTINCT CASE WHEN m.domain != '' THEN m.domain END) as domains,
                SUM(m.upload) as totalUpload, SUM(m.download) as totalDownload,
@@ -96,7 +96,7 @@ export class IPRepository extends BaseRepository {
   getTopIPsLight(backendId: number, limit = 10, start?: string, end?: string): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const timeCol = resolved.table === 'hourly_dim_stats' ? 'hour' : 'minute';
       const stmt = this.db.prepare(`
         SELECT
@@ -177,7 +177,7 @@ export class IPRepository extends BaseRepository {
     const sortColumn = sortColumnMap[opts.sortBy || 'totalDownload'] || 'i.total_download';
 
     if (range) {
-      const resolved = this.resolveFactTable(opts.start!, opts.end!);
+      const resolved = this.resolveFactTable(backendId, opts.start!, opts.end!);
       const rangeSortColumnMap: Record<string, string> = {
         ip: 'agg.ip', totalDownload: 'agg.totalDownload', totalUpload: 'agg.totalUpload',
         totalTraffic: '(agg.totalUpload + agg.totalDownload)',
@@ -287,7 +287,7 @@ export class IPRepository extends BaseRepository {
   ): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range || sourceIP || sourceChain) {
-      const resolved = range ? this.resolveFactTable(start!, end!) : null;
+      const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
       const factTable = resolved?.table ?? 'minute_dim_stats';
       const timeCol = resolved?.timeCol ?? 'minute';
       const conditions = ["m.backend_id = ?", "m.domain = ?", "m.ip != ''"];
@@ -354,7 +354,7 @@ export class IPRepository extends BaseRepository {
     limit = 100, sourceIP?: string, sourceChain?: string,
   ): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
-    const resolved = range ? this.resolveFactTable(start!, end!) : null;
+    const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
     const factTable = resolved?.table ?? 'minute_dim_stats';
     const timeCol = resolved?.timeCol ?? 'minute';
     const conditions = ["backend_id = ?", "ip = ?", "domain != ''"];
@@ -405,7 +405,7 @@ export class IPRepository extends BaseRepository {
   ): ProxyTrafficStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range || sourceIP || sourceChain) {
-      const resolved = range ? this.resolveFactTable(start!, end!) : null;
+      const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
       const factTable = resolved?.table ?? 'minute_dim_stats';
       const timeCol = resolved?.timeCol ?? 'minute';
       const conditions = ["backend_id = ?", "ip = ?"];

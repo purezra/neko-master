@@ -139,7 +139,7 @@ async function resolveClickHouseStorageStats(
     const [rowsText, trafficBytesText, countryBytesText] = await Promise.all([
       runClickHouseTextQuery(
         chConfig,
-        `SELECT toUInt64(COALESCE(sum(rows), 0)) FROM system.parts WHERE active = 1 AND database = '${database}' AND table = 'traffic_detail'`,
+        `SELECT toUInt64(COALESCE(sum(rows), 0)) FROM system.parts WHERE active = 1 AND database = '${database}' AND table IN ('traffic_detail', 'traffic_minute')`,
       ),
       runClickHouseTextQuery(
         chConfig,

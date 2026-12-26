@@ -13,7 +13,7 @@ import { BaseRepository } from './base.repository.js';
 
 export class DomainRepository extends BaseRepository {
   getDomainUsage(backendId: number, domain: string, start: string, end: string): DomainUsageRow[] {
-    const resolved = this.resolveFactTable(start, end);
+    const resolved = this.resolveFactTable(backendId, start, end);
     // Keep the response bounded without dropping traffic from the denominator.
     return this.db.prepare(`WITH pairs AS (
       SELECT source_ip, chain, SUM(upload) AS upload, SUM(download) AS download,
@@ -71,7 +71,7 @@ export class DomainRepository extends BaseRepository {
   getDomainStats(backendId: number, limit = 100, start?: string, end?: string): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT
           domain,
@@ -161,7 +161,7 @@ export class DomainRepository extends BaseRepository {
   getTopDomainsLight(backendId: number, limit = 10, start?: string, end?: string): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const timeCol = resolved.table === 'hourly_dim_stats' ? 'hour' : 'minute';
       const stmt = this.db.prepare(`
         SELECT
@@ -225,7 +225,7 @@ export class DomainRepository extends BaseRepository {
     const sortColumn = sortColumnMap[opts.sortBy || 'totalDownload'] || 'total_download';
 
     if (range) {
-      const resolved = this.resolveFactTable(opts.start!, opts.end!);
+      const resolved = this.resolveFactTable(backendId, opts.start!, opts.end!);
       const rangeSortColumnMap: Record<string, string> = {
         domain: 'domain',
         totalDownload: 'totalDownload',
@@ -360,7 +360,7 @@ export class DomainRepository extends BaseRepository {
   ): IPStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range || sourceIP || sourceChain) {
-      const resolved = range ? this.resolveFactTable(start!, end!) : null;
+      const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
       const factTable = resolved?.table ?? 'minute_dim_stats';
       const timeCol = resolved?.timeCol ?? 'minute';
       const conditions = ["m.backend_id = ?", "m.domain = ?", "m.ip != ''"];
@@ -456,7 +456,7 @@ export class DomainRepository extends BaseRepository {
   ): Array<{ chain: string; totalUpload: number; totalDownload: number; totalConnections: number }> {
     const range = this.parseMinuteRange(start, end);
     if (range || sourceIP || sourceChain) {
-      const resolved = range ? this.resolveFactTable(start!, end!) : null;
+      const resolved = range ? this.resolveFactTable(backendId, start!, end!) : null;
       const factTable = resolved?.table ?? 'minute_dim_stats';
       const timeCol = resolved?.timeCol ?? 'minute';
       const conditions = ["backend_id = ?", "domain = ?"];
@@ -512,7 +512,7 @@ export class DomainRepository extends BaseRepository {
   ): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT
           domain,
@@ -594,7 +594,7 @@ export class DomainRepository extends BaseRepository {
   ): DomainStats[] {
     const range = this.parseMinuteRange(start, end);
     if (range) {
-      const resolved = this.resolveFactTable(start!, end!);
+      const resolved = this.resolveFactTable(backendId, start!, end!);
       const stmt = this.db.prepare(`
         SELECT
           domain,

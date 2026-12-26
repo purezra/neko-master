@@ -6,12 +6,13 @@
  */
 import type Database from 'better-sqlite3';
 import type { HourlyStats, HourlyPolicyGroupRow, HourlyPolicyGroupsResponse, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow, EntityChainDimension, EntityChainStatRow } from '@neko-master/shared';
+import { needsHourlyFallback, useHourlyFacts } from '../../shared/utils/fact-table-routing.js';
 import { BaseRepository } from './base.repository.js';
 import { usageBreakdownSQL } from '../../modules/stats/usage-breakdown.js';
 
 export class TimeseriesRepository extends BaseRepository {
   getEntityUsage(backendId: number, dimension: 'proxy' | 'country', value: string, start: string, end: string, metric: 'traffic' | 'connections'): EntityUsageRow[] {
-    const resolved = this.resolveFactTable(start, end);
+    const resolved = this.resolveFactTable(backendId, start, end);
     const column = dimension === 'proxy'
       ? "TRIM(CASE WHEN INSTR(m.chain, ' > ') > 0 THEN SUBSTR(m.chain, 1, INSTR(m.chain, ' > ') - 1) ELSE m.chain END)"
       : "COALESCE(NULLIF(g.country, ''), 'UNKNOWN')";
@@ -28,7 +29,7 @@ export class TimeseriesRepository extends BaseRepository {
     start: string,
     end: string,
   ): EntityChainStatRow[] {
-    const resolved = this.resolveFactTable(start, end);
+    const resolved = this.resolveFactTable(backendId, start, end);
     const column = dimension === 'domain' ? 'domain' : dimension === 'ip' ? 'ip' : 'rule';
     const rows = this.db.prepare(`WITH top_entities AS (
       SELECT ${column} AS entity
@@ -190,9 +191,8 @@ export class TimeseriesRepository extends BaseRepository {
 
     const startDate = new Date(start!);
     const endDate = new Date(end!);
-    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
-    if (endDate.getTime() - startDate.getTime() > SIX_HOURS_MS) {
+    if (useHourlyFacts(this.db, backendId, startDate.getTime(), endDate.getTime())) {
       const stmt = this.db.prepare(`
         SELECT
           COALESCE(SUM(upload), 0) as upload,
@@ -217,10 +217,6 @@ export class TimeseriesRepository extends BaseRepository {
     return `${minuteKey.slice(0, 13)}:00:00`;
   }
 
-  private parseUtcMinuteKeyMs(minuteKey: string): number {
-    return Date.parse(minuteKey.endsWith('Z') ? minuteKey : `${minuteKey}Z`);
-  }
-
   getTrafficTrend(
     backendId: number,
     minutes = 30,
@@ -233,8 +229,7 @@ export class TimeseriesRepository extends BaseRepository {
     const startStr = range?.startMinute || cutoffStr;
     const endStr = range?.endMinute || this.toMinuteKey(new Date());
 
-    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-    if (this.parseUtcMinuteKeyMs(endStr) - this.parseUtcMinuteKeyMs(startStr) > SIX_HOURS_MS) {
+    if (useHourlyFacts(this.db, backendId, this.minuteKeyToDate(startStr).getTime(), this.minuteKeyToDate(endStr).getTime())) {
       const stmt = this.db.prepare(`
         SELECT hour as time, upload, download
         FROM hourly_stats
@@ -257,6 +252,26 @@ export class TimeseriesRepository extends BaseRepository {
     return stmt.all(backendId, startStr, endStr) as Array<{ time: string; upload: number; download: number }>;
   }
 
+  private resolveTrendStartMinute(minutes: number, start?: string, end?: string): string {
+    const range = this.parseMinuteRange(start, end);
+    const cutoff = new Date(Date.now() - minutes * 60 * 1000);
+    return range?.startMinute || cutoff.toISOString().slice(0, 16) + ':00';
+  }
+
+  /**
+   * Bucket size the aggregated trend will actually use. Minute rows older than
+   * the retention window are gone, so a sub-hour bucket whose start is past the
+   * minute retention is read from hourly rows. Long ranges with small buckets
+   * that start inside the retention still read minute_stats on purpose.
+   */
+  resolveTrendBucketMinutes(backendId: number, minutes: number, bucketMinutes: number, start?: string, end?: string): number {
+    const startMinute = this.resolveTrendStartMinute(minutes, start, end);
+    if (bucketMinutes < 60 && needsHourlyFallback(this.db, backendId, this.minuteKeyToDate(startMinute).getTime())) {
+      return 60;
+    }
+    return bucketMinutes;
+  }
+
   getTrafficTrendAggregated(
     backendId: number,
     minutes = 30,
@@ -266,9 +281,8 @@ export class TimeseriesRepository extends BaseRepository {
     tzOffsetMinutes = 0,
   ): Array<{ time: string; upload: number; download: number }> {
     const range = this.parseMinuteRange(start, end);
-    const cutoff = new Date(Date.now() - minutes * 60 * 1000);
-    const cutoffStr = cutoff.toISOString().slice(0, 16) + ':00';
-    const startMinute = range?.startMinute || cutoffStr;
+    const startMinute = this.resolveTrendStartMinute(minutes, start, end);
+    bucketMinutes = this.resolveTrendBucketMinutes(backendId, minutes, bucketMinutes, start, end);
     const endMinute = range?.endMinute || this.toMinuteKey(new Date());
 
     // For bucketMinutes >= 60, use hourly_stats (60x fewer rows for 7-day queries)
