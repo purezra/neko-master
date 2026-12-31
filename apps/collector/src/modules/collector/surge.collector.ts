@@ -2,6 +2,7 @@ import { isIPv4, isIPv6 } from "net";
 import type { StatsDatabase } from "../db/db.js";
 import { GeoIPService } from "../geo/geo.service.js";
 import { TrafficWriteError } from "../clickhouse/clickhouse.writer.js";
+import type { LiveConnection } from "../realtime/live-observation.store.js";
 import { realtimeStore } from "../realtime/realtime.store.js";
 import type { SurgeRequest, SurgeRequestsData } from "@neko-master/shared";
 import { calculateBackoffDelay } from "../../shared/utils/backoff.js";
@@ -60,6 +61,7 @@ export class SurgeCollector {
 
     try {
       const data = await this.fetchWithRetry();
+      if (this.isClosing) return;
       if (data) {
         this.onData?.(data);
         // Reset error counter on success
@@ -69,6 +71,7 @@ export class SurgeCollector {
         }
       }
     } catch (err) {
+      if (this.isClosing) return;
       const error = err instanceof Error ? err : new Error(String(err));
       this.consecutiveErrors++;
       console.error(
@@ -96,9 +99,12 @@ export class SurgeCollector {
     let lastError: Error | undefined;
 
     for (let attempt = 0; attempt < this.MAX_RETRY_ATTEMPTS; attempt++) {
+      if (this.isClosing) return null;
       try {
         return await this.fetchRequests();
       } catch (err) {
+        if (this.isClosing) return null;
+        realtimeStore.live.fail(this.backendId);
         lastError = err instanceof Error ? err : new Error(String(err));
         
         // Don't retry on 4xx errors (client errors)
@@ -447,6 +453,7 @@ export function createSurgeCollector(
       }
 
       if (!Array.isArray(data.requests)) {
+        realtimeStore.live.fail(id);
         console.warn(
           `[SurgeCollector:${id}] Invalid requests format: ${typeof data.requests}`
         );
@@ -467,6 +474,7 @@ export function createSurgeCollector(
 
       // Track connections that are completing in this poll
       const completingRequests = new Set<string>();
+      const liveRequests: LiveConnection[] = [];
 
       for (const req of data.requests) {
         if (!req || typeof req !== "object") {
@@ -527,6 +535,16 @@ export function createSurgeCollector(
         const isCompleted = req.completed === true;
         const isDisconnected = req.disconnected === true;
         const isFailed = req.failed === true;
+        if (!isCompleted && !isDisconnected && !isFailed && !req.rejected && !req.completedDate) {
+          liveRequests.push({
+            id: req.id, start: String(req.startDate ?? req.timestamp ?? ""), chains,
+            upload: req.outBytes, download: req.inBytes,
+            metadata: {
+              sourceIP, sourcePort: String(req.sourcePort ?? ""), network: "request",
+              destinationIP: ip, destinationPort: String(req.remotePort ?? ""), host: domain,
+            },
+          });
+        }
 
         // Check if this request was recently completed (prevent double counting)
         const existing = activeRequests.get(req.id);
@@ -755,6 +773,8 @@ export function createSurgeCollector(
         );
       }
 
+      realtimeStore.live.observe(id, liveRequests, now, { source: "request", intervalMs: 2000 });
+
       // Clean up completed/disappeared connections
       for (const [reqId, trackedReq] of activeRequests) {
         if (!currentIds.has(reqId)) {
@@ -841,9 +861,9 @@ export function createSurgeCollector(
       clearInterval(cleanupInterval);
       cleanupInterval = null;
     }
-    void waitForFlushThenStop().finally(() => {
-      originalStop();
-    });
+    originalStop();
+    realtimeStore.live.clear(id);
+    void waitForFlushThenStop();
   };
 
   // Add debug stats method
@@ -874,6 +894,7 @@ export function createSurgeCollector(
     clearRuntimeState?: () => void;
   };
   collectorWithReset.clearRuntimeState = () => {
+    realtimeStore.resetObservations(id);
     // Keep active request baselines to avoid replaying historical cumulative
     // counters after a DB/log wipe. Only clear pending in-memory deltas.
     batchBuffer.clear();

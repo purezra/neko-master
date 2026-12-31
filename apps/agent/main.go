@@ -37,5 +37,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	runner.Run(ctx)
+	if err := runner.Run(ctx); err != nil {
+		log.Fatal(err)
+	}
 }

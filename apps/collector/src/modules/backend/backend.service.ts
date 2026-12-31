@@ -375,8 +375,12 @@ export class BackendService {
     const nextAgentMode = isAgentBackendUrl(nextUrl);
 
     this.db.updateBackend(id, input);
-    if (nextUrl !== existing.url || (input.type && input.type !== existing.type)) {
-      this.realtimeStore.recentConnections.clear(id);
+    if (nextUrl !== existing.url || (input.type && input.type !== existing.type)
+      || (input.token !== undefined && input.token !== existing.token)
+      || (input.enabled !== undefined && input.enabled !== Boolean(existing.enabled))
+      || (input.listening !== undefined && input.listening !== Boolean(existing.listening))) {
+      this.realtimeStore.resetObservations(id);
+      this.healthStatus.delete(id);
     }
 
     if (prevAgentMode && !nextAgentMode) {
@@ -401,6 +405,7 @@ export class BackendService {
   async deleteBackend(id: number): Promise<{ message: string }> {
     // Reset runtime state first so in-flight flushes stop before the slow
     // ClickHouse delete; it is signalled again once the data is gone.
+    this.realtimeStore.resetObservations(id);
     this.onBackendDataCleared?.(id);
     await this.clearClickHouseBackendData(id);
     this.db.deleteBackend(id);
@@ -420,6 +425,7 @@ export class BackendService {
 
     const nextToken = generateAgentBackendToken();
     this.db.updateBackend(id, { token: nextToken });
+    this.realtimeStore.resetObservations(id);
     this.db.clearAgentHeartbeat(id);
 
     this.healthStatus.set(id, {
@@ -446,7 +452,12 @@ export class BackendService {
    * Set listening state for a backend
    */
   setBackendListening(id: number, listening: boolean): { message: string } {
+    const changed = Boolean(this.db.getBackend(id)?.listening) !== listening;
     this.db.setBackendListening(id, listening);
+    if (changed) {
+      this.realtimeStore.resetObservations(id);
+      this.healthStatus.delete(id);
+    }
     return { message: `Backend ${listening ? 'started' : 'stopped'} listening` };
   }
 
@@ -456,6 +467,7 @@ export class BackendService {
   async clearBackendData(id: number): Promise<{ message: string }> {
     // Reset runtime state first so in-flight flushes stop before the slow
     // ClickHouse delete; it is signalled again once the data is gone.
+    this.realtimeStore.resetObservations(id);
     this.onBackendDataCleared?.(id);
     await this.clearClickHouseBackendData(id);
     this.db.deleteBackendData(id);

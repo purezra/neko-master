@@ -6,6 +6,8 @@
  */
 
 export { BaseRepository } from './base.repository.js';
+export { QualityRepository } from './quality.repository.js';
+export { TelemetryRepository } from './telemetry.repository.js';
 export { HonkUsageRepository, type HonkCoverageRow, type HonkOutboundStateRow, type HonkUsageDeltaRow, type HonkUsageQueryFilters, type HonkProviderSnapshotInput, type HonkSamplerStateRow } from './honk-usage.repository.js';
 export { ComparisonRepository } from './comparison.repository.js';
 export { DomainRepository } from './domain.repository.js';
@@ -22,3 +24,4 @@ export { ConfigRepository, type GeoLookupConfig, type GeoLookupProvider } from '
 export { TrafficWriterRepository, type TrafficUpdate } from './traffic-writer.repository.js';
 export { HealthRepository, type HealthLogRow, type HealthStatus } from './health.repository.js';
 export { GatewayLogRepository, type GatewayLogFilters, type GatewayLogPage } from './gateway-log.repository.js';
+export { ObservationRepository } from './observation.repository.js';

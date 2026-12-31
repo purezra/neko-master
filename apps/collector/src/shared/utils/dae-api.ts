@@ -280,6 +280,12 @@ export interface HonkConnectionsSnapshot {
   rows: HonkConnectionObservation[];
 }
 
+function isTruncated(data: object & { tcp: unknown[]; udp: unknown[] }): boolean {
+  return ("truncated" in data && data.truncated === true) ||
+    ("total_tcp" in data && typeof data.total_tcp === "number" && data.total_tcp > data.tcp.length) ||
+    ("total_udp" in data && typeof data.total_udp === "number" && data.total_udp > data.udp.length);
+}
+
 export function parseHonkConnectionsSnapshot(data: unknown): HonkConnectionsSnapshot {
   if (!isRecord(data) || !Array.isArray(data.tcp) || !Array.isArray(data.udp)) {
     throw new Error("Invalid Honk connections snapshot");
@@ -305,7 +311,7 @@ export function parseHonkConnectionsSnapshot(data: unknown): HonkConnectionsSnap
     observedAt: typeof data.observed_at === "string" && Number.isFinite(Date.parse(data.observed_at)) ? data.observed_at : null,
     instanceId: typeof data.instance_id === "string" && data.instance_id ? data.instance_id : null,
     visibility: typeof data.visibility === "string" ? data.visibility : "unknown",
-    truncated: data.truncated === true,
+    truncated: isTruncated({ ...data, tcp: data.tcp, udp: data.udp }),
     rows,
   };
 }
@@ -434,6 +440,10 @@ function counter(value: unknown): number {
   return bytes;
 }
 
+export class TruncatedSnapshotError extends Error {
+  constructor() { super("Truncated dae connections snapshot"); }
+}
+
 export function normalizeDaeConnections(
   data: unknown, names: ReadonlyMap<string, string>, type: "dae" | "honk" = "dae",
   nodeIds?: ReadonlySet<string>,
@@ -442,8 +452,8 @@ export function normalizeDaeConnections(
     || !("udp" in data) || !Array.isArray(data.udp)) {
     throw new Error("Invalid dae connections snapshot");
   }
-  if ("truncated" in data && data.truncated === true) {
-    throw new Error("Truncated dae connections snapshot");
+  if (isTruncated({ ...data, tcp: data.tcp, udp: data.udp })) {
+    throw new TruncatedSnapshotError();
   }
   const connections: Connection[] = [];
   for (const [network, rows] of [["tcp", data.tcp], ["udp", data.udp]] as const) {
@@ -499,7 +509,12 @@ export function normalizeDaeConnections(
       });
     }
   }
-  return { connections, uploadTotal: 0, downloadTotal: 0 };
+  return {
+    connections, uploadTotal: 0, downloadTotal: 0,
+    instanceId: "instance_id" in data && typeof data.instance_id === "string" ? data.instance_id : undefined,
+    visibility: "visibility" in data && typeof data.visibility === "string" ? data.visibility : undefined,
+    truncated: false,
+  };
 }
 
 export function createDaeSnapshotReader(gateway: NativeGateway) {

@@ -34,7 +34,7 @@
 
 Collector 在心跳/上报时验证 Agent 兼容性：
 
-- `MIN_AGENT_PROTOCOL_VERSION`（默认 `1`）
+- `MIN_AGENT_PROTOCOL_VERSION`（最低 `2`）
 - `MIN_AGENT_VERSION`（可选，如 `1.3.8`）
 
 不兼容时，API 返回 `426` 并附带机器可读代码：

@@ -22,10 +22,14 @@ import { TrafficWriteError } from '../clickhouse/clickhouse.writer.js';
 import { BackendService, backendController } from '../backend/index.js';
 import { StatsService, statsController } from '../stats/index.js';
 import { AuthService, authController } from '../auth/index.js';
+import { telemetryController } from '../telemetry/telemetry.controller.js';
 import { configController } from '../config/index.js';
 import { gatewayFetch } from '../../shared/utils/gateway-fetch.js';
 import { getDaeInventory, getDaeProviders, getDaeRules } from '../../shared/utils/dae-api.js';
 import { diagnosticsController } from '../diagnostics/diagnostics.controller.js';
+import { qualityController } from '../quality/quality.controller.js';
+import { liveController } from '../realtime/live.controller.js';
+import { observabilityController } from '../observability/observability.controller.js';
 import { airportUsageController } from '../stats/airport-usage.controller.js';
 import { gatewayLogController } from '../stats/gateway-log.controller.js';
 import { GatewayLogCollectorManager } from '../collector/gateway-log.collector.js';
@@ -69,6 +73,8 @@ type AgentTrafficUpdatePayload = {
 };
 
 type AgentConfigPayload = {
+  protocolVersion?: number;
+  agentVersion?: string;
   backendId?: number | string;
   agentId?: string;
   config: {
@@ -463,8 +469,8 @@ export async function createApp(options: AppOptions) {
   };
 
   const getMinAgentProtocolVersion = (): number => {
-    const v = Number.parseInt(process.env.MIN_AGENT_PROTOCOL_VERSION || '1', 10);
-    return Number.isFinite(v) && v > 0 ? v : 1;
+    const v = Number(process.env.MIN_AGENT_PROTOCOL_VERSION);
+    return Number.isSafeInteger(v) && v > 2 ? v : 2;
   };
 
   const getMinAgentVersion = (): string => {
@@ -473,9 +479,7 @@ export async function createApp(options: AppOptions) {
 
   const parseProtocolVersion = (raw: unknown): number | null => {
     if (raw === undefined || raw === null || raw === '') return null;
-    const parsed = Number.parseInt(String(raw), 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) return null;
-    return parsed;
+    return typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : null;
   };
 
   const normalizeVersion = (raw: unknown): string => {
@@ -508,7 +512,7 @@ export async function createApp(options: AppOptions) {
   };
 
   const isAgentCompatible = (
-    body: AgentHeartbeatPayload | AgentReportPayload,
+    body: AgentHeartbeatPayload | AgentReportPayload | AgentConfigPayload,
     reply: { status: (code: number) => { send: (payload: Record<string, unknown>) => unknown } },
   ): boolean => {
     const requiredProtocol = getMinAgentProtocolVersion();
@@ -926,6 +930,7 @@ export async function createApp(options: AppOptions) {
       return;
     }
 
+    if (!isAgentCompatible(body, reply)) return;
     if (!body.config) {
       return reply.status(400).send({ error: 'Missing config payload' });
     }
@@ -938,7 +943,7 @@ export async function createApp(options: AppOptions) {
 
   // Agent policy state endpoint (synced more frequently than config)
   app.post('/api/agent/policy-state', async (request, reply) => {
-    const body = request.body as { backendId: number; agentId: string; policyState: { proxies: Record<string, unknown>; providers: Record<string, unknown>; timestamp: number } };
+    const body = request.body as { backendId: number; agentId: string; protocolVersion?: number; agentVersion?: string; policyState: { proxies: Record<string, unknown>; providers: Record<string, unknown>; timestamp: number } };
     const backendId = parseBackendId(body?.backendId);
     // Agent policy state received (log removed to reduce noise)
     if (backendId === null) {
@@ -949,6 +954,7 @@ export async function createApp(options: AppOptions) {
       return;
     }
 
+    if (!isAgentCompatible(body, reply)) return;
     if (!body.policyState) {
       return reply.status(400).send({ error: 'Missing policyState payload' });
     }
@@ -1355,6 +1361,8 @@ export async function createApp(options: AppOptions) {
 
   // Auth middleware - protects API routes
   app.addHook('onRequest', async (request, reply) => {
+    // This exact endpoint enforces a separate telemetry-only credential.
+    if (request.method === 'POST' && request.url === '/api/telemetry/report') return;
     // Skip auth for public routes
     const publicRoutes = [
       '/health',
@@ -1423,9 +1431,15 @@ export async function createApp(options: AppOptions) {
   // Register controllers
   await app.register(backendController, { prefix: '/api/backends' });
   await app.register(statsController, { prefix: '/api/stats' });
+  await app.register(qualityController, { prefix: '/api/quality', sampleInBackground: autoListen });
+  await app.register(liveController, { prefix: '/api/observability' });
+  await app.register(observabilityController, { prefix: '/api/observability' });
   await app.register(airportUsageController, { prefix: '/api/stats/airports', sampleInBackground: autoListen });
   await app.register(gatewayLogController, { prefix: '/api/stats/logs' });
   await app.register(authController, { prefix: '/api/auth' });
+  await app.register(telemetryController, {
+    prefix: '/api/telemetry', background: autoListen, minimumProtocol: getMinAgentProtocolVersion,
+  });
   await app.register(configController, { prefix: '/api/db' });
   await app.register(diagnosticsController, { prefix: '/api/gateway/diagnostics', sampleInBackground: autoListen });
 

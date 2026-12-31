@@ -4,6 +4,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Activity,
+  AppWindow,
+  BellRing,
+  Cpu,
+  Gauge,
   ChevronDown,
   Download,
   GitCompareArrows,
@@ -39,6 +43,10 @@ export const LEAF_ICONS = {
   proxies: Server,
   health: HeartPulse,
   diagnostics: Activity,
+  services: AppWindow,
+  events: BellRing,
+  quality: Gauge,
+  system: Cpu,
   export: Download,
 } as const;
 

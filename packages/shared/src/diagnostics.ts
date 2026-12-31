@@ -203,6 +203,8 @@ export interface HonkUsageHistory {
   reset: boolean;
   rows: HonkUsageRow[];
   daily: HonkUsageDailyBucket[];
+  totalsBySource?: Record<HonkUsageSource, number>;
+  /** @deprecated Use totalsBySource to avoid combining nested counters. */
   totalBytes: number;
   unknown: { upload: number; download: number; connections: number };
   ambiguous: { upload: number; download: number; connections: number };
@@ -253,6 +255,22 @@ export interface DiagnosticConnectionsPage {
   sampledAt: number | null;
   observingSince: number | null;
   truncated: boolean;
+}
+
+export type ConnectionLimitReason = 'upstream_truncated' | 'visibility_limited' | 'memory_evicted' | 'page_pending' | 'sample_failed';
+
+export interface ConnectionPage {
+  backendId: number;
+  snapshotId: string;
+  sampledAt: number | null;
+  matched: number;
+  active: number;
+  returned: number;
+  nextCursor: string | null;
+  truncatedReasons: ConnectionLimitReason[];
+  rows: DiagnosticConnection[];
+  devices: Array<{ sourceIP: string; active: number; count: number; bytes: number }>;
+  groups: Array<{ name: string; active: number; count: number; bytes: number }>;
 }
 
 export interface DiagnosticProxy {

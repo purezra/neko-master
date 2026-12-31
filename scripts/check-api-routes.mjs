@@ -7,6 +7,10 @@ const ROOT = process.cwd();
 
 const FRONTEND_API_FILE = path.join(ROOT, 'apps/web/lib/api.ts');
 const BACKEND_SOURCES = [
+  { file: 'apps/collector/src/modules/observability/observability.controller.ts', prefix: '/api/observability' },
+  { file: 'apps/collector/src/modules/realtime/live.controller.ts', prefix: '/api/observability' },
+  { file: 'apps/collector/src/modules/quality/quality.controller.ts', prefix: '/api/quality' },
+  { file: 'apps/collector/src/modules/telemetry/telemetry.controller.ts', prefix: '/api/telemetry' },
   { file: 'apps/collector/src/modules/stats/airport-usage.controller.ts', prefix: '/api/stats/airports' },
   { file: 'apps/collector/src/modules/stats/gateway-log.controller.ts', prefix: '/api/stats/logs' },
   { file: 'apps/collector/src/modules/diagnostics/diagnostics.controller.ts', prefix: '/api/gateway/diagnostics' },
@@ -46,6 +50,10 @@ function extractBackendRoutes(code, prefix) {
   const routes = new Set();
   const routePattern = /(?:app|fastify)\.(?:get|post|put|delete)(?:<[^>\n\r]*>)?\(\s*['"]([^'"]+)['"]/g;
 
+  // Controllers may register a fixed list of sibling routes with the same schema.
+  for (const list of code.matchAll(/for \(const route of \[([^\]]+)\]\)\s*\{\s*(?:fastify|app)\.get\(route,/g)) {
+    for (const route of list[1].matchAll(/['"]([^'"]+)['"]/g)) routes.add(normalizeRoute(prefix + route[1]));
+  }
   for (const match of code.matchAll(routePattern)) {
     const raw = `${prefix}${match[1]}`;
     const normalized = normalizeRoute(raw);

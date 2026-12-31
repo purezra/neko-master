@@ -230,7 +230,7 @@ generate_runner_script() {
   cf="$(config_file "$name")"
   ensure_dirs
 
-  cat > "$rf" <<EOF
+  cat > "$rf.new.$$" <<EOF
 #!/usr/bin/env sh
 set -eu
 
@@ -246,17 +246,15 @@ CONF='$cf'
 
 : "\${NEKO_SERVER:?missing NEKO_SERVER}"
 : "\${NEKO_BACKEND_ID:?missing NEKO_BACKEND_ID}"
-: "\${NEKO_BACKEND_TOKEN:?missing NEKO_BACKEND_TOKEN}"
-: "\${NEKO_GATEWAY_TYPE:?missing NEKO_GATEWAY_TYPE}"
-: "\${NEKO_GATEWAY_URL:?missing NEKO_GATEWAY_URL}"
-
-set -- "\$AGENT_BIN" \
-  --server-url "\$NEKO_SERVER" \
-  --backend-id "\$NEKO_BACKEND_ID" \
-  --backend-token "\$NEKO_BACKEND_TOKEN" \
-  --gateway-type "\$NEKO_GATEWAY_TYPE" \
-  --gateway-url "\$NEKO_GATEWAY_URL"
-
+set -- "\$AGENT_BIN" --server-url "\$NEKO_SERVER" --backend-id "\$NEKO_BACKEND_ID"
+if [ "\${NEKO_MODE:-traffic}" = "telemetry-only" ]; then
+  set -- "\$@" --mode telemetry-only --telemetry-config "\${NEKO_TELEMETRY_CONFIG:?missing telemetry config}"
+else
+  set -- "\$@" --backend-token "\${NEKO_BACKEND_TOKEN:?missing backend token}" \
+    --gateway-type "\${NEKO_GATEWAY_TYPE:?missing gateway type}" --gateway-url "\${NEKO_GATEWAY_URL:?missing gateway URL}"
+  [ -n "\${NEKO_TELEMETRY_CONFIG:-}" ] && set -- "\$@" --system-metrics --telemetry-config "\$NEKO_TELEMETRY_CONFIG"
+fi
+[ -n "\${NEKO_SAMPLE_INTERVAL:-}" ] && set -- "\$@" --sample-interval "\$NEKO_SAMPLE_INTERVAL"
 [ -n "\${NEKO_GATEWAY_TOKEN:-}" ] && set -- "\$@" --gateway-token "\$NEKO_GATEWAY_TOKEN"
 # Only pass the flag when enabled: older agent binaries reject unknown flags.
 case "\${NEKO_GATEWAY_INSECURE_TLS:-}" in 1|t|T|true|TRUE|True) set -- "\$@" --gateway-insecure-tls ;; esac
@@ -273,7 +271,8 @@ set -- "\$@" --log="\${NEKO_LOG:-true}"
 exec "\$@"
 EOF
 
-  chmod +x "$rf"
+  chmod +x "$rf.new.$$"
+  mv "$rf.new.$$" "$rf"
   printf '%s\n' "$rf"
 }
 
@@ -607,7 +606,7 @@ target_plain_from_tag() {
 # Download, verify, and install a new neko-agent binary.
 # Usage: do_download_binary <version_arg> <os> <arch>
 #   version_arg: "latest" or "agent-v0.2.0" style tag
-do_download_binary() {
+do_download_binary() (
   version_arg="$1"
   os="$2"
   arch="$3"
@@ -677,14 +676,16 @@ do_download_binary() {
   chmod +x "$new_binary"
   install_dir="$(dirname "$AGENT_BIN")"
   mkdir -p "$install_dir"
-  mv "$new_binary" "$AGENT_BIN"
+  cp "$new_binary" "$AGENT_BIN.new.$$"
+  chmod +x "$AGENT_BIN.new.$$"
+  mv "$AGENT_BIN.new.$$" "$AGENT_BIN"
   log "binary installed: $AGENT_BIN"
-}
+)
 
 # Download and install the manager script itself.
 # Usage: do_download_manager <agent-tag>
 #   agent-tag: e.g. "agent-v0.2.0"
-do_download_manager() {
+do_download_manager() (
   tag="$1"
   manager_url="https://raw.githubusercontent.com/${AGENT_REPO}/${tag}/apps/agent/nekoagent"
 
@@ -699,7 +700,9 @@ do_download_manager() {
 
   mkdir -p "$INSTALL_DIR"
   manager_target="$INSTALL_DIR/nekoagent"
-  mv "$new_manager" "$manager_target"
+  cp "$new_manager" "$manager_target.new.$$"
+  chmod +x "$manager_target.new.$$"
+  mv "$manager_target.new.$$" "$manager_target"
   log "manager installed: $manager_target"
 
   current_path="$(command -v "$PROG" 2>/dev/null || true)"
@@ -707,12 +710,13 @@ do_download_manager() {
     if [ -e "$current_path" ] && [ -e "$manager_target" ] && [ "$current_path" -ef "$manager_target" ]; then
       log "manager path already points to installed target: $current_path"
     else
-      cp "$manager_target" "$current_path"
-      chmod +x "$current_path" || true
+      cp "$manager_target" "$current_path.new.$$"
+      chmod +x "$current_path.new.$$"
+      mv "$current_path.new.$$" "$current_path"
       log "manager synced to: $current_path"
     fi
   fi
-}
+)
 
 # ── Commands ────────────────────────────────────────────────────────────────
 
@@ -731,6 +735,7 @@ usage() {
 Neko Agent Manager v${VERSION}
 
 Usage:
+  $PROG init wan NEKO_MODE=telemetry-only NEKO_SERVER=https://collector.example NEKO_BACKEND_ID=1 NEKO_AGENT_ID=wan NEKO_TELEMETRY_CONFIG=/etc/wan.json
   $PROG init <name> [KEY=VALUE ...]          Create/overwrite config file
   $PROG add <name> [flags/options]           Quick add new backend instance
   $PROG start <name>                         Start agent instance
@@ -824,55 +829,16 @@ load_config() {
   . "$cf"
   require_config_key "NEKO_SERVER"
   require_config_key "NEKO_BACKEND_ID"
-  require_config_key "NEKO_BACKEND_TOKEN"
-  require_config_key "NEKO_GATEWAY_TYPE"
-  require_config_key "NEKO_GATEWAY_URL"
-}
-
-build_agent_args() {
-  set -- \
-    --server-url "$NEKO_SERVER" \
-    --backend-id "$NEKO_BACKEND_ID" \
-    --backend-token "$NEKO_BACKEND_TOKEN" \
-    --gateway-type "$NEKO_GATEWAY_TYPE" \
-    --gateway-url "$NEKO_GATEWAY_URL"
-
-  if [ -n "${NEKO_GATEWAY_TOKEN:-}" ]; then
-    set -- "$@" --gateway-token "$NEKO_GATEWAY_TOKEN"
+  if [ "${NEKO_MODE:-traffic}" != "telemetry-only" ]; then
+    require_config_key "NEKO_BACKEND_TOKEN"
+    require_config_key "NEKO_GATEWAY_TYPE"
+    require_config_key "NEKO_GATEWAY_URL"
   fi
-  # Only pass the flag when enabled: older agent binaries reject unknown flags.
-  case "${NEKO_GATEWAY_INSECURE_TLS:-}" in
-    1|t|T|true|TRUE|True) set -- "$@" --gateway-insecure-tls ;;
-  esac
-  if [ -n "${NEKO_AGENT_ID:-}" ]; then
-    set -- "$@" --agent-id "$NEKO_AGENT_ID"
+  if [ "${NEKO_MODE:-traffic}" = "telemetry-only" ] || [ -n "${NEKO_TELEMETRY_CONFIG:-}" ]; then
+    require_config_key "NEKO_AGENT_ID"
+    require_config_key "NEKO_TELEMETRY_CONFIG"
+    [ -r "$NEKO_TELEMETRY_CONFIG" ] || { err "telemetry config unreadable"; exit 1; }
   fi
-  if [ -n "${NEKO_REPORT_INTERVAL:-}" ]; then
-    set -- "$@" --report-interval "$NEKO_REPORT_INTERVAL"
-  fi
-  if [ -n "${NEKO_HEARTBEAT_INTERVAL:-}" ]; then
-    set -- "$@" --heartbeat-interval "$NEKO_HEARTBEAT_INTERVAL"
-  fi
-  if [ -n "${NEKO_GATEWAY_POLL_INTERVAL:-}" ]; then
-    set -- "$@" --gateway-poll-interval "$NEKO_GATEWAY_POLL_INTERVAL"
-  fi
-  if [ -n "${NEKO_REQUEST_TIMEOUT:-}" ]; then
-    set -- "$@" --request-timeout "$NEKO_REQUEST_TIMEOUT"
-  fi
-  if [ -n "${NEKO_REPORT_BATCH_SIZE:-}" ]; then
-    set -- "$@" --report-batch-size "$NEKO_REPORT_BATCH_SIZE"
-  fi
-  if [ -n "${NEKO_MAX_PENDING_UPDATES:-}" ]; then
-    set -- "$@" --max-pending-updates "$NEKO_MAX_PENDING_UPDATES"
-  fi
-  if [ -n "${NEKO_STALE_FLOW_TIMEOUT:-}" ]; then
-    set -- "$@" --stale-flow-timeout "$NEKO_STALE_FLOW_TIMEOUT"
-  fi
-
-  log_enabled="${NEKO_LOG:-true}"
-  set -- "$@" --log="$log_enabled"
-
-  printf '%s\n' "$*"
 }
 
 cmd_init() {
@@ -881,16 +847,26 @@ cmd_init() {
   ensure_dirs
   cf="$(config_file "$name")"
   umask 077
-  : > "$cf"
   for kv in "$@"; do
     case "$kv" in
-      *=*) printf '%s\n' "$kv" >> "$cf" ;;
-      *)
-        err "invalid key=value pair: $kv"
-        exit 1
-        ;;
+      *=*) key=${kv%%=*} ;;
+      *) err "invalid key=value pair"; exit 1 ;;
     esac
+    case "$key" in ''|[0-9]*|*[!a-zA-Z0-9_]*) err "invalid setting name"; exit 1 ;; esac
   done
+  : > "$cf.new.$$"
+  for kv in "$@"; do
+    value=${kv#*=}
+    {
+      printf "%s='" "${kv%%=*}"
+      while [ "${value#*\'}" != "$value" ]; do
+        printf "%s%s" "${value%%\'*}" "'\\''"
+        value=${value#*\'}
+      done
+      printf "%s'\n" "$value"
+    } >> "$cf.new.$$"
+  done
+  mv "$cf.new.$$" "$cf"
   log "config written: $cf"
 }
 
@@ -1035,12 +1011,11 @@ cmd_start() {
   fi
 
   load_config "$name"
-  args="$(build_agent_args)"
+  runner="$(generate_runner_script "$name")"
   lf="$(log_file "$name")"
   pf="$(pid_file "$name")"
 
-  # shellcheck disable=SC2086
-  nohup "$AGENT_BIN" $args >> "$lf" 2>&1 &
+  nohup "$runner" >> "$lf" 2>&1 &
   pid=$!
   printf '%s\n' "$pid" > "$pf"
   log "instance '$name' started, pid=$pid, log=$lf"

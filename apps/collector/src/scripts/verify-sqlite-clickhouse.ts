@@ -1,4 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
 import Database from 'better-sqlite3';
+import { ClickHouseReader } from '../modules/clickhouse/clickhouse.reader.js';
+import { parseDashboardRange, planDashboardRange } from '../modules/stats/dashboard-range.js';
+import { readDashboard } from '../modules/stats/dashboard-sqlite.js';
+import { configuredRules } from '../modules/stats/service-classifier.js';
+import type { FactQuery } from '../modules/stats/dashboard-facts.js';
 import { ensureClickHouseReady, loadClickHouseConfig } from '../modules/clickhouse/clickhouse.config.js';
 
 type CliOptions = {
@@ -7,6 +13,7 @@ type CliOptions = {
   to?: string;
   maxDeltaPercent: number;
   failOnDelta: boolean;
+  dashboard: boolean;
 };
 
 type BackendRow = { id: number; name: string };
@@ -24,6 +31,7 @@ function parseArgs(argv: string[]): CliOptions {
     sqlitePath: process.env.DB_PATH || './stats.db',
     maxDeltaPercent: Number.parseFloat(process.env.CH_VERIFY_MAX_DELTA_PERCENT || '1') || 1,
     failOnDelta: process.env.CH_VERIFY_FAIL_ON_DELTA === '1',
+    dashboard: argv.includes('--dashboard'),
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -151,6 +159,31 @@ function querySqliteSummary(
   };
 }
 
+// Opt-in parity check on a known, closed [from,to) replay window. Do not
+// log domains, path names or addresses from a user's traffic history.
+async function verifyDashboard(db: Database.Database, backendId: number, from: string, to: string) {
+  const range = parseDashboardRange(from, to);
+  const plan = planDashboardRange(range);
+  if (!plan.effective || plan.reasons.length) throw new Error('Dashboard verification needs a closed, minute-aligned range');
+  const ch = new ClickHouseReader();
+  const queries: FactQuery[] = [
+    { kind: 'policy', bucketSeconds: 3600 }, { kind: 'egress' },
+    { kind: 'services', rules: configuredRules() },
+  ];
+  if (Date.parse(range.end) - Date.parse(range.start) <= 86400000) {
+    queries.push({ kind: 'peak', direction: 'upload', limit: 5 }, { kind: 'peak', direction: 'download', limit: 5 });
+  }
+  let failed = false;
+  for (const query of queries) {
+    const local = readDashboard(db, { filename: db.name, backendId, plan, query });
+    const remote = await ch.dashboardFacts(backendId, plan, query);
+    const equal = isDeepStrictEqual(local, remote);
+    if (!equal) failed = true;
+    console.info(`[Verify Dashboard] backend=${backendId} metric=${query.kind} parity=${equal ? 'OK' : 'MISMATCH'}`);
+  }
+  return failed;
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const config = loadClickHouseConfig();
@@ -181,6 +214,11 @@ async function main(): Promise<void> {
     );
 
     for (const backend of backends) {
+      if (options.dashboard) {
+        if (!options.from || !options.to) throw new Error('--dashboard requires ISO --from and --to');
+        if (await verifyDashboard(db, backend.id, options.from, options.to)) hasExceeded = true;
+        continue;
+      }
       const sqlite = querySqliteSummary(db, backend.id, from, to);
       const ch = await queryClickHouseSummary(
         endpoint,

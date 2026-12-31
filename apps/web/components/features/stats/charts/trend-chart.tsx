@@ -9,7 +9,16 @@ import {
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
+  DefaultZIndexes,
+  ZIndexLayer,
+  usePlotArea,
 } from "recharts";
+import { useQueries } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { previousLocalDay } from "@/lib/investigation";
+import { getTrafficTrendQueryKey } from "@/lib/stats-query-keys";
+import { PeakDetail } from "@/components/overview/peak-detail";
 import { Activity, Clock, BarChart3, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -23,6 +32,8 @@ type TrendMode = "traffic" | "speed";
 
 interface TrafficTrendChartProps {
   data: TrafficTrendPoint[];
+  backendIds?: number[];
+  rangeStart?: string;
   granularity: TrendGranularity;
   /** Bucket size of `data`, used to turn bytes per bucket into bytes/s. */
   bucketMinutes?: number;
@@ -33,6 +44,23 @@ interface TrafficTrendChartProps {
   onTimeRangeChange?: (range: TimeRange) => void;
   isLoading?: boolean;
   emptyHint?: string;
+}
+
+/** Hit test the plot itself so the first tap works before Recharts updates hover state. */
+function BucketPicker({ count, onPick }: { count: number; onPick: (index: number) => void }) {
+  const plot = usePlotArea();
+  if (!plot || !count) return null;
+  // Recharts puts series and active dots above ordinary SVG children.
+  return (
+    <ZIndexLayer zIndex={DefaultZIndexes.activeDot + 1}>
+      <rect {...plot} fill="transparent" cursor="pointer" onClick={event => {
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        if (width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (event.clientX - left) / width));
+        onPick(Math.round(ratio * (count - 1)));
+      }} />
+    </ZIndexLayer>
+  );
 }
 
 interface TrendTooltipProps {
@@ -117,6 +145,8 @@ function useNow(enabled: boolean, intervalMs = 5_000): number {
 export const TrafficTrendChart = React.memo(
   function TrafficTrendChart({
     data,
+    backendIds = [],
+    rangeStart,
     granularity,
     bucketMinutes = 1,
     rangeEnd,
@@ -128,6 +158,14 @@ export const TrafficTrendChart = React.memo(
   }: TrafficTrendChartProps) {
     const t = useTranslations("trend");
     const chartT = useTranslations("chart");
+    const overview = useTranslations("observations");
+    const { authState } = useAuth();
+    const interactive = backendIds.length > 0 && !authState?.showcaseMode;
+    const [showBaseline, setShowBaseline] = useState(false);
+    const [selecting, setSelecting] = useState<number | null>(null);
+    const [peak, setPeak] = useState<{
+      ids: string; start: string; end: string; direction: "upload" | "download";
+    } | null>(null);
     const [mode, setMode] = useState<TrendMode>("traffic");
     // The server reports a coarser bucket when it had to (e.g. hourly rows
     // past the minute retention); rates must use the bucket the data has.
@@ -140,6 +178,30 @@ export const TrafficTrendChart = React.memo(
     const nowMs = useNow(mode === "speed" && !rangeEnd);
     // Never extend a historical query past its actual end.
     const rangeEndMs = rangeEnd ? Date.parse(rangeEnd) : nowMs;
+
+    const previous = rangeStart && rangeEnd && interactive && granularity === "minute"
+      ? previousLocalDay({ start: rangeStart, end: rangeEnd }) : undefined;
+    const minutes = previous ? Math.ceil((Date.parse(previous.end) - Date.parse(previous.start)) / 60_000) : 0;
+    const baseline = useQueries({ queries: previous && showBaseline && minutes > 0 ? backendIds.map(id => ({
+      queryKey: getTrafficTrendQueryKey(id, minutes, effectiveBucketMinutes, previous),
+      queryFn: () => api.getTrafficTrendAggregated(id, minutes, effectiveBucketMinutes, previous),
+      staleTime: 60_000, retry: false,
+    })) : [] });
+    const comparison = new Map<number, { upload: number; download: number; count: number }>();
+    if (previous && rangeStart && baseline.length && baseline.every(r => !r.isError && r.data)) {
+      const shift = Date.parse(rangeStart) - Date.parse(previous.start);
+      for (const r of baseline) {
+        for (const point of r.data ?? []) {
+          if (point.bucketMinutes && point.bucketMinutes !== effectiveBucketMinutes) continue;
+          const at = parseApiTimestamp(point.time).getTime() + shift;
+          const sum = comparison.get(at) ?? { upload: 0, download: 0, count: 0 };
+          sum.upload += point.upload;
+          sum.download += point.download;
+          sum.count++;
+          comparison.set(at, sum);
+        }
+      }
+    }
 
     const selectorOptions = useMemo(() => {
       const allOptions: { value: TimeRange; label: string }[] = [
@@ -211,7 +273,31 @@ export const TrafficTrendChart = React.memo(
     }, [data, granularity, mode, bucketSeconds, rangeEndMs]);
 
 
-    if (isLoading && !data.length) {
+    const plotted = baseline.length ? chartData.map(point => {
+      const match = comparison.get(point.timestamp);
+      if (match?.count !== backendIds.length) return point;
+      const scale = mode === "speed" ? bucketSeconds : 1;
+      return { ...point, priorDownload: match.download / scale, priorUpload: match.upload / scale };
+    }) : chartData;
+    function openBucket(index: number, direction?: "upload" | "download", fromIndex = index) {
+      const point = chartData[index];
+      const other = chartData[fromIndex];
+      if (!point || !other || !interactive) return;
+      const start = Math.max(Math.min(point.timestamp, other.timestamp), rangeStart ? Date.parse(rangeStart) : -Infinity);
+      const end = Math.min(Math.max(point.timestamp, other.timestamp) + bucketSeconds * 1000, rangeEnd ? rangeEndMs : Infinity);
+      if (end - start > 86400_000) return;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+      setPeak({
+        ids: backendIds.join(), start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+        direction: direction ?? (point.upload > point.download ? "upload" : "download"),
+      });
+    }
+    const openPeak = (direction: "upload" | "download") => {
+      const index = chartData.reduce((best, p, i) => p[direction] > chartData[best][direction] ? i : best, 0);
+      openBucket(index, direction);
+    };
+
+    if (isLoading && !data.length && !peak) {
       return (
         <Card className="h-full">
           <CardHeader className="pb-2">
@@ -372,7 +458,7 @@ export const TrafficTrendChart = React.memo(
             ) : (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <AreaChart
-                  data={chartData}
+                  data={plotted}
                   margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient
@@ -452,6 +538,18 @@ export const TrafficTrendChart = React.memo(
                     name={chartT("upload")}
                     isAnimationActive={false}
                   />
+                  {baseline.length > 0 && <>
+                    <Area type="linear" dataKey="priorDownload" stroke="var(--chart-1)" strokeDasharray="4 4"
+                      strokeOpacity={0.65} fill="none" isAnimationActive={false} />
+                    <Area type="linear" dataKey="priorUpload" stroke="var(--chart-2)" strokeDasharray="4 4"
+                      strokeOpacity={0.65} fill="none" isAnimationActive={false} />
+                  </>}
+                  {interactive && <BucketPicker count={chartData.length} onPick={index => {
+                    if (selecting === -1) { setSelecting(chartData[index].timestamp); return; }
+                    const first = selecting === null ? index : chartData.findIndex(p => p.timestamp === selecting);
+                    openBucket(index, undefined, first);
+                    setSelecting(null);
+                  }} />}
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -465,6 +563,27 @@ export const TrafficTrendChart = React.memo(
               </div>
             )}
           </div>
+          {interactive && chartData.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
+              <span className="mr-auto text-xs text-muted-foreground">
+                {overview(selecting === -1 ? "chooseStart" : selecting !== null ? "chooseEnd"
+                  : baseline.some(r => r.isError) ? "baselineError" : baseline.some(r => r.isPending) ? "loading"
+                    : baseline.length && !comparison.size ? "baselineEmpty" : "pointHint")}
+              </span>
+              {previous && minutes > 0 && <>
+                <Button variant={showBaseline ? "secondary" : "outline"} size="sm" aria-pressed={showBaseline}
+                  onClick={() => setShowBaseline(!showBaseline)}>{overview("baseline")}</Button>
+                <Button variant={selecting !== null ? "secondary" : "outline"} size="sm" aria-pressed={selecting !== null}
+                  onClick={() => setSelecting(selecting === null ? -1 : null)}>{overview(selecting === null ? "interval" : "cancel")}</Button>
+              </>}
+              <Button variant="outline" size="sm" onClick={() => openPeak("download")}>{overview("peakDownload")}</Button>
+              <Button variant="outline" size="sm" onClick={() => openPeak("upload")}>{overview("peakUpload")}</Button>
+            </div>
+          )}
+          {peak && peak.ids === backendIds.join() && (
+            <PeakDetail backendIds={backendIds} timeRange={{ start: peak.start, end: peak.end }}
+              direction={peak.direction} onClose={() => setPeak(null)} />
+          )}
         </CardContent>
       </Card>
     );

@@ -1,8 +1,33 @@
 import type { GatewayLogFilters, TimeRange } from "@/lib/api";
 
+export const observationKeys = {
+  all: ["stats", "observations"] as const,
+  scope: (range: TimeRange) => [...observationKeys.all, "scope", range] as const,
+  live: (backendId: number) => [...observationKeys.all, "live", backendId] as const,
+  quotas: (backendId: number, asOf?: string) => [...observationKeys.all, "quotas", backendId, asOf] as const,
+  sources: (backendId: number, range: TimeRange) => [...observationKeys.all, "sources", backendId, range] as const,
+};
+
+export const telemetryKeys = {
+  all: (id: number) => ["stats", "telemetry", id] as const,
+  latest: (id: number) => [...telemetryKeys.all(id), "latest"] as const,
+  series: (id: number, range: TimeRange) => [...telemetryKeys.all(id), "series", range] as const,
+  binding: (id: number) => [...telemetryKeys.all(id), "binding"] as const,
+};
+
 export const airportKeys = {
   history: (backendId: number | undefined, range: TimeRange) => ["stats", "airport-history", { backendId: backendId ?? null, ...range }] as const,
   usage: (backendId: number, provider: string, range: TimeRange) => ["stats", "airport-usage", { backendId, provider, ...range }] as const,
+};
+export const qualityKeys = {
+  all: (id: number) => ["stats", "quality", id] as const,
+  summary: (id: number, range: TimeRange) => [...qualityKeys.all(id), "summary", range] as const,
+  targets: (id: number) => [...qualityKeys.all(id), "targets"] as const,
+  series: (id: number, range: TimeRange, pathId: string, targetId: string, revision: string, bucketSeconds: number) =>
+    [...qualityKeys.all(id), "series", range, pathId, targetId, revision, bucketSeconds] as const,
+  events: (id: number, range: TimeRange, severity?: string, cursor?: string) =>
+    [...qualityKeys.all(id), "events", range, severity, cursor] as const,
+  evidence: (id: number, eventId: string) => [...qualityKeys.all(id), "evidence", eventId] as const,
 };
 import type { ComparisonRange, EntityChainDimension, TrafficEntityDimension, DeviceDomainComparisonOptions, DeviceTrafficFilters, DiagnosticServiceId } from "@neko-master/shared";
 
@@ -85,6 +110,9 @@ export const gatewayLogKeys = {
 };
 
 export const diagnosticKeys = {
+  connectionPage: (backendId: number, filters: {
+    minutes: number; search: string; activeOnly: boolean; outbound?: string; device?: string; cursor?: string;
+  }) => ["gateway-diagnostics", "connection-page", backendId, filters] as const,
   honkOutbounds: (backendId: number) => ["gateway-diagnostics", "honk-outbounds", { backendId }] as const,
   honkUsageWindow: (backendId: number, hours: number) =>
     ["gateway-diagnostics", "honk-usage-window", { backendId, hours }] as const,
@@ -96,6 +124,18 @@ export const diagnosticKeys = {
   connections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId, outbound?: string) =>
     ["gateway-diagnostics", "connections", { backendId, minutes, search, offset, service: service ?? null, outbound: outbound ?? null }] as const,
   proxies: (backendId: number) => ["gateway-diagnostics", "proxies", { backendId }] as const,
+};
+
+export const dashboardStatsKeys = {
+  version: ["stats", "service-version"] as const,
+  policy: (backendId: number, range: TimeRange, bucketSeconds: number) =>
+    ["stats", "policy-series", { backendId, ...range, bucketSeconds }] as const,
+  egress: (backendId: number, range: TimeRange, source: string) =>
+    ["stats", "egress-breakdown", { backendId, ...range, source }] as const,
+  peak: (backendId: number, range: TimeRange, direction: string, baseline?: TimeRange) =>
+    ["stats", "peak-attribution", { backendId, ...range, direction, baseline }] as const,
+  services: (backendId: number | undefined, range: TimeRange, version: string, service?: string, sourceIP?: string) =>
+    ["stats", "services", { backendId, ...range, version, service, sourceIP }] as const,
 };
 
 export function getHourlyPolicyGroupsQueryKey(backendId: number, hours = 24) {

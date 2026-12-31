@@ -59,7 +59,7 @@ describe("Agent flush racing a backend clear", () => {
       payload: {
         backendId,
         agentId: "test-agent",
-        protocolVersion: 1,
+        protocolVersion: 2,
         requestId: "req-race-1",
         updates: [{
           domain: "example.com", ip: "1.2.3.4", chains: ["ProxyA", "RuleA"], rule: "DOMAIN-SUFFIX",

@@ -13,6 +13,10 @@ export const NAV_LEAVES = [
   { id: "proxies", keywords: ["代理", "proxies", "proxy", "节点"] },
   { id: "health", keywords: ["健康", "health"] },
   { id: "diagnostics", keywords: ["诊断", "连接诊断", "实时连接", "机场", "机场用量", "honk", "diagnostics", "connection", "live", "airport"] },
+  { id: "services", keywords: ["服务用量", "应用", "services", "apps"] },
+  { id: "quality", keywords: ["网络质量", "检测", "延迟", "quality", "latency"] },
+  { id: "events", keywords: ["事件", "异常", "时间线", "events", "timeline"] },
+  { id: "system", keywords: ["系统资源", "接口", "路由器", "wan", "system", "telemetry"] },
   { id: "export", keywords: ["导出", "导出数据", "export"] },
 ] as const;
 
@@ -20,9 +24,9 @@ export type NavLeafId = (typeof NAV_LEAVES)[number]["id"];
 
 export const NAV_GROUPS = [
   { id: "workspace", leaves: ["overview", "devices", "comparison", "export"] },
-  { id: "traffic", leaves: ["domains", "ip", "regions"] },
+  { id: "traffic", leaves: ["domains", "ip", "regions", "services"] },
   { id: "routing", leaves: ["rules", "proxies"] },
-  { id: "gateway", leaves: ["health", "diagnostics", "errors"] },
+  { id: "gateway", leaves: ["health", "diagnostics", "quality", "events", "system", "errors"] },
 ] as const;
 
 export type NavGroupId = (typeof NAV_GROUPS)[number]["id"];

@@ -1,4 +1,6 @@
 import type { GeoIPInfo } from "./geo-ip-utils.js";
+export * from './observability.js';
+export type * from './quality.js';
 export { DIAGNOSTIC_SERVICE_IDS, getDiagnosticConnectionStatus } from './diagnostics.js';
 export type {
   HonkOutbounds, HonkOutboundCounter, HonkProvider, HonkProviderTraffic, HonkNode, HonkGroup,
@@ -7,6 +9,13 @@ export type {
   HonkGroupDiagnosisReason, HonkGroupDiagnosticNode, HonkGroupDiagnostic,
 } from './diagnostics.js';
 export type { DiagnosticServiceId, DiagnosticConnectionStatus, DiagnosticConnection, DiagnosticConnectionsPage, DiagnosticProxy, DiagnosticNode, DiagnosticProxies, DiagnosticHealthResult, DiagnosticHealthState } from './diagnostics.js';
+
+export { DIAGNOSTIC_SERVICES, SERVICE_HOSTS, SERVICE_VERSION, SERVICE_CATEGORIES } from './service-catalog.js';
+export type { UsageService, UsageCategory } from './service-catalog.js';
+export type {
+  DashboardRange, TrafficAmount, DashboardDirection, EgressSource, DashboardWindow, PolicySeries,
+  EgressData, TrafficPath, PeakLeader, PeakData, Classification, ServiceBuild, ServiceData, ServiceDetails,
+} from './dashboard-stats.js';
 
 // Gateway Connection Metadata
 export interface ConnectionMetadata {
@@ -50,6 +59,9 @@ export interface Connection {
 }
 
 export interface ConnectionsData {
+  instanceId?: string;
+  visibility?: string;
+  truncated?: boolean;
   downloadTotal: number;
   uploadTotal: number;
   connections: Connection[];
@@ -544,3 +556,9 @@ export interface GatewayLogQueryResult {
   entries: GatewayLogEntry[];
   summary: GatewayLogSummary;
 }
+
+export type { LiveOverview, LiveDevice } from './live.js';
+export { countsTowardTotal, honkTotals, honkBuiltin } from './honk-totals.js';
+export type { ConnectionPage, ConnectionLimitReason } from './diagnostics.js';
+
+export type * from './telemetry.js';

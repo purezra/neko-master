@@ -4,6 +4,7 @@
 
 **中文** | [English](./README.md)
 
+- [Linux WAN 与系统遥测](./telemetry.md)
 - [`overview.md`](./overview.md)：架构说明、直连 vs Agent 对比、安全模型
 - [`quick-start.md`](./quick-start.md)：从 UI 到运行的完整快速上手步骤
 - [`install.md`](./install.md)：安装方式、支持平台、systemd / launchd 开机自启

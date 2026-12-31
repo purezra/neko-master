@@ -22,6 +22,7 @@ import (
 	"github.com/foru17/neko-master/apps/agent/internal/config"
 	"github.com/foru17/neko-master/apps/agent/internal/domain"
 	"github.com/foru17/neko-master/apps/agent/internal/gateway"
+	"github.com/foru17/neko-master/apps/agent/internal/telemetry"
 )
 
 type trackedFlow struct {
@@ -61,15 +62,19 @@ type heartbeatPayload struct {
 }
 
 type configPayload struct {
-	BackendID int                           `json:"backendId"`
-	AgentID   string                        `json:"agentId"`
-	Config    *domain.GatewayConfigSnapshot `json:"config"`
+	ProtocolVersion int                           `json:"protocolVersion"`
+	AgentVersion    string                        `json:"agentVersion"`
+	BackendID       int                           `json:"backendId"`
+	AgentID         string                        `json:"agentId"`
+	Config          *domain.GatewayConfigSnapshot `json:"config"`
 }
 
 type policyStatePayload struct {
-	BackendID   int                         `json:"backendId"`
-	AgentID     string                      `json:"agentId"`
-	PolicyState *domain.PolicyStateSnapshot `json:"policyState"`
+	ProtocolVersion int                         `json:"protocolVersion"`
+	AgentVersion    string                      `json:"agentVersion"`
+	BackendID       int                         `json:"backendId"`
+	AgentID         string                      `json:"agentId"`
+	PolicyState     *domain.PolicyStateSnapshot `json:"policyState"`
 }
 
 type Runner struct {
@@ -182,7 +187,12 @@ func (r *Runner) releaseLock() {
 // agent startup. On non-Linux (or if /proc isn't available) we fall back to
 // the signal-0 liveness check.
 func isProcessRunning(pid int) bool {
-	if err := syscall.Kill(pid, 0); err != nil {
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	defer process.Release()
+	if err := process.Signal(syscall.Signal(0)); err != nil {
 		return false
 	}
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
@@ -194,18 +204,40 @@ func isProcessRunning(pid int) bool {
 	return strings.Contains(strings.TrimSpace(string(data)), "neko-agent")
 }
 
-func (r *Runner) Run(ctx context.Context) {
+func (r *Runner) Run(ctx context.Context) error {
+	var observer *telemetry.Observer
+	if r.cfg.TelemetryConfig != "" {
+		var err error
+		observer, err = telemetry.New(r.cfg)
+		if err != nil {
+			if r.cfg.TelemetryOnly {
+				return err
+			}
+			log.Printf("telemetry disabled: %v", err)
+		}
+	}
+	if observer != nil {
+		defer observer.Close()
+		if r.cfg.TelemetryOnly {
+			observer.Run(ctx)
+			return nil
+		}
+	}
 	log.Printf("[agent:%s] starting, backend=%d, gateway_type=%s, server=%s", r.cfg.AgentID, r.cfg.BackendID, r.cfg.GatewayType, r.cfg.ServerAPIBase)
 
 	// Acquire singleton lock to prevent multiple instances for same backend
 	if err := r.acquireLock(); err != nil {
 		log.Printf("[agent:%s] failed to acquire lock: %v", r.cfg.AgentID, err)
 		log.Printf("[agent:%s] hint: another agent instance may be running for backend %d", r.cfg.AgentID, r.cfg.BackendID)
-		return
+		return err
 	}
 	defer r.releaseLock()
 
 	var wg sync.WaitGroup
+	if observer != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); observer.Run(ctx) }()
+	}
 	wg.Add(5)
 	go r.runCollectorLoop(ctx, &wg)
 	go r.runReportLoop(ctx, &wg)
@@ -243,6 +275,7 @@ func (r *Runner) Run(ctx context.Context) {
 	if dropped > 0 {
 		log.Printf("[agent:%s] dropped updates due to queue overflow: %d", r.cfg.AgentID, dropped)
 	}
+	return nil
 }
 
 func (r *Runner) runCollectorLoop(ctx context.Context, wg *sync.WaitGroup) {
@@ -379,6 +412,7 @@ func (r *Runner) syncConfig(ctx context.Context) error {
 	snap.Timestamp = time.Now().UnixMilli()
 
 	payload := configPayload{
+		ProtocolVersion: config.AgentProtocolVersion, AgentVersion: config.AgentVersion,
 		BackendID: r.cfg.BackendID,
 		AgentID:   r.cfg.AgentID,
 		Config:    snap,
@@ -448,6 +482,7 @@ func (r *Runner) syncPolicyState(ctx context.Context) error {
 	snap.Timestamp = time.Now().UnixMilli()
 
 	payload := policyStatePayload{
+		ProtocolVersion: config.AgentProtocolVersion, AgentVersion: config.AgentVersion,
 		BackendID:   r.cfg.BackendID,
 		AgentID:     r.cfg.AgentID,
 		PolicyState: snap,

@@ -15,7 +15,8 @@ import (
 // AgentVersion is set at build time via -ldflags "-X ...config.AgentVersion=<tag>"
 // Falls back to "dev" for local/untagged builds.
 var AgentVersion = "dev"
-const AgentProtocolVersion = 1
+
+const AgentProtocolVersion = 2
 
 var (
 	ErrHelp    = errors.New("help requested")
@@ -23,6 +24,9 @@ var (
 )
 
 type Config struct {
+	TelemetryOnly       bool
+	TelemetryConfig     string
+	SampleInterval      time.Duration
 	ServerAPIBase       string
 	BackendID           int
 	BackendToken        string
@@ -45,6 +49,10 @@ func Parse(args []string) (Config, error) {
 	fs := flag.NewFlagSet("neko-agent", flag.ContinueOnError)
 	fs.SetOutput(new(strings.Builder))
 
+	mode := fs.String("mode", "traffic", "traffic or telemetry-only")
+	system := fs.Bool("system-metrics", false, "Attach the telemetry sampler to a traffic agent")
+	telemetryConfig := fs.String("telemetry-config", "", "Local telemetry credentials and interface allowlist")
+	sampleInterval := fs.Duration("sample-interval", 5*time.Second, "Telemetry sample interval (2s to 15s)")
 	serverURL := fs.String("server-url", "", "Neko Master server URL, e.g. https://neko.example.com")
 	backendID := fs.Int("backend-id", 0, "Backend ID configured in Neko Master")
 	backendToken := fs.String("backend-token", "", "Backend token for agent authentication")
@@ -93,8 +101,22 @@ func Parse(args []string) (Config, error) {
 		*gatewayInsecureTLS = enabled
 	}
 
-	if strings.TrimSpace(*serverURL) == "" || *backendID <= 0 || strings.TrimSpace(*backendToken) == "" || strings.TrimSpace(*gatewayURL) == "" {
-		return Config{}, errors.New("server-url, backend-id, backend-token, gateway-url are required")
+	only := *mode == "telemetry-only"
+	if *mode != "traffic" && !only {
+		return Config{}, errors.New("invalid mode")
+	}
+	if only || *system {
+		if strings.TrimSpace(*telemetryConfig) == "" || strings.TrimSpace(*agentID) == "" || *sampleInterval < 2*time.Second || *sampleInterval > 15*time.Second {
+			return Config{}, errors.New("telemetry requires --telemetry-config, --agent-id and a 2s to 15s sample interval")
+		}
+	} else if *telemetryConfig != "" {
+		return Config{}, errors.New("choose --mode telemetry-only or --system-metrics")
+	}
+	if strings.TrimSpace(*serverURL) == "" || *backendID <= 0 {
+		return Config{}, errors.New("server-url and backend-id are required")
+	}
+	if !only && (strings.TrimSpace(*backendToken) == "" || strings.TrimSpace(*gatewayURL) == "") {
+		return Config{}, errors.New("backend-token and gateway-url are required in traffic mode")
 	}
 
 	gt := strings.ToLower(strings.TrimSpace(*gatewayType))
@@ -125,6 +147,7 @@ func Parse(args []string) (Config, error) {
 	}
 
 	return Config{
+		TelemetryOnly: only, TelemetryConfig: *telemetryConfig, SampleInterval: *sampleInterval,
 		ServerAPIBase:       normalizeServerAPIBase(*serverURL),
 		BackendID:           *backendID,
 		BackendToken:        strings.TrimSpace(*backendToken),
@@ -149,7 +172,9 @@ func Usage() string {
 		"Usage:",
 		"  neko-agent --server-url <url> --backend-id <id> --backend-token <token> --gateway-type <clash|surge> --gateway-url <url> [options]",
 		"",
-		"Required:",
+		"  neko-agent --mode telemetry-only --server-url <url> --backend-id <id> --agent-id <id> --telemetry-config <file> [--sample-interval 5s]",
+		"  Attach to traffic mode with --system-metrics --agent-id <id> --telemetry-config <file>.",
+		"Required in traffic mode:",
 		"  --server-url            Neko Master server URL",
 		"  --backend-id            Backend ID in Neko Master",
 		"  --backend-token         Backend token",

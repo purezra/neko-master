@@ -24,6 +24,7 @@ import {
   resolveSubView,
   resolveTab,
 } from "@/lib/tab-routing";
+import { controlStatus } from "@/lib/gateway-health";
 import { parseBackendSelection, resolveSelectedBackends, type BackendSelection } from "@/lib/backend-selection";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import {
@@ -222,18 +223,7 @@ export function useDashboard(): UseDashboardReturn {
     ? countriesQuery.error.message : null;
 
   // Backend Status
-  const backendStatus: BackendStatus = useMemo(() => {
-    if (!activeBackend) {
-      if (selectedBackends.some(backend => backend.listening && backend.health?.status !== "unhealthy")) return "healthy";
-      return selectedBackends.length ? "unhealthy" : "unknown";
-    }
-    // Prefer the live health-check result when available
-    if (activeBackend.health?.status === "unhealthy") return "unhealthy";
-    if (activeBackend.health?.status === "healthy") return "healthy";
-    // Fallback: infer from listening flag
-    if (activeBackend.listening) return "healthy";
-    return "unhealthy";
-  }, [activeBackend, selectedBackends]);
+  const backendStatus: BackendStatus = controlStatus(selectedBackends);
 
   const backendStatusHint = useMemo(() => {
     if (activeBackend && !activeBackend.listening)

@@ -29,13 +29,13 @@ export type TabId =
   | "export";
 
 /** Sub-view of the "flow" tab: domains / IPs / regions. */
-export type FlowView = "domains" | "ip" | "regions";
+export type FlowView = "domains" | "ip" | "regions" | "services";
 
 /** Sub-view of the "routing" tab: rules (policy groups) / proxies (chains). */
 export type RoutingView = "rules" | "proxies";
 
 /** Sub-view of the "gateway" tab. `errors` is reserved for the error log. */
-export type GatewayView = "health" | "diagnostics" | "errors";
+export type GatewayView = "health" | "diagnostics" | "errors" | "quality" | "events" | "system";
 
 export const TAB_IDS: readonly TabId[] = [
   "overview",

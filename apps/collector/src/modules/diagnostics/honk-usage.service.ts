@@ -1,4 +1,4 @@
-import { isAgentBackendUrl } from '@neko-master/shared';
+import { honkTotals, isAgentBackendUrl } from '@neko-master/shared';
 import type { HonkGroup, HonkGroupDiagnostic, HonkGroupDiagnosticNode, HonkGroupDiagnosisReason, HonkNode, HonkNodeMapping, HonkProvider, HonkUsageAttribution, HonkUsageHistory, HonkUsageSource } from '@neko-master/shared';
 import type { BackendConfig, StatsDatabase } from '../db/db.js';
 import {
@@ -454,6 +454,8 @@ export class HonkUsageService {
   private timer?: NodeJS.Timeout;
   private shutdown = new AbortController();
   private pending = new Map<number, Promise<void>>();
+  private requests = new Map<number, AbortController>();
+  private configurations = new Map<number, BackendConfig>();
   private lastAttempt = new Map<number, { at: number; failed: boolean }>();
   private failed = new Set<number>();
   private connectionBaselines = new Map<number, ConnectionBaseline>();
@@ -464,13 +466,41 @@ export class HonkUsageService {
     return backend.type === 'honk' && !isAgentBackendUrl(backend.url);
   }
 
+  private canSample(backend: BackendConfig): boolean {
+    return !!backend.enabled && !!backend.listening && this.supported(backend);
+  }
+
+  private sameGateway(a: BackendConfig, b: BackendConfig): boolean {
+    return a.url === b.url && a.token === b.token && a.type === b.type;
+  }
+
+  invalidate(id: number): void {
+    this.requests.get(id)?.abort();
+    this.requests.delete(id);
+    this.pending.delete(id);
+    this.lastAttempt.delete(id);
+    this.failed.delete(id);
+    this.connectionBaselines.delete(id);
+    this.configurations.delete(id);
+    this.db.repos.honkUsage.clearOutboundBaseline(id);
+  }
+
   private minIntervalMs(): number {
     const parsed = Number.parseInt(process.env.HONK_USAGE_MIN_INTERVAL_MS || '1000', 10);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1000;
   }
 
   async sample(backend: BackendConfig, options: { force?: boolean } = {}): Promise<void> {
-    if (!this.supported(backend) || this.shutdown.signal.aborted) return;
+    if (this.shutdown.signal.aborted) return;
+    const current = this.db.getBackend(backend.id);
+    if (!current || !this.canSample(current)) {
+      this.invalidate(backend.id);
+      return;
+    }
+    if (!this.canSample(backend) || !this.sameGateway(backend, current)) return;
+    const previousConfig = this.configurations.get(backend.id);
+    if (previousConfig && !this.sameGateway(previousConfig, backend)) this.invalidate(backend.id);
+    this.configurations.set(backend.id, { ...backend });
     const pending = this.pending.get(backend.id);
     if (pending) return pending;
     if (!options.force) {
@@ -479,20 +509,28 @@ export class HonkUsageService {
       if (previous && Date.now() - previous.at < (previous.failed ? Math.max(interval, 3000) : interval)) return;
     }
     this.lastAttempt.set(backend.id, { at: Date.now(), failed: false });
-    const job = this.runSample(backend).catch(error => {
+    const request = new AbortController();
+    this.requests.set(backend.id, request);
+    const job = this.runSample(backend, request.signal).catch(error => {
+      if (request.signal.aborted || this.shutdown.signal.aborted) return;
       this.failed.add(backend.id);
       const previous = this.lastAttempt.get(backend.id);
       if (previous) previous.failed = true;
       console.warn(`[HonkUsage:${backend.id}] Sampling failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       throw error;
-    }).finally(() => this.pending.delete(backend.id));
+    }).finally(() => {
+      if (this.requests.get(backend.id) === request) {
+        this.pending.delete(backend.id);
+        this.requests.delete(backend.id);
+      }
+    });
     this.pending.set(backend.id, job);
     return job;
   }
 
-  private async fetchAll(backend: BackendConfig): Promise<SampleResult> {
+  private async fetchAll(backend: BackendConfig, request: AbortSignal): Promise<SampleResult> {
     const gateway = { ...backend, type: 'honk' as const };
-    const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(OBSERVATION_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([request, this.shutdown.signal, AbortSignal.timeout(OBSERVATION_TIMEOUT_MS)]);
     const [providers, nodes, groups, outbounds, connections] = await Promise.allSettled([
       getHonkProviders(gateway, signal),
       getHonkNodes(gateway, signal),
@@ -516,18 +554,29 @@ export class HonkUsageService {
     };
   }
 
-  private async runSample(backend: BackendConfig): Promise<void> {
-    const fetchResult = await this.fetchAll(backend);
+  private async runSample(backend: BackendConfig, request: AbortSignal): Promise<void> {
+    const fetchResult = await this.fetchAll(backend, request);
+    if (request.aborted || this.shutdown.signal.aborted) return;
+    const current = this.db.getBackend(backend.id);
+    if (!current || !this.canSample(current) || !this.sameGateway(current, backend)) {
+      this.invalidate(backend.id);
+      return;
+    }
+    const result = this.db.repos.honkUsage.commitSample(() => this.persistSample(backend, fetchResult));
+    if (result instanceof Error) throw result;
+    if (result) this.connectionBaselines.set(backend.id, result);
+    if (fetchResult.errors.length) this.failed.add(backend.id);
+    else this.failed.delete(backend.id);
+  }
+
+  private persistSample(backend: BackendConfig, fetchResult: SampleResult): ConnectionBaseline | Error | undefined {
+    let nextBaseline: ConnectionBaseline | undefined;
     const now = new Date().toISOString();
     const observedAt = fetchResult.outbounds?.observed_at && Number.isFinite(Date.parse(fetchResult.outbounds.observed_at))
       ? fetchResult.outbounds.observed_at
       : fetchResult.connections?.observedAt ?? now;
     const minute = minuteFloorKey(observedAt);
     const stateBefore = this.db.repos.honkUsage.getSamplerState(backend.id);
-    const current = this.db.getBackend(backend.id);
-    if (!current || current.url !== backend.url || current.token !== backend.token || current.type !== backend.type || this.shutdown.signal.aborted) {
-      return;
-    }
     if (
       fetchResult.providers === undefined &&
       fetchResult.nodes === undefined &&
@@ -535,15 +584,15 @@ export class HonkUsageService {
       fetchResult.outbounds === undefined &&
       fetchResult.connections === undefined
     ) {
+      this.db.repos.honkUsage.sealInventory(backend.id);
       const error = fetchResult.errors.join('; ').slice(0, 500);
       this.db.repos.honkUsage.saveSamplerState(backend.id, {
-        observedAt, counterSince: stateBefore?.counterSince ?? null, instanceId: stateBefore?.instanceId ?? null, lastError: error,
+        observedAt: stateBefore?.observedAt ?? null, counterSince: stateBefore?.counterSince ?? null, instanceId: stateBefore?.instanceId ?? null, lastError: error,
       });
       this.db.repos.honkUsage.recordCoverage(backend.id, {
         minute, observedAt: now, status: 'error', reset: false, partial: true, reason: 'fetch-failed',
       });
-      this.failed.add(backend.id);
-      throw new Error(error || 'Failed to reach Honk gateway');
+      return new Error(error || 'Failed to reach Honk gateway');
     }
 
     const usage = new Map<string, UsageAccumulator>();
@@ -597,9 +646,38 @@ export class HonkUsageService {
       }
     }
 
+    if (nodes && providers && fetchResult.groups && !fetchResult.errors.length) {
+      const names = new Map(providers.filter(p => p.kind === 'subscription').map(p => [p.id, p.name]));
+      const evidence: Array<[string, string, string, string]> = [];
+      const addIdentity = (kind: string, key: string, members: HonkNodeMapping[]) => {
+        const ids = new Set(members.map(m => m.providerId));
+        if (ids.size > 1) evidence.push([kind, key, '', '']);
+        else {
+          const id = members[0]?.providerId;
+          if (id && names.has(id)) evidence.push([kind, key, id, names.get(id)!]);
+        }
+      };
+      for (const [name, members] of nodesByName) addIdentity('node', name, members);
+      const byGroup = new Map<string, HonkNodeMapping[]>();
+      for (const group of groups) {
+        const members = directByGroupId.get(group.id);
+        if (members) byGroup.set(group.name, [...(byGroup.get(group.name) ?? []), ...members]);
+      }
+      for (const [name, members] of byGroup) addIdentity('group', name, members);
+      evidence.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+      const pollMs = Number.parseInt(process.env.HONK_USAGE_POLL_MS || '10000', 10);
+      const maxGap = Number.isFinite(pollMs) && pollMs >= 2000 ? pollMs * 3 : 30_000;
+      if (stateBefore && (instanceId !== stateBefore.instanceId || counterSince !== stateBefore.counterSince))
+        this.db.repos.honkUsage.sealInventory(backend.id);
+      this.db.repos.honkUsage.observeInventory(backend.id, Date.parse(observedAt), evidence, maxGap);
+    } else {
+      this.db.repos.honkUsage.sealInventory(backend.id);
+    }
+
     if (fetchResult.outbounds) {
       const counterSinceValue = fetchResult.outbounds.counter_since;
       const stateRows = this.db.repos.honkUsage.getOutboundStates(backend.id);
+      if (!stateRows.length) partialReasons.add('baseline');
       const previousState = new Map(stateRows.map(row => [`${row.kind}\u0000${row.name}`, row]));
       const nextStates: HonkOutboundStateRow[] = [];
       const groupsById = new Map(groups.map(group => [group.id, group]));
@@ -681,9 +759,9 @@ export class HonkUsageService {
       this.db.repos.honkUsage.replaceOutboundStates(backend.id, nextStates);
     }
 
-    if (fetchResult.connections) {
+    if (fetchResult.connections?.truncated) partialReasons.add('connections-truncated');
+    else if (fetchResult.connections) {
       const snapshot = fetchResult.connections;
-      if (snapshot.truncated) partialReasons.add('connections-truncated');
       if (snapshot.visibility && snapshot.visibility !== 'full') partialReasons.add(`connections-visibility-${snapshot.visibility}`);
       const previousBaseline = this.connectionBaselines.get(backend.id);
       const sameInstance = !previousBaseline || !previousBaseline.instanceId || !snapshot.instanceId ||
@@ -730,7 +808,7 @@ export class HonkUsageService {
         }
         if (vanishedWithCounters > 0) partialReasons.add('connection-churn');
       }
-      this.connectionBaselines.set(backend.id, { instanceId: snapshot.instanceId ?? previousBaseline?.instanceId ?? null, rows: currentRows });
+      nextBaseline = { instanceId: snapshot.instanceId ?? previousBaseline?.instanceId ?? null, rows: currentRows };
       if (previousBaseline === undefined) partialReasons.add('connection-baseline');
     }
 
@@ -739,12 +817,7 @@ export class HonkUsageService {
     }
 
     const lastError = fetchResult.errors.length ? fetchResult.errors.join('; ').slice(0, 500) : null;
-    if (fetchResult.errors.length) {
-      this.failed.add(backend.id);
-      partialReasons.add('fetch-partial');
-    } else {
-      this.failed.delete(backend.id);
-    }
+    if (fetchResult.errors.length) partialReasons.add('fetch-partial');
     if (baselineSample) partialReasons.add('baseline');
     if (usage.size > 0 && [...usage.values()].some(row => row.source === 'connection')) {
       partialReasons.add('connection-sampling');
@@ -763,6 +836,7 @@ export class HonkUsageService {
       reason: reasonCodes || null,
     };
     this.db.repos.honkUsage.recordCoverage(backend.id, coverage);
+    return nextBaseline;
   }
 
   async history(
@@ -772,7 +846,7 @@ export class HonkUsageService {
     filters: HonkUsageQueryFilters = {},
   ): Promise<HonkUsageHistory> {
     const supported = this.supported(backend);
-    if (supported) await this.sample(backend).catch(() => {});
+
     const fromMs = Date.parse(start);
     const toMs = Date.parse(end);
     const startMinute = minuteFloorKey(start);
@@ -802,6 +876,8 @@ export class HonkUsageService {
 
     const reasons = new Set<string>();
     if (!supported) reasons.add('unsupported');
+    else if (!this.canSample(backend)) reasons.add('paused');
+    if (rows.length >= 1000) reasons.add('row-limit');
     if (supported && coveredMinutes < expectedMinutes) reasons.add('missing-coverage');
     if (errorRows > 0) reasons.add('sampler-error');
     if (reset) reasons.add('counter-reset');
@@ -843,6 +919,7 @@ export class HonkUsageService {
         });
       }
     }
+    const totalsBySource = honkTotals(rows);
     return {
       backendId: backend.id,
       start: startIso,
@@ -867,7 +944,8 @@ export class HonkUsageService {
       reset,
       rows,
       daily: repo.queryDailyUsage(backend.id, startMinute, endMinute),
-      totalBytes: rows.reduce((sum, row) => sum + row.totalBytes, 0),
+      totalsBySource,
+      totalBytes: totalsBySource[filters.source ?? 'outbound'],
       unknown,
       ambiguous,
       providers,
@@ -879,18 +957,23 @@ export class HonkUsageService {
   }
 
   start(): void {
+    if (this.timer || this.shutdown.signal.aborted) return;
+    let firstRound = true;
     const poll = async () => {
       try {
         const backends = this.db.getAllBackends();
-        const ids = new Set(backends.map(backend => backend.id));
-        for (const id of this.lastAttempt.keys()) {
-          if (!ids.has(id)) {
-            this.lastAttempt.delete(id);
-            this.failed.delete(id);
-            this.connectionBaselines.delete(id);
-          }
+        const eligible = backends.filter(backend => this.canSample(backend));
+        const ids = new Set(eligible.map(backend => backend.id));
+        for (const id of this.configurations.keys()) {
+          if (!ids.has(id)) this.invalidate(id);
         }
-        await Promise.allSettled(backends.filter(backend => backend.enabled && this.supported(backend)).map(backend => this.sample(backend)));
+        if (firstRound) {
+          for (const backend of backends) {
+            if (this.supported(backend) && !ids.has(backend.id)) this.invalidate(backend.id);
+          }
+          firstRound = false;
+        }
+        await Promise.allSettled(eligible.map(backend => this.sample(backend)));
       } catch (error: unknown) {
         console.error(`[HonkUsage] Sampling round failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }

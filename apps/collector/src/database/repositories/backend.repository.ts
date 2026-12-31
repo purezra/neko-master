@@ -6,8 +6,10 @@
  * - Backend activation and listening state
  * - Backend data management
  */
+import { TelemetryRepository } from './telemetry.repository.js';
 import type Database from 'better-sqlite3';
 import type { BackendType } from '@neko-master/shared';
+import { QualityRepository } from './quality.repository.js';
 
 export interface BackendConfig {
   id: number;
@@ -136,7 +138,17 @@ export class BackendRepository {
       SET ${sets.join(', ')}
       WHERE id = ?
     `);
-    stmt.run(...values);
+    this.db.transaction(() => {
+      const prior = this.getBackend(id);
+      stmt.run(...values);
+      if (prior && ((updates.listening !== undefined && updates.listening !== !!prior.listening)
+        || (updates.enabled !== undefined && updates.enabled !== !!prior.enabled)
+        || (updates.url !== undefined && updates.url !== prior.url)
+        || (updates.type !== undefined && updates.type !== prior.type))) {
+        new TelemetryRepository(this.db).invalidate(id);
+        new QualityRepository(this.db).invalidate(id);
+      }
+    })();
   }
 
   /**
@@ -165,7 +177,13 @@ export class BackendRepository {
       SET listening = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `);
-    stmt.run(listening ? 1 : 0, id);
+    this.db.transaction(() => {
+      if (!!this.getBackend(id)?.listening !== listening) {
+        new TelemetryRepository(this.db).invalidate(id);
+        new QualityRepository(this.db).invalidate(id);
+      }
+      stmt.run(listening ? 1 : 0, id);
+    })();
   }
 
   /**
@@ -189,13 +207,23 @@ export class BackendRepository {
     this.db.exec('BEGIN TRANSACTION');
     try {
       this.db.prepare('DELETE FROM airport_usage_snapshots WHERE backend_id = ?').run(id);
-      for (const table of ['honk_provider_snapshots', 'honk_nodes', 'honk_groups', 'honk_outbound_state', 'honk_usage_minutes', 'honk_usage_coverage', 'honk_sampler_state']) {
+      new QualityRepository(this.db).prune(id, null, 'all', includeProfiles);
+      new TelemetryRepository(this.db).clear(id, includeProfiles);
+      for (const table of ['provider_evidence', 'honk_provider_snapshots', 'honk_nodes', 'honk_groups', 'honk_outbound_state', 'honk_usage_minutes', 'honk_usage_coverage', 'honk_sampler_state']) {
         this.db.prepare(`DELETE FROM ${table} WHERE backend_id = ?`).run(id);
       }
       this.db.prepare('DELETE FROM gateway_logs WHERE backend_id = ?').run(id);
       // Device labels are configuration: keep them when clearing traffic,
       // explicitly remove them when deleting the backend (foreign keys are off).
       if (includeProfiles) this.db.prepare('DELETE FROM device_profiles WHERE backend_id = ?').run(id);
+      if (includeProfiles) {
+        this.db.prepare(`INSERT INTO observation_scopes (backend_id, revision, effective_from, role, parent_id, bindings)
+          SELECT backend_id, revision + 1, ?, 'unknown', NULL, bindings FROM observation_scopes s
+          WHERE parent_id = ? AND revision = (
+            SELECT MAX(revision) FROM observation_scopes WHERE backend_id = s.backend_id
+          )`).run(Date.now(), id);
+        this.db.prepare('DELETE FROM observation_scopes WHERE backend_id = ?').run(id);
+      }
       this.db.prepare(`DELETE FROM domain_stats WHERE backend_id = ?`).run(id);
       this.db.prepare(`DELETE FROM ip_stats WHERE backend_id = ?`).run(id);
       this.db.prepare(`DELETE FROM proxy_stats WHERE backend_id = ?`).run(id);

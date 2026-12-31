@@ -4,6 +4,7 @@
 
 Use this guide set when deploying FlowLens in a centralized mode with remote agents.
 
+- [Linux WAN and host telemetry](./telemetry.en.md)
 - [`overview.en.md`](./overview.en.md): architecture and mode comparison
 - [`quick-start.en.md`](./quick-start.en.md): minimal setup from UI to running agent
 - [`install.en.md`](./install.en.md): install methods, supported platforms, service startup

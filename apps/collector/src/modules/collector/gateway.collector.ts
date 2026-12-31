@@ -8,7 +8,7 @@ import { calculateBackoffDelay } from "../../shared/utils/backoff.js";
 import { BatchBuffer } from "./batch-buffer.js";
 import { isPreexistingConnection, parseConnectionStartMs } from "./connection-baseline.js";
 import { gatewayWsTlsOptions } from "../../shared/utils/gateway-fetch.js";
-import { createDaeSnapshotReader } from "../../shared/utils/dae-api.js";
+import { createDaeSnapshotReader, TruncatedSnapshotError } from "../../shared/utils/dae-api.js";
 
 // Stale connection cleanup constants
 const STALE_CONNECTION_TIMEOUT = 5 * 60 * 1000; // 5 minutes
@@ -137,11 +137,13 @@ export class GatewayCollector {
     });
 
     this.ws.on("message", (data: WebSocket.Data) => {
+      if (this.isClosing) return;
       this.lastActivity = Date.now();
       try {
         const json = JSON.parse(data.toString()) as ConnectionsData;
         this.onData?.(normalizeConnections(json));
       } catch (err) {
+        this.onError?.(err instanceof Error ? err : new Error(String(err)));
         console.error(
           `[Collector:${this.backendId}] Failed to parse message:`,
           err,
@@ -158,7 +160,7 @@ export class GatewayCollector {
         `[Collector:${this.backendId}] WebSocket error:`,
         err.message,
       );
-      this.onError?.(err);
+      if (!this.isClosing) this.onError?.(err);
     });
 
     this.ws.on("close", (code, reason) => {
@@ -167,6 +169,7 @@ export class GatewayCollector {
         `[Collector:${this.backendId}] WebSocket closed: ${code} ${reason}`,
       );
       if (!this.isClosing) {
+        realtimeStore.live.fail(this.backendId, "disconnected");
         this.scheduleReconnect();
       }
     });
@@ -459,6 +462,12 @@ export function createCollector(
     cleanupStaleConnections();
   }, CLEANUP_INTERVAL);
 
+  const poll = Number.parseInt(process.env.GATEWAY_POLL_INTERVAL_MS || "1000", 10);
+  const intervalMs = isNativeGatewayType(type) && Number.isFinite(poll) ? Math.min(10_000, Math.max(250, poll)) : 1000;
+  const failure = (reason: "sample_failed" | "upstream_truncated") => {
+    realtimeStore.live.fail(id, reason);
+    realtimeStore.recentConnections.failure(id, reason);
+  };
   const collector = new GatewayCollector(id, {
     url,
     token,
@@ -477,14 +486,22 @@ export function createCollector(
       }
 
       if (!Array.isArray(data.connections)) {
+        failure("sample_failed");
         console.warn(
           `[Collector:${id}] Invalid connections format: ${typeof data.connections}`,
         );
         return;
       }
 
+      if (data.truncated) return failure("upstream_truncated");
       const now = Date.now();
       lastSnapshotAt = now;
+      if (data.visibility && data.visibility !== "full") {
+        realtimeStore.recentConnections.failure(id, "visibility_limited", now);
+      }
+      realtimeStore.live.observe(id, data.connections, now, {
+        intervalMs, instanceId: data.instanceId, visibility: data.visibility, requireInstance: type === "honk",
+      });
       // Honk omits start times when a connection has no retained flow record.
       const baselineUnknownStarts = firstSnapshot && type === "honk";
       firstSnapshot = false;
@@ -755,6 +772,7 @@ export function createCollector(
       }
     },
     onError: (err) => {
+      failure(err instanceof TruncatedSnapshotError ? "upstream_truncated" : "sample_failed");
       console.error(`[Collector:${id}] Error:`, err);
     },
   });
@@ -782,6 +800,8 @@ export function createCollector(
     // old socket reconnecting with the stale token. Drain the buffer afterward.
     // See issue #65.
     originalDisconnect();
+    realtimeStore.live.clear(id);
+    realtimeStore.recentConnections.clear(id);
     void waitForFlushThenStop();
   };
 
@@ -789,6 +809,7 @@ export function createCollector(
     clearRuntimeState?: () => void;
   };
   collectorWithReset.clearRuntimeState = () => {
+    realtimeStore.resetObservations(id);
     // Keep active connection baselines to avoid replaying historical cumulative
     // counters after a DB/log wipe. Only clear pending in-memory deltas.
     batchBuffer.clear();

@@ -56,6 +56,7 @@ interface Backend {
   health?: BackendHealth;
 }
 
+import { controlStatus } from "@/lib/gateway-health";
 import { useAuth } from "@/lib/auth";
 import { useAuthState } from "@/lib/auth-queries"; // Added
 import { useTranslations } from "next-intl"; // Added
@@ -280,8 +281,7 @@ export function Header({
                 </button>
               )}
               {listeningBackends.slice(0, 4).map((backend) => {
-                const healthStatus = backend.health?.status;
-                const status = healthStatus || "unknown";
+                const status = controlStatus([backend]);
                 const isSelected = selectedIds.includes(backend.id);
                 const isSolo = isSelected && selectedIds.length === 1;
                 const dotClasses = {
@@ -308,9 +308,9 @@ export function Header({
                         className={cn(
                           "inline-flex items-center min-w-0 gap-1.5 rounded-full border px-2.5 h-8 text-xs transition-colors cursor-pointer",
                           isSolo
-                            ? "border-emerald-500/50 bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300"
+                            ? "border-primary/50 bg-primary/15 font-medium text-foreground"
                             : isSelected
-                              ? "border-emerald-500/30 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-500/15 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25"
+                              ? "border-primary/30 bg-primary/5 text-foreground hover:bg-primary/15"
                               : "border-border bg-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                         )}
                       >

@@ -154,6 +154,64 @@ describe('Honk usage sampler, persistence and queries', () => {
     cleanup();
   });
 
+  it('invalidates late samples and resumes from a new baseline after a pause', async () => {
+    const service = new HonkUsageService(db);
+    await service.sample(backend);
+    incrementState(state);
+    const pending = service.sample(backend);
+    db.setBackendListening(backend.id, false);
+    await pending;
+    const calls = vi.mocked(fetch).mock.calls.length;
+    await service.sample(backend, { force: true });
+    await service.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z');
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    db.setBackendListening(backend.id, true);
+    await service.sample(backend);
+    expect(db.repos.honkUsage.queryUsage(backend.id, '2026', '2027')).toEqual([]);
+  });
+
+  it('does not repopulate cleared state or write after a URL change', async () => {
+    const service = new HonkUsageService(db);
+    const pending = service.sample(backend);
+    service.invalidate(backend.id);
+    await pending;
+    expect(db.repos.honkUsage.getSamplerState(backend.id)).toBeNull();
+    const changed = service.sample(backend);
+    db.updateBackend(backend.id, { url: 'http://localhost:9988' });
+    await changed;
+    expect(db.repos.honkUsage.getSamplerState(backend.id)).toBeNull();
+  });
+
+  it('keeps persisted counters over a normal restart and discards them on a paused start', async () => {
+    const before = new HonkUsageService(db);
+    await before.sample(backend);
+    await before.stop();
+    const after = new HonkUsageService(db);
+    incrementState(state);
+    await after.sample(backend);
+    expect((await after.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z')).totalBytes).toBe(85);
+    await after.stop();
+    db.setBackendListening(backend.id, false);
+    const paused = new HonkUsageService(db);
+    vi.mocked(fetch).mockClear();
+    paused.start();
+    await paused.stop();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(db.repos.honkUsage.getOutboundStates(backend.id)).toEqual([]);
+  });
+
+  it('rolls back outbound and memory baselines when minute persistence fails', async () => {
+    const service = new HonkUsageService(db);
+    await service.sample(backend);
+    incrementState(state);
+    vi.spyOn(db.repos.honkUsage, 'addUsage').mockImplementationOnce(() => { throw new Error('disk full'); });
+    await expect(service.sample(backend)).rejects.toThrow('disk full');
+    await service.sample(backend, { force: true });
+    const data = await service.history(backend, '2026-12-20T10:00:00Z', '2026-12-20T10:02:00Z');
+    expect(data.totalsBySource).toEqual({ outbound: 30 + 50 + 5, connection: 220 });
+    expect(data.daily[0].totalBytes).toBe(data.totalsBySource?.outbound);
+  });
+
   it('baselines counters, persists airport × group deltas, flags resets and filters history', async () => {
     const service = new HonkUsageService(db);
     await service.sample(backend, { force: true });
@@ -415,8 +473,21 @@ describe('Honk usage diagnostics API', () => {
     expect((await app.inject(route(`honk-usage/runtime?backendId=${clash}`))).statusCode).toBe(409);
   });
 
+  it('reads paused history without refreshing upstream counters or runtime data', async () => {
+    db.setBackendListening(backendId, false);
+    expect((await app.inject(usageUrl())).json().partialReasons).toContain('paused');
+    for (const path of ['honk-outbounds', 'honk-usage/runtime', 'honk-usage/traffic-history']) {
+      expect((await app.inject(route(path + '?backendId=' + backendId))).statusCode).toBe(409);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('serves persisted airport × group breakdown, provider snapshots and runtime usage', async () => {
+    const service = new HonkUsageService(db);
+    await service.sample(db.getBackend(backendId)!);
+    fetchMock.mockClear();
     const first = await app.inject(usageUrl());
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(first.statusCode).toBe(200);
     expect(first.json()).toMatchObject({
       backendId,
@@ -427,6 +498,7 @@ describe('Honk usage diagnostics API', () => {
       coverage: { start: '2026-12-20T10:00:00.000Z', end: '2026-12-20T10:02:00.000Z', expectedMinutes: 2, coveredMinutes: 1, complete: false },
     });
     incrementState(state);
+    await service.sample(db.getBackend(backendId)!);
     const second = await app.inject(usageUrl('&provider=Airport1&group=gemini&source=connection'));
     expect(second.statusCode).toBe(200);
     expect(second.headers['cache-control']).toBe('no-store');

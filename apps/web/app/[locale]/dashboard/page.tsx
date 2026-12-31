@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { controlStatus } from "@/lib/gateway-health";
+import { DashboardOverview } from "@/components/overview/dashboard-overview";
 import { SectionNav } from "@/components/layout/section-nav";
 import { Button } from "@/components/ui/button";
 import { BackendConfigDialog } from "@/components/features/backend";
@@ -65,11 +67,70 @@ export default function DashboardPage() {
   } = useDashboard();
   const [detailBackendId, setDetailBackendId] = useState<number>();
   const isCombined = selectedBackends.length > 1;
-  const showCombinedTraffic = isCombined && (activeTab === "overview" || activeTab === "flow" ||
+  const showCombinedTraffic = isCombined && (activeTab === "overview" || (activeTab === "flow" && flowView !== "services") ||
     activeTab === "routing" || (activeTab === "devices" && deviceView === "overview"));
   const detailBackend = activeBackend ??
     selectedBackends.find(backend => backend.id === detailBackendId) ?? selectedBackends[0];
-  const showDetailBackendSwitch = isCombined && (activeTab !== "gateway" || gatewayView === "errors");
+  const showDetailBackendSwitch = isCombined && (activeTab !== "gateway" || (gatewayView !== "health" && gatewayView !== "diagnostics"));
+
+  const panel = showCombinedTraffic ? (
+    <CombinedTrafficView
+      backends={selectedBackends}
+      tab={activeTab}
+      flow={flowView === "services" ? "domains" : flowView}
+      routing={routingView}
+      onSelectBackend={id => setBackendSelection([id])}
+      timeRange={timeRange}
+      timePreset={timePreset}
+      autoRefresh={autoRefresh}
+    />
+  ) : (
+    <>
+      {showDetailBackendSwitch && (
+        <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={backendT("detailBackend")}>
+          <span className="mr-1 text-sm text-muted-foreground">{backendT("detailBackend")}</span>
+          {selectedBackends.map(backend => (
+            <Button
+              key={backend.id}
+              size="sm"
+              className="max-w-full"
+              variant={backend.id === detailBackend?.id ? "secondary" : "outline"}
+              aria-pressed={backend.id === detailBackend?.id}
+              onClick={() => setDetailBackendId(backend.id)}
+            >
+              <span className="truncate">{backend.name}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+      <Content
+        key={detailBackend?.id}
+        activeTab={activeTab}
+        data={data}
+        countryData={countryData}
+        error={queryError}
+        onRetryCountries={retryCountries}
+        timeRange={timeRange}
+        timePreset={timePreset}
+        isLoading={isLoading}
+        countriesLoading={countriesLoading}
+        isTransitioning={isTransitioning}
+        autoRefresh={autoRefresh}
+        activeBackendId={detailBackend?.id}
+        activeBackendName={detailBackend?.name ?? ""}
+        selectedBackends={selectedBackends}
+        backendStatus={isCombined && detailBackend
+          ? controlStatus([detailBackend])
+          : backendStatus}
+        onNavigate={navigateTo}
+        onTimeRangeChange={handleTimeRangeChange}
+        deviceView={deviceView}
+        flowView={flowView}
+        routingView={routingView}
+        gatewayView={gatewayView}
+      />
+    </>
+  );
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -117,64 +178,18 @@ export default function DashboardPage() {
             onNavigate={navigateTo}
             onDeviceChange={setDeviceView}
           />
-          {showCombinedTraffic ? (
-            <CombinedTrafficView
-              backends={selectedBackends}
-              tab={activeTab}
-              flow={flowView}
-              routing={routingView}
-              onSelectBackend={id => setBackendSelection([id])}
-              timeRange={timeRange}
-              timePreset={timePreset}
-              autoRefresh={autoRefresh}
-            />
-          ) : (
-            <>
-              {showDetailBackendSwitch && (
-                <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={backendT("detailBackend")}>
-                  <span className="mr-1 text-sm text-muted-foreground">{backendT("detailBackend")}</span>
-                  {selectedBackends.map(backend => (
-                    <Button
-                      key={backend.id}
-                      size="sm"
-                      className="max-w-full"
-                      variant={backend.id === detailBackend?.id ? "secondary" : "outline"}
-                      aria-pressed={backend.id === detailBackend?.id}
-                      onClick={() => setDetailBackendId(backend.id)}
-                    >
-                      <span className="truncate">{backend.name}</span>
-                    </Button>
-                  ))}
-                </div>
-              )}
-              <Content
-                key={detailBackend?.id}
-                activeTab={activeTab}
-                data={data}
-                countryData={countryData}
-                error={queryError}
-                onRetryCountries={retryCountries}
-                timeRange={timeRange}
-                timePreset={timePreset}
-                isLoading={isLoading}
-                countriesLoading={countriesLoading}
-                isTransitioning={isTransitioning}
-                autoRefresh={autoRefresh}
-                activeBackendId={detailBackend?.id}
-                activeBackendName={detailBackend?.name ?? ""}
-                selectedBackends={selectedBackends}
-                backendStatus={isCombined && detailBackend
-                  ? detailBackend.health?.status ?? (detailBackend.listening ? "healthy" : "unhealthy")
-                  : backendStatus}
-                onNavigate={navigateTo}
-                onTimeRangeChange={handleTimeRangeChange}
-                deviceView={deviceView}
-                flowView={flowView}
-                routingView={routingView}
-                gatewayView={gatewayView}
-              />
-            </>
-          )}
+          {activeTab === "overview" ? (
+            <DashboardOverview
+              backends={backends} selected={selectedBackends} timeRange={timeRange}
+              historical={timePreset === "custom"} autoRefresh={autoRefresh}
+              onNavigate={(tab, id) => {
+                if (id !== undefined) setDetailBackendId(id);
+                navigateTo(tab);
+              }}
+            >
+              {panel}
+            </DashboardOverview>
+          ) : panel}
         </div>
       </main>
 

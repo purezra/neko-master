@@ -78,7 +78,7 @@ describe("Agent flush ClickHouse-failure fallback (C1)", () => {
       payload: {
         backendId,
         agentId: "test-agent",
-        protocolVersion: 1,
+        protocolVersion: 2,
         requestId: "req-fallback-1",
         updates: [
           {

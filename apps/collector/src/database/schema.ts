@@ -6,6 +6,74 @@
  */
 
 export const SCHEMA = {
+  QUALITY_TARGETS: `
+    CREATE TABLE IF NOT EXISTS quality_targets (
+      backend_id INTEGER NOT NULL, path_id TEXT NOT NULL, target_id TEXT NOT NULL,
+      revision TEXT NOT NULL, fingerprint TEXT NOT NULL, config TEXT NOT NULL,
+      generation INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(backend_id, path_id, target_id)
+    );
+  `,
+  QUALITY_SAMPLES: `
+    CREATE TABLE IF NOT EXISTS quality_samples (
+      backend_id INTEGER NOT NULL, run_id TEXT NOT NULL, path_id TEXT NOT NULL,
+      target_id TEXT NOT NULL, revision TEXT NOT NULL, observed_ms INTEGER NOT NULL, sample TEXT NOT NULL,
+      PRIMARY KEY(backend_id, run_id)
+    );
+  `,
+  QUALITY_HOURLY: `
+    CREATE TABLE IF NOT EXISTS quality_hourly (
+      backend_id INTEGER NOT NULL, path_id TEXT NOT NULL, target_id TEXT NOT NULL,
+      revision TEXT NOT NULL, hour_ms INTEGER NOT NULL, batch_id TEXT NOT NULL UNIQUE,
+      version INTEGER NOT NULL, payload TEXT NOT NULL, synced_ms INTEGER,
+      PRIMARY KEY(backend_id, hour_ms, path_id, target_id, revision)
+    );
+  `,
+  QUALITY_PURGE: `
+    CREATE TABLE IF NOT EXISTS quality_purge (
+      batch_id TEXT PRIMARY KEY
+    );
+  `,
+  QUALITY_STATE: `
+    CREATE TABLE IF NOT EXISTS quality_state (
+      backend_id INTEGER NOT NULL, identity TEXT NOT NULL, observed_ms INTEGER NOT NULL, state TEXT NOT NULL,
+      PRIMARY KEY(backend_id, identity)
+    );
+  `,
+  OBSERVABILITY_EVENTS: `
+    CREATE TABLE IF NOT EXISTS observability_events (
+      backend_id INTEGER NOT NULL, id TEXT NOT NULL, opened_ms INTEGER NOT NULL, resolved_ms INTEGER,
+      severity TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(backend_id,id)
+    );
+  `,
+  EVENT_TRANSITIONS: `
+    CREATE TABLE IF NOT EXISTS event_transitions (
+      seq INTEGER PRIMARY KEY, backend_id INTEGER NOT NULL, event_id TEXT NOT NULL,
+      at_ms INTEGER NOT NULL, change TEXT NOT NULL, severity TEXT NOT NULL, detail TEXT
+    );
+  `,
+  // Local Honk inventory, no counters. One interval per stable set of identities.
+  PROVIDER_EVIDENCE: `
+    CREATE TABLE IF NOT EXISTS provider_evidence (
+      backend_id INTEGER NOT NULL,
+      since_ms INTEGER NOT NULL,
+      through_ms INTEGER NOT NULL,
+      sealed INTEGER NOT NULL DEFAULT 0,
+      identities TEXT NOT NULL,
+      PRIMARY KEY (backend_id, since_ms)
+    );
+  `,
+  OBSERVATION_SCOPES: `
+    CREATE TABLE IF NOT EXISTS observation_scopes (
+      backend_id INTEGER NOT NULL,
+      revision INTEGER NOT NULL,
+      effective_from INTEGER NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('unknown', 'independent', 'reference')),
+      parent_id INTEGER,
+      bindings TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (backend_id, revision)
+    );
+  `,
   // Core subscription metadata, not traffic facts. One latest sample per UTC hour.
   AIRPORT_USAGE_SNAPSHOTS: `
     CREATE TABLE IF NOT EXISTS airport_usage_snapshots (
@@ -22,6 +90,37 @@ export const SCHEMA = {
     );
   `,
 
+  // A single owner per gateway prevents overlapping interface streams.
+  TELEMETRY_BINDINGS: `
+    CREATE TABLE IF NOT EXISTS telemetry_bindings (
+      backend_id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, config TEXT NOT NULL,
+      token_hash TEXT NOT NULL, valid_from INTEGER NOT NULL
+    );
+  `,
+  TELEMETRY_STATE: `
+    CREATE TABLE IF NOT EXISTS telemetry_state (
+      backend_id INTEGER PRIMARY KEY, payload TEXT NOT NULL
+    );
+  `,
+  TELEMETRY_SESSIONS: `
+    CREATE TABLE IF NOT EXISTS telemetry_sessions (
+      backend_id INTEGER NOT NULL, session TEXT NOT NULL, retired_at INTEGER NOT NULL,
+      PRIMARY KEY (backend_id, session)
+    );
+  `,
+  TELEMETRY_BUCKETS: `
+    CREATE TABLE IF NOT EXISTS telemetry_buckets (
+      backend_id INTEGER NOT NULL, seconds INTEGER NOT NULL, at TEXT NOT NULL,
+      revision INTEGER NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
+      synced_at INTEGER, PRIMARY KEY (backend_id, seconds, at, revision)
+    );
+  `,
+  TELEMETRY_PURGES: `
+    CREATE TABLE IF NOT EXISTS telemetry_purges (
+      backend_id INTEGER NOT NULL, seconds INTEGER NOT NULL, revision INTEGER NOT NULL,
+      before_key TEXT NOT NULL, PRIMARY KEY (backend_id, seconds, revision)
+    );
+  `,
   // Honk provider quota metadata, one latest snapshot per provider per UTC hour.
   HONK_PROVIDER_SNAPSHOTS: `
     CREATE TABLE IF NOT EXISTS honk_provider_snapshots (
@@ -598,6 +697,14 @@ export const SCHEMA = {
 
 // Index definitions
 export const INDEXES = [
+  `CREATE INDEX IF NOT EXISTS idx_quality_samples_time ON quality_samples(backend_id, observed_ms);`,
+  `CREATE INDEX IF NOT EXISTS idx_quality_path ON quality_samples(backend_id, path_id, target_id, revision, observed_ms);`,
+  `CREATE INDEX IF NOT EXISTS idx_quality_sync ON quality_hourly(synced_ms, hour_ms);`,
+  `CREATE INDEX IF NOT EXISTS idx_events_window ON observability_events(backend_id, opened_ms, id);`,
+  `CREATE INDEX IF NOT EXISTS idx_events_active ON observability_events(backend_id, resolved_ms);`,
+  `CREATE INDEX IF NOT EXISTS idx_transition_event ON event_transitions(backend_id, event_id, seq);`,
+  `CREATE INDEX IF NOT EXISTS idx_transition_time ON event_transitions(backend_id, at_ms);`,
+  `CREATE INDEX IF NOT EXISTS idx_observation_scopes_time ON observation_scopes(backend_id, effective_from);`,
   // Device stats indexes
   `CREATE INDEX IF NOT EXISTS idx_device_domain_source_ip ON device_domain_stats(backend_id, source_ip);`,
   `CREATE INDEX IF NOT EXISTS idx_device_ip_source_ip ON device_ip_stats(backend_id, source_ip);`,
@@ -665,6 +772,8 @@ export const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_surge_policy_updated ON surge_policy_cache(updated_at);`,
 
 
+  `CREATE INDEX IF NOT EXISTS idx_telemetry_expiry ON telemetry_buckets(seconds, at);`,
+  `CREATE INDEX IF NOT EXISTS idx_telemetry_pending ON telemetry_buckets(at) WHERE synced_at IS NULL;`,
   // Honk usage indexes
   `CREATE INDEX IF NOT EXISTS idx_honk_usage_minutes_backend_minute ON honk_usage_minutes(backend_id, minute);`,
   `CREATE INDEX IF NOT EXISTS idx_honk_usage_minutes_backend_provider ON honk_usage_minutes(backend_id, provider, minute);`,
@@ -697,6 +806,20 @@ export const DEFAULT_AUTH_CONFIG = `
 export function getAllSchemaStatements(): string[] {
   return [
     SCHEMA.AIRPORT_USAGE_SNAPSHOTS,
+    SCHEMA.QUALITY_TARGETS,
+    SCHEMA.QUALITY_SAMPLES,
+    SCHEMA.QUALITY_HOURLY,
+    SCHEMA.QUALITY_PURGE,
+    SCHEMA.QUALITY_STATE,
+    SCHEMA.OBSERVABILITY_EVENTS,
+    SCHEMA.EVENT_TRANSITIONS,
+    SCHEMA.OBSERVATION_SCOPES,
+    SCHEMA.PROVIDER_EVIDENCE,
+    SCHEMA.TELEMETRY_BINDINGS,
+    SCHEMA.TELEMETRY_STATE,
+    SCHEMA.TELEMETRY_SESSIONS,
+    SCHEMA.TELEMETRY_BUCKETS,
+    SCHEMA.TELEMETRY_PURGES,
     SCHEMA.HONK_PROVIDER_SNAPSHOTS,
     SCHEMA.HONK_NODES,
     SCHEMA.HONK_GROUPS,

@@ -198,6 +198,15 @@ use_local_agent() {
 	instance_name="${NEKO_INSTANCE_NAME:-backend-${NEKO_BACKEND_ID}}"
 
 	echo "[neko-agent] detected existing installation: $nekoagent_path"
+	if [ "${NEKO_MODE:-traffic}" = telemetry-only ]; then
+		"$nekoagent_path" init "$instance_name" NEKO_MODE=telemetry-only "NEKO_SERVER=$NEKO_SERVER" \
+			"NEKO_BACKEND_ID=$NEKO_BACKEND_ID" "NEKO_AGENT_ID=$NEKO_AGENT_ID" "NEKO_TELEMETRY_CONFIG=$NEKO_TELEMETRY_CONFIG" \
+			"NEKO_SAMPLE_INTERVAL=${NEKO_SAMPLE_INTERVAL:-5s}"
+		if [ "${NEKO_AUTO_START:-true}" = true ]; then
+			"$nekoagent_path" enable-autostart "$instance_name" || "$nekoagent_path" start "$instance_name"
+		fi
+		return
+	fi
 	echo "[neko-agent] using local nekoagent to add instance..."
 
 	# Build add command
@@ -254,8 +263,17 @@ EOF
 main() {
 	require_env "NEKO_SERVER"
 	require_env "NEKO_BACKEND_ID"
-	require_env "NEKO_BACKEND_TOKEN"
-	require_env "NEKO_GATEWAY_URL"
+	if [ "${NEKO_MODE:-traffic}" = telemetry-only ]; then
+		require_env "NEKO_TELEMETRY_CONFIG"
+		require_env "NEKO_AGENT_ID"
+		[ -r "$NEKO_TELEMETRY_CONFIG" ] || exit 1
+		NEKO_GATEWAY_TYPE=telemetry-only
+		NEKO_GATEWAY_URL=
+		NEKO_INSTANCE_NAME="${NEKO_INSTANCE_NAME:-wan-${NEKO_BACKEND_ID}}"
+	else
+		require_env "NEKO_BACKEND_TOKEN"
+		require_env "NEKO_GATEWAY_URL"
+	fi
 
 	show_intro
 
@@ -416,14 +434,18 @@ main() {
 	chmod +x "$binary_source"
 	mkdir -p "$NEKO_INSTALL_DIR"
 	install_target="$NEKO_INSTALL_DIR/neko-agent"
-	mv "$binary_source" "$install_target"
+	cp "$binary_source" "$install_target.new.$$"
+	chmod +x "$install_target.new.$$"
+	mv "$install_target.new.$$" "$install_target"
 	chmod +x "$install_target"
 
 	echo "[neko-agent] downloading manager cli: $cli_url"
 	download_file "$cli_url" "$cli_path"
 	chmod +x "$cli_path"
 	cli_target="$NEKO_INSTALL_DIR/nekoagent"
-	mv "$cli_path" "$cli_target"
+	cp "$cli_path" "$cli_target.new.$$"
+	chmod +x "$cli_target.new.$$"
+	mv "$cli_target.new.$$" "$cli_target"
 	chmod +x "$cli_target"
 
 	linked_to_path="false"
@@ -452,6 +474,10 @@ main() {
 		echo "[neko-agent] hint: add PATH in shell profile: export PATH=\"$NEKO_INSTALL_DIR:\$PATH\""
 	fi
 
+	if [ "${NEKO_MODE:-traffic}" = telemetry-only ]; then
+		use_local_agent "$cli_target"
+		return
+	fi
 	# Use the newly installed nekoagent to add instance
 	set -- add "$NEKO_INSTANCE_NAME" \
 		--server-url "$NEKO_SERVER" \

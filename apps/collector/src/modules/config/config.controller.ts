@@ -135,7 +135,7 @@ async function resolveClickHouseStorageStats(
     const database = chConfig.database.replace(/'/g, "''");
     // Runtime writes land in traffic_detail / traffic_agg (via their buffers);
     // traffic_minute only holds rows imported by the SQLite migration script.
-    const trafficTables = "('traffic_detail', 'traffic_agg', 'traffic_minute')";
+    const trafficTables = "('traffic_detail', 'traffic_agg', 'traffic_minute', 'quality_hourly')";
     const [rowsText, trafficBytesText, countryBytesText] = await Promise.all([
       runClickHouseTextQuery(
         chConfig,
@@ -192,6 +192,10 @@ const configController: FastifyPluginAsync = async (fastify: FastifyInstance): P
       return reply.status(400).send({ error: "Valid days parameter required" });
     }
 
+    if (days === 0) {
+      const ids = backendId === undefined ? fastify.db.getAllBackends().map(b => b.id) : [backendId];
+      for (const id of ids) fastify.realtimeStore.resetObservations(id);
+    }
     try {
       await cleanupClickHouseData(fastify, days, backendId);
     } catch (error) {

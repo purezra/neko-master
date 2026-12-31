@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { StatsCards } from "@/components/features/stats";
 import { OverviewTab } from "@/components/overview";
+import { ServiceUsage } from "@/components/features/flow/service-usage";
 import { TrafficFlowView } from "@/components/features/flow";
 import { RoutingAnalysisView } from "@/components/features/routing";
 import { GatewayStatusView } from "@/components/features/gateway";
@@ -19,7 +20,6 @@ import { api, DEVICE_LIST_MAX, type Backend, type TimeRange } from "@/lib/api";
 import { getDevicesQueryKey, getGlanceQueryKey, getProxiesQueryKey } from "@/lib/stats-query-keys";
 import { keepPreviousByIdentity } from "@/lib/query-placeholder";
 import { useStableTimeRange } from "@/lib/hooks/use-stable-time-range";
-import { useTransferRate } from "@/lib/transfer-rate";
 import { QUERY_CONFIG } from "@/lib/query-config";
 import type {
   BackendStatus,
@@ -88,8 +88,6 @@ const OverviewContent = memo(function OverviewContent({
   isLoading?: boolean;
   countriesLoading?: boolean;
 }) {
-  // Live rate only makes sense while the window ends at "now" (issue #93);
-  // every preset except "custom" does.
   const stableRange = useStableTimeRange(timeRange);
   const glanceQuery = useQuery({
     queryKey: getGlanceQueryKey(activeBackendId, stableRange),
@@ -109,12 +107,6 @@ const OverviewContent = memo(function OverviewContent({
   });
   const glance = glanceQuery.data;
 
-  const isLiveWindow = autoRefresh && timePreset !== "custom";
-  const rate = useTransferRate(glance?.totalDownload, glance?.totalUpload, {
-    windowKey: `${stableRange?.start ?? ""}|${stableRange?.end ?? ""}`,
-    sourceKey: String(activeBackendId ?? ""),
-    enabled: isLiveWindow && !!activeBackendId,
-  });
   const cardsLoading = Boolean(
     isLoading || (!!activeBackendId && !glance && !glanceQuery.error && glanceQuery.isPending),
   );
@@ -127,7 +119,6 @@ const OverviewContent = memo(function OverviewContent({
         backendStatus={backendStatus}
         isLoading={cardsLoading}
         onRetry={() => void glanceQuery.refetch()}
-        rate={isLiveWindow ? rate : undefined}
       />
       <OverviewTab
         domains={glance?.topDomains || []}
@@ -255,6 +246,7 @@ export function Content({
       case "comparison":
         return <ComparisonContent key={activeBackendId} activeBackendId={activeBackendId} timeRange={timeRange} autoRefresh={autoRefresh} />;
       case "flow":
+        if (flowView === "services") return <ServiceUsage key={activeBackendId} backendId={activeBackendId} timeRange={timeRange} autoRefresh={autoRefresh} />;
         return (
           <TrafficFlowView
             view={flowView}

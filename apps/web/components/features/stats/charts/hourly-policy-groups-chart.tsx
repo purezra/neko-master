@@ -14,20 +14,32 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { HourlyPolicyGroupsResponse } from "@neko-master/shared";
+import type { DashboardRange, HourlyPolicyGroupsResponse } from "@neko-master/shared";
 import { api } from "@/lib/api";
-import { getHourlyPolicyGroupsQueryKey } from "@/lib/stats-query-keys";
+import { useDashboardViewport } from "@/lib/hooks/use-dashboard-viewport";
+import { policyBucket, rangeLabel } from "@/lib/investigation";
+import { dashboardStatsKeys, getHourlyPolicyGroupsQueryKey } from "@/lib/stats-query-keys";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn, formatBytes } from "@/lib/utils";
 
 const TOP_N = 5;
 const OTHER_KEY = Symbol("other");
-const BUILTIN_DIRECT_NAMES = new Set(["DIRECT", "direct", "REJECT", "block"]);
+const BUILTIN_DIRECT_NAMES = new Set(["DIRECT", "REJECT", "REJECT-DROP", "DROP", "BLOCK", "PASS", "DNS", "COMPATIBLE", "UNKNOWN"]);
 
 type ChartMode = "bytes" | "percent";
 
+type PolicyResponse = HourlyPolicyGroupsResponse & {
+  scope?: string;
+  open?: string[];
+  clipped?: boolean;
+  bucketSeconds?: number;
+};
+
 interface HourEntry {
+  startIso: string;
+  endIso: string;
+  isOpen: boolean;
   hourIso: string;
   label: string;
   totalBytes: number;
@@ -42,23 +54,19 @@ interface TooltipProps {
   payload?: Array<{ payload: Omit<HourEntry, "values"> }>;
   colorMap: ReadonlyMap<string | typeof OTHER_KEY, string>;
   locale: string;
-  labels: { other: string; hourTotal: string };
+  labels: { other: string; hourTotal: string; open: string; missing: string };
 }
 
 function HourlyPolicyTooltip({ active, payload, colorMap, locale, labels }: TooltipProps) {
   if (!active || !payload?.length) return null;
   const entry = payload[0].payload;
-  const start = new Date(entry.hourIso);
-  const end = new Date(start.getTime() + 3_600_000);
-  const title = Number.isFinite(start.getTime())
-    ? `${start.toLocaleDateString(locale, { month: "short", day: "numeric" })} ${String(start.getHours()).padStart(2, "0")}:00 – ${String(end.getHours()).padStart(2, "0")}:00`
-    : entry.label;
+  const title = rangeLabel({ start: entry.startIso, end: entry.endIso }, locale);
 
   return (
     <div className="min-w-52 max-w-[min(22rem,80vw)] rounded-lg border border-border bg-popover p-3 text-xs shadow-lg">
       <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/60 pb-1.5">
-        <span className="font-medium text-foreground">{title}</span>
-        <span className="font-semibold tabular-nums text-foreground">{formatBytes(entry.totalBytes)}</span>
+        <span className="font-medium text-foreground">{title} {entry.isOpen && labels.open}</span>
+        <span className="font-semibold tabular-nums text-foreground">{entry.totalBytes ? formatBytes(entry.totalBytes) : "—"}</span>
       </div>
       {entry.ranked.length ? (
         <div className="space-y-1.5">
@@ -96,15 +104,15 @@ function HourlyPolicyTooltip({ active, payload, colorMap, locale, labels }: Tool
           )}
         </div>
       ) : (
-        <p className="text-muted-foreground">{labels.hourTotal}: 0 B</p>
+        <p className="text-muted-foreground">{labels.missing}</p>
       )}
     </div>
   );
 }
 
 export function buildHourlyTop5Series(
-  responses: HourlyPolicyGroupsResponse[],
-  options: { proxyOnly: boolean; mode: ChartMode },
+  responses: PolicyResponse[],
+  options: { proxyOnly: boolean; mode: ChartMode; bucketSeconds?: number; locale?: string },
 ): {
   entries: HourEntry[];
   seriesKeys: string[];
@@ -112,26 +120,31 @@ export function buildHourlyTop5Series(
   hasOther: boolean;
 } {
   const hourSet = new Set<string>();
+  const open = new Set(responses.flatMap(r => r.open ?? []));
+  const step = (options.bucketSeconds ?? 3600) * 1000;
   const bucketMap = new Map<string, Map<string, { upload: number; download: number }>>();
 
   for (const res of responses) {
     for (const h of res.hours) hourSet.add(h);
     for (const row of res.rows) {
-      if (options.proxyOnly && BUILTIN_DIRECT_NAMES.has(row.group)) continue;
+      if (options.proxyOnly && BUILTIN_DIRECT_NAMES.has(row.group.toUpperCase())) continue;
+      const name = res.scope ? `${res.scope} · ${row.group}` : row.group;
       hourSet.add(row.hour);
       let perGroup = bucketMap.get(row.hour);
       if (!perGroup) {
         perGroup = new Map();
         bucketMap.set(row.hour, perGroup);
       }
-      const existing = perGroup.get(row.group) ?? { upload: 0, download: 0 };
+      const existing = perGroup.get(name) ?? { upload: 0, download: 0 };
       existing.upload += row.upload;
       existing.download += row.download;
-      perGroup.set(row.group, existing);
+      perGroup.set(name, existing);
     }
   }
 
-  const orderedHours = [...hourSet].sort().slice(-24);
+  const orderedHours = [...hourSet].sort();
+  const from = Math.min(...responses.map(r => Date.parse(r.start)));
+  const to = Math.max(...responses.map(r => Date.parse(r.end)));
   const topAppearances = new Map<string, number>();
   let hasOther = false;
 
@@ -159,7 +172,7 @@ export function buildHourlyTop5Series(
 
     const values: Record<string, number> = Object.create(null);
     for (const item of top) {
-      topAppearances.set(item.group, (topAppearances.get(item.group) ?? 0) + item.total);
+      topAppearances.set(item.group, (topAppearances.get(item.group) ?? 0) + (open.has(hourIso) ? 0 : item.total));
       values[item.group] = options.mode === "percent"
         ? (totalBytes > 0 ? Number(((item.total / totalBytes) * 100).toFixed(2)) : 0)
         : item.total;
@@ -169,12 +182,17 @@ export function buildHourlyTop5Series(
 
     const d = new Date(hourIso);
     const label = Number.isFinite(d.getTime())
-      ? `${String(d.getHours()).padStart(2, "0")}:00`
+      ? step >= 86_400_000
+        ? d.toLocaleDateString(options.locale, { month: "numeric", day: "numeric" })
+        : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
       : hourIso.slice(11, 16);
 
     return {
       hourIso,
-      label,
+      startIso: new Date(Math.max(from, d.getTime())).toISOString(),
+      endIso: new Date(Math.min(to, d.getTime() + step)).toISOString(),
+      isOpen: open.has(hourIso),
+      label: label + (open.has(hourIso) ? " *" : ""),
       totalBytes,
       ranked: top,
       otherBytes,
@@ -195,19 +213,27 @@ export function buildHourlyTop5Series(
 export function hourlyChartData(entries: HourEntry[], seriesKeys: string[]) {
   return entries.map(({ values, ...entry }) => ({
     ...entry,
-    series: seriesKeys.map(group => values[group] ?? 0),
+    series: seriesKeys.map(group => entry.totalBytes ? values[group] ?? 0 : null),
+    otherValue: entry.totalBytes ? entry.otherValue : null,
   }));
 }
 
 export function HourlyPolicyGroupsChart({
   backendIds,
   autoRefresh = true,
+  timeRange,
 }: {
+  timeRange?: DashboardRange;
   backendIds: number[];
   autoRefresh?: boolean;
 }) {
   const t = useTranslations("hourlyPolicyGroups");
   const locale = useLocale();
+  const w = useTranslations("trafficWindow");
+  const [fixed, setFixed] = useState(false);
+  const range = fixed ? undefined : timeRange;
+  const { ref, target, interval } = useDashboardViewport(autoRefresh);
+  const bucketSeconds = range ? policyBucket(range, target) : 3600;
   const { isDark, chartColors: palette } = useThemePalette();
 
   const [mode, setMode] = useState<ChartMode>("bytes");
@@ -216,22 +242,42 @@ export function HourlyPolicyGroupsChart({
 
   const queries = useQueries({
     queries: backendIds.map(backendId => ({
-      queryKey: getHourlyPolicyGroupsQueryKey(backendId, 24),
-      queryFn: () => api.getHourlyPolicyGroups(backendId, 24),
-      refetchInterval: autoRefresh ? 30_000 : false,
+      queryKey: range ? dashboardStatsKeys.policy(backendId, range, bucketSeconds) : getHourlyPolicyGroupsQueryKey(backendId, 24),
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<PolicyResponse> => {
+        if (!range) {
+          const hourly = await api.getHourlyPolicyGroups(backendId, 24, signal);
+          return { ...hourly, open: hourly.hours.slice(-1) };
+        }
+        const result = await api.getPolicySeries(backendId, range, bucketSeconds, signal);
+        const buckets = result.data?.buckets ?? [];
+        return {
+          ...(result.effective ?? range), hours: buckets.map(b => b.bucketStart),
+          rows: (result.data?.rows ?? []).map(row => ({ ...row, hour: row.bucketStart })),
+          open: buckets.filter(b => b.isOpen).map(b => b.bucketStart),
+          clipped: result.coverage[0].reasons.some(reason => reason === "minutes_expired" || reason === "hours_expired"),
+          bucketSeconds: result.bucketSeconds,
+        };
+      },
+      refetchInterval: interval,
       staleTime: 15_000,
       retry: false,
     })),
   });
 
-  const responses = queries
-    .map(q => q.isError ? undefined : q.data)
-    .filter((item): item is HourlyPolicyGroupsResponse => item !== undefined);
+  const responses = queries.flatMap((query, i) => query.isError || !query.data ? [] :
+    [{ ...query.data, scope: backendIds.length > 1 ? w("gateway", { id: backendIds[i] }) : undefined }]);
   const isPending = queries.some(q => q.isPending && !q.data);
   const failed = queries.filter(q => q.isError);
   const allError = failed.length > 0 && failed.length === queries.length;
 
-  const { entries, seriesKeys, totalsByGroup, hasOther } = buildHourlyTop5Series(responses, { proxyOnly, mode });
+  const actualStep = Math.max(bucketSeconds, ...responses.map(r => r.bucketSeconds ?? bucketSeconds));
+  const aligned = responses.map(response => {
+    if (actualStep === (response.bucketSeconds ?? bucketSeconds)) return response;
+    const align = (value: string) => new Date(Math.floor(Date.parse(value) / (actualStep * 1000)) * actualStep * 1000).toISOString();
+    return { ...response, hours: response.hours.map(align), open: response.open?.map(align),
+      rows: response.rows.map(item => ({ ...item, hour: align(item.hour) })) };
+  });
+  const { entries, seriesKeys, totalsByGroup, hasOther } = buildHourlyTop5Series(aligned, { proxyOnly, mode, bucketSeconds: actualStep, locale });
 
   const otherColor = isDark ? "#64748b" : "#94a3b8";
   const gridStroke = isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(148, 163, 184, 0.25)";
@@ -251,16 +297,21 @@ export function HourlyPolicyGroupsChart({
     : null;
 
   return (
-    <Card>
+    <Card ref={ref}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2 text-base">
             <BarChart3 className="size-4 text-primary" />
-            {t("title")}
+            {range ? w("policy") : t("title")}
           </CardTitle>
-          <CardDescription>{t("subtitle")}</CardDescription>
+          <CardDescription>{w("policyHint", { minutes: actualStep / 60 })}</CardDescription>
+          {responses.some(r => r.clipped) && <CardDescription>{w("expired")}</CardDescription>}
+          {responses.some(r => r.open?.length) && <CardDescription>* {w("open")}</CardDescription>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {timeRange && <Button variant={fixed ? "default" : "outline"} size="sm" aria-pressed={fixed} onClick={() => setFixed(!fixed)}>
+            {w("fixed")}
+          </Button>}
           <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label={t("includeDirect")}>
             <button
               type="button"
@@ -320,16 +371,16 @@ export function HourlyPolicyGroupsChart({
         )}
         {allError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 p-4 text-sm">
-            <span>{t("error")}</span>
+            <span>{w("error")}</span>
             <Button size="sm" variant="outline" onClick={() => queries.forEach(q => void q.refetch())}>
               {t("retry")}
             </Button>
           </div>
         ) : isPending ? (
-          <div className="h-64 animate-pulse rounded-xl bg-muted" aria-busy="true" aria-label={t("loading")} />
+          <div className="h-64 animate-pulse rounded-xl bg-muted" aria-busy="true" aria-label={w("loading")} />
         ) : !hasData ? (
           <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-            {t("empty")}
+            {w("empty")}
           </div>
         ) : (
           <>
@@ -361,7 +412,7 @@ export function HourlyPolicyGroupsChart({
                       <HourlyPolicyTooltip
                         colorMap={colorMap}
                         locale={locale}
-                        labels={{ other: t("other"), hourTotal: t("hourTotal") }}
+                        labels={{ other: t("other"), hourTotal: t("hourTotal"), open: w("open"), missing: w("empty") }}
                       />
                     }
                   />
@@ -410,7 +461,7 @@ export function HourlyPolicyGroupsChart({
                       style={{ backgroundColor: colorMap.get(group) }}
                     />
                     <span className="min-w-0 truncate" title={group}>{group}</span>
-                    <span className="shrink-0 tabular-nums">{formatBytes(total)}</span>
+                    <span className="shrink-0 tabular-nums">{total ? formatBytes(total) : "—"}</span>
                   </button>
                 );
               })}

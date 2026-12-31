@@ -21,6 +21,10 @@ import { loadClickHouseConfig } from './clickhouse.config.js';
 import { deviceTrafficOrder, type ResolvedDeviceTrafficFilters } from '../stats/device-traffic-filter.js';
 import { usageBreakdownSQL } from '../stats/usage-breakdown.js';
 
+import { dimensions, pathOrder, summarizeFacts, type FactQuery, type FactResult } from '../stats/dashboard-facts.js';
+import type { DashboardPlan } from '../stats/dashboard-range.js';
+import type { Fact } from '../stats/peak-attribution.js';
+
 type StatsQuerySource = 'sqlite' | 'clickhouse' | 'auto';
 
 /**
@@ -75,6 +79,26 @@ export type ClickHouseSummary = {
 };
 
 export class ClickHouseReader {
+  async dashboardFacts(backendId: number, plan: DashboardPlan, query: FactQuery): Promise<FactResult | null> {
+    if (!plan.effective) return summarizeFacts([], plan, query);
+    // The writer inserts UTC wall-clock strings. Format in the same server
+    // timezone before interpreting those strings as UTC (also on non-UTC CH).
+    const bucket = query.kind === 'policy' ? `intDiv(toUnixTimestamp(toDateTime(toString(minute), 'UTC')),
+      ${query.bucketSeconds}) * ${query.bucketSeconds} AS bucket, ` : '';
+    const fields = dimensions(query);
+    const device = query.kind === 'details' && query.sourceIP !== undefined
+      ? `AND source_ip = '${this.esc(query.sourceIP)}'` : '';
+    const maxGroups = 200_000;
+    const rows = await this.query<Fact>(`SELECT ${bucket}${fields}, SUM(upload) AS upload,
+      SUM(download) AS download, SUM(connections) AS connections FROM ${this.config.database}.traffic_detail_buffer
+      WHERE backend_id = ${backendId} AND minute >= toDateTime('${this.toDateTime(plan.effective.start)}')
+      AND minute < toDateTime('${this.toDateTime(plan.effective.end)}') ${device}
+      GROUP BY ${bucket ? 'bucket, ' : ''}${fields}${pathOrder(query)} LIMIT ${maxGroups + 1}`);
+    if (rows === null) return null;
+    if (rows.length > maxGroups) throw new Error('Dashboard result exceeded aggregation budget');
+    return summarizeFacts(rows, plan, query);
+  }
+
   async getAirportUsage(backendId: number, nodes: string[], start: string, end: string): Promise<Array<{ domain: string; sourceIP: string; bytes: number; totalBytes: number }> | null> {
     if (!nodes.length) return [];
     // Node names travel inline, so they are chunked like the inline IP filter: a

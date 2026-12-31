@@ -3,7 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { AlertTriangle, Network, Route, Server } from "lucide-react";
-import type { HonkUsageHistory } from "@neko-master/shared";
+import { countsTowardTotal, honkBuiltin, type HonkUsageHistory } from "@neko-master/shared";
 import { api } from "@/lib/api";
 import { diagnosticKeys } from "@/lib/stats-query-keys";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,11 @@ interface TrafficBucket {
   upload: number;
   download: number;
   totalBytes: number;
+  connections: number;
 }
 
 function emptyBucket(): TrafficBucket {
-  return { upload: 0, download: 0, totalBytes: 0 };
+  return { upload: 0, download: 0, totalBytes: 0, connections: 0 };
 }
 
 function addToBucket(bucket: TrafficBucket, upload: number, download: number): void {
@@ -32,12 +33,14 @@ function SummaryMetric({
   sub,
   icon: Icon,
   tone,
+  value,
 }: {
   label: string;
   bucket: TrafficBucket;
   sub: string;
   icon: React.ElementType;
   tone: string;
+  value?: string;
 }) {
   return (
     <div className="rounded-xl border border-border bg-muted/15 p-3.5">
@@ -49,9 +52,9 @@ function SummaryMetric({
       </div>
       <p
         className="mt-2.5 truncate text-lg font-semibold leading-none tabular-nums"
-        title={formatBytes(bucket.totalBytes)}
+        title={value ?? formatBytes(bucket.totalBytes)}
       >
-        {formatBytes(bucket.totalBytes)}
+        {value ?? formatBytes(bucket.totalBytes)}
       </p>
       <p className="mt-1.5 truncate text-xs tabular-nums text-muted-foreground" title={sub}>{sub}</p>
     </div>
@@ -88,31 +91,35 @@ export function AirportUsageSummary({
   const pending = queries.some(query => query.isPending && !query.data);
 
   const proxy = emptyBucket();
-  const direct = emptyBucket();
+  const builtins = { DIRECT: emptyBucket(), REJECT: emptyBucket(), DROP: emptyBucket(), OTHER: emptyBucket() };
   const unattributed = emptyBucket();
-  const providerBuckets = new Map<string, TrafficBucket>();
+  const providerBuckets = new Map<string, { label: string; bucket: TrafficBucket }>();
 
   for (const data of histories) {
     for (const row of data.rows ?? []) {
-      if (row.source !== "outbound") continue;
+      if (!countsTowardTotal(row, "outbound")) continue;
       if (row.kind === "group") {
         addToBucket(proxy, row.upload, row.download);
         if (row.provider) {
-          const bucket = providerBuckets.get(row.provider) ?? emptyBucket();
+          const key = JSON.stringify([data.backendId, row.provider]);
+          const bucket = providerBuckets.get(key)?.bucket ?? emptyBucket();
           addToBucket(bucket, row.upload, row.download);
-          providerBuckets.set(row.provider, bucket);
+          const label = backendIds.length > 1 ? `${row.provider} · #${data.backendId}` : row.provider;
+          providerBuckets.set(key, { label, bucket });
         } else {
           addToBucket(unattributed, row.upload, row.download);
         }
       } else if (row.kind === "builtin") {
-        addToBucket(direct, row.upload, row.download);
+        const bucket = builtins[honkBuiltin(row.group)];
+        addToBucket(bucket, row.upload, row.download);
+        bucket.connections += row.connections;
       }
     }
   }
 
   const providers = [...providerBuckets.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]));
-  const hasData = proxy.totalBytes + direct.totalBytes > 0;
+  const hasData = proxy.totalBytes > 0 || Object.values(builtins).some(item => item.totalBytes || item.connections);
   const coverage = histories.map(data => data.coverage).filter(Boolean);
   const coverageIncomplete = coverage.some(item => !item.complete);
   const earliestObserved = coverage
@@ -178,10 +185,10 @@ export function AirportUsageSummary({
               icon={Network}
               tone="bg-primary/10 text-primary"
             />
-            {providers.map(([provider, bucket]) => (
+            {providers.map(([provider, { label, bucket }]) => (
               <SummaryMetric
                 key={provider}
-                label={provider}
+                label={label}
                 bucket={bucket}
                 sub={split(bucket)}
                 icon={Server}
@@ -197,13 +204,20 @@ export function AirportUsageSummary({
                 tone="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
               />
             )}
-            <SummaryMetric
-              label={t("direct")}
-              bucket={direct}
-              sub={split(direct)}
-              icon={Route}
-              tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-            />
+            {(["DIRECT", "REJECT", "DROP", "OTHER"] as const).map(kind => {
+              const bucket = builtins[kind];
+              if (kind !== "DIRECT" && !bucket.totalBytes && !bucket.connections) return null;
+              const blocked = kind === "REJECT" || kind === "DROP";
+              return <SummaryMetric
+                key={kind}
+                label={kind === "DIRECT" ? t("direct") : kind === "OTHER" ? t("otherBuiltin") : kind}
+                bucket={bucket}
+                value={blocked ? t("blockedCount", { count: bucket.connections }) : undefined}
+                sub={split(bucket)}
+                icon={blocked ? AlertTriangle : Route}
+                tone={blocked ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"}
+              />;
+            })}
           </div>
         )}
       </CardContent>

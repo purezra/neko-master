@@ -2,6 +2,8 @@
 
 A standalone executable agent for LAN data collection and reporting to Neko Master.
 
+For direct Honk backends, see [Linux WAN and host telemetry](../../docs/agent/telemetry.en.md) or [中文说明](../../docs/agent/telemetry.md). Upgrade traffic agents before switching to the protocol 2 collector.
+
 ## Architecture
 
 The agent follows a layered Go structure so that `main` stays thin and business logic is testable.
@@ -98,7 +100,7 @@ Quiet mode (no runtime logs):
 
 ## Key flags
 
-- `--agent-id`: custom agent id (default: `hostname-pid`)
+- `--agent-id`: custom agent id (derived from the traffic token by default, required for telemetry)
 - `--report-interval`: report interval (default `2s`)
 - `--heartbeat-interval`: heartbeat interval (default `30s`)
 - `--gateway-poll-interval`: gateway polling interval (default `2s`)

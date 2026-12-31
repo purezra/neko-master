@@ -1,8 +1,12 @@
 import type {
   BackendType,
+  TelemetryBinding, TelemetryConfig, TelemetrySeries, TelemetryLatest,
+  LiveOverview, ObservationScope, QuotaForecast, Reconciliation, ScopeChange,
   AirportUsageHistory,
   AirportUsageDetail,
+  QualityTarget, QualitySummary, QualitySeries, QualityEventsPage, QualityEvidence, QualityEvent, QualitySeverity,
   DiagnosticServiceId,
+  ConnectionPage,
   DiagnosticConnectionsPage,
   DiagnosticProxies,
   DiagnosticHealthState,
@@ -19,6 +23,8 @@ import type {
   CountryStats,
   TrafficTrendPoint,
   HourlyPolicyGroupsResponse,
+  DashboardDirection, DashboardWindow, EgressSource, EgressData, PeakData, PolicySeries,
+  ServiceBuild, ServiceData, ServiceDetails, UsageService,
   ProxyTrafficStats,
   EntityChainStatRow,
   EntityChainDimension,
@@ -92,8 +98,11 @@ async function fetchJson<T>(
   url: string,
   method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
-  if (method === "GET") {
+  // A cancellable request must never own a different consumer's shared fetch.
+  const shared = method === "GET" && !signal;
+  if (shared) {
     const inflight = inflightGetRequests.get(url);
     if (inflight) {
       return inflight as Promise<T>;
@@ -101,7 +110,7 @@ async function fetchJson<T>(
   }
 
   const options: RequestInit = {
-    method,
+    method, signal,
     headers: {
       ...getAuthHeaders(),
     },
@@ -130,14 +139,14 @@ async function fetchJson<T>(
     return await res.json() as T;
   })();
 
-  if (method === "GET") {
+  if (shared) {
     inflightGetRequests.set(url, requestPromise as Promise<unknown>);
   }
 
   try {
     return await requestPromise;
   } finally {
-    if (method === "GET") {
+    if (shared) {
       inflightGetRequests.delete(url);
     }
   }
@@ -357,7 +366,51 @@ function buildUrl(base: string, params: Record<string, string | number | boolean
   return query ? `${base}?${query}` : base;
 }
 
+async function serviceWindow<T>(url: string, signal?: AbortSignal): Promise<DashboardWindow<T>> {
+  const response = await fetchJson<DashboardWindow<T> | ServiceBuild>(url, "GET", undefined, signal);
+  if (!("state" in response)) return response;
+  return fetchJson<DashboardWindow<T>>(url + "&wait=true", "GET", undefined, signal);
+}
+
 export const api = {
+  getTelemetryLatest: (backendId: number, signal?: AbortSignal) =>
+    fetchJson<TelemetryLatest>(buildUrl(`${API_BASE}/telemetry/latest`, { backendId }), "GET", undefined, signal),
+  getTelemetrySeries: (backendId: number, range: TimeRange, signal?: AbortSignal) =>
+    fetchJson<TelemetrySeries>(buildUrl(`${API_BASE}/telemetry/series`, { backendId, ...range }), "GET", undefined, signal),
+  getTelemetryBinding: (backendId: number, signal?: AbortSignal) =>
+    fetchJson<{ binding: TelemetryBinding | null }>(buildUrl(`${API_BASE}/telemetry/bindings`, { backendId }), "GET", undefined, signal),
+  bindTelemetry: (body: TelemetryConfig) =>
+    fetchJson<{ binding: TelemetryBinding; token: string }>(`${API_BASE}/telemetry/bindings`, "POST", body),
+  revokeTelemetry: (backendId: number, revision: number) =>
+    fetchJson<{ success: boolean }>(buildUrl(`${API_BASE}/telemetry/bindings`, { backendId, revision }), "DELETE"),
+  getQualitySummary: (backendId: number, range: TimeRange, signal?: AbortSignal) =>
+    fetchJson<QualitySummary>(buildUrl(`${API_BASE}/quality/summary`, { backendId, ...range }), "GET", undefined, signal),
+  getQualitySeries: (backendId: number, range: TimeRange, pathId: string, targetId: string, revision: string, bucketSeconds: number, signal?: AbortSignal) =>
+    fetchJson<QualitySeries>(buildUrl(`${API_BASE}/quality/series`, { backendId, ...range, pathId, targetId, revision, bucketSeconds }), "GET", undefined, signal),
+  getQualityTargets: (backendId: number, signal?: AbortSignal) =>
+    fetchJson<QualityTarget[]>(buildUrl(`${API_BASE}/quality/targets`, { backendId }), "GET", undefined, signal),
+  saveQualityTarget: ({ backendId, pathId, targetId, revision, enabled, expected, intervalSeconds, latencyFloorMs }: QualityTarget) =>
+    fetchJson<QualityTarget>(buildUrl(`${API_BASE}/quality/targets`, { backendId }), "PUT",
+      { pathId, targetId, revision, enabled, expected, intervalSeconds, latencyFloorMs }),
+  runQualityCheck: ({ backendId, pathId, targetId }: QualityTarget) =>
+    fetchJson<{ runId: string }>(buildUrl(`${API_BASE}/quality/check`, { backendId }), "POST", { pathId, targetId }),
+  getQualityEvents: (backendId: number, range: TimeRange, severity?: QualitySeverity, cursor?: string, signal?: AbortSignal) =>
+    fetchJson<QualityEventsPage>(buildUrl(`${API_BASE}/quality/events`, { backendId, ...range, severity, cursor }), "GET", undefined, signal),
+  getQualityEvidence: (backendId: number, id: string, signal?: AbortSignal) =>
+    fetchJson<QualityEvidence>(buildUrl(`${API_BASE}/quality/events/${encodeURIComponent(id)}/evidence`, { backendId }), "GET", undefined, signal),
+  acknowledgeQualityEvent: (backendId: number, id: string) =>
+    fetchJson<QualityEvent>(buildUrl(`${API_BASE}/quality/events/${encodeURIComponent(id)}/ack`, { backendId }), "POST", {}),
+  getObservations: (range: TimeRange, signal?: AbortSignal) =>
+    fetchJson<{ scopes: ObservationScope[]; topology: Omit<ObservationScope, "bindings">[] }>(
+      buildUrl(`${API_BASE}/observability/scope`, { ...range }), "GET", undefined, signal),
+  saveObservations: (changes: ScopeChange[]) =>
+    fetchJson<{ scopes: ObservationScope[] }>(`${API_BASE}/observability/scope`, "PUT", { changes }),
+  getLive: (backendId: number, signal?: AbortSignal) =>
+    fetchJson<LiveOverview>(buildUrl(`${API_BASE}/observability/live`, { backendId }), "GET", undefined, signal),
+  getQuotas: (backendId: number, asOf?: string, signal?: AbortSignal) =>
+    fetchJson<QuotaForecast[]>(buildUrl(`${API_BASE}/observability/quotas`, { backendId, asOf }), "GET", undefined, signal),
+  getReconciliation: (backendId: number, range: TimeRange, signal?: AbortSignal) =>
+    fetchJson<Reconciliation>(buildUrl(`${API_BASE}/observability/reconciliation`, { backendId, ...range }), "GET", undefined, signal),
   getAirportUsageHistory: (backendId: number, range: TimeRange) =>
     fetchJson<AirportUsageHistory>(buildUrl(`${API_BASE}/stats/airports/history`, { backendId, ...range })),
   getAirportUsageDetail: (backendId: number, provider: string, range: TimeRange) =>
@@ -442,9 +495,24 @@ export const api = {
       persistedOnly: range?.persistedOnly,
     })),
     
-  getHourlyPolicyGroups: (backendId: number, hours = 24) =>
+  getPolicySeries: (backendId: number, range: TimeRange, bucketSeconds: number, signal?: AbortSignal) =>
+    fetchJson<PolicySeries>(buildUrl(`${API_BASE}/stats/policy-series`, { backendId, ...range, bucketSeconds }), "GET", undefined, signal),
+  getEgressBreakdown: (backendId: number, range: TimeRange, source: EgressSource, signal?: AbortSignal) =>
+    fetchJson<DashboardWindow<EgressData>>(buildUrl(`${API_BASE}/stats/egress-breakdown`, { backendId, ...range, source }), "GET", undefined, signal),
+  getPeakAttribution: (backendId: number, range: TimeRange, direction: DashboardDirection, baseline?: TimeRange, signal?: AbortSignal) =>
+    fetchJson<DashboardWindow<PeakData>>(buildUrl(`${API_BASE}/stats/peak-attribution`, {
+      backendId, ...range, direction, baselineStart: baseline?.start, baselineEnd: baseline?.end,
+    }), "GET", undefined, signal),
+  getServiceVersion: (signal?: AbortSignal) =>
+    fetchJson<{ version: string }>(`${API_BASE}/stats/services/version`, "GET", undefined, signal),
+  getServiceUsage: (backendId: number, range: TimeRange, signal?: AbortSignal) =>
+    serviceWindow<ServiceData>(buildUrl(`${API_BASE}/stats/services`, { backendId, ...range }), signal),
+  getServiceDetails: (backendId: number, range: TimeRange, service: UsageService, sourceIP?: string, signal?: AbortSignal) =>
+    serviceWindow<ServiceDetails>(buildUrl(`${API_BASE}/stats/services/details`, { backendId, ...range, service, sourceIP }), signal),
+
+  getHourlyPolicyGroups: (backendId: number, hours = 24, signal?: AbortSignal) =>
     fetchJson<HourlyPolicyGroupsResponse>(
-      buildUrl(`${API_BASE}/stats/hourly-policy-groups`, { backendId, hours }),
+      buildUrl(`${API_BASE}/stats/hourly-policy-groups`, { backendId, hours }), "GET", undefined, signal,
     ),
 
   getTrafficTrendAggregated: (backendId?: number, minutes = 30, bucketMinutes = 1, range?: TimeRange, tzOffsetMinutes?: number) =>
@@ -711,6 +779,9 @@ export const api = {
   getGatewayProxies: (backendId?: number) =>
     fetchJson<GatewayProxiesResponse>(buildUrl(`${API_BASE}/gateway/proxies`, { backendId })),
 
+  getConnectionPage: (backendId: number, filters: {
+    minutes: number; search: string; activeOnly: boolean; outbound?: string; device?: string; cursor?: string;
+  }) => fetchJson<ConnectionPage>(buildUrl(`${API_BASE}/gateway/diagnostics/connection-page`, { backendId, ...filters })),
   getDiagnosticConnections: (backendId: number, minutes: number, search: string, offset: number, service?: DiagnosticServiceId, outbound?: string) =>
     fetchJson<DiagnosticConnectionsPage>(buildUrl(`${API_BASE}/gateway/diagnostics/connections`, { backendId, minutes, search, offset, service, outbound })),
   getDiagnosticProxies: (backendId: number) =>

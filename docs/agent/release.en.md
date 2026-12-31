@@ -34,7 +34,7 @@ Also publishes:
 
 Collector validates incoming agent compatibility on heartbeat/report:
 
-- `MIN_AGENT_PROTOCOL_VERSION` (default `1`)
+- `MIN_AGENT_PROTOCOL_VERSION` (minimum `2`)
 - `MIN_AGENT_VERSION` (optional, e.g. `1.3.8`)
 
 When incompatible, API returns `426` with machine-readable code:

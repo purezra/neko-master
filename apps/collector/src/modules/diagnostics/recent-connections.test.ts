@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from '@neko-master/shared';
+import { normalizeDaeConnections, parseHonkConnectionsSnapshot, TruncatedSnapshotError } from '../../shared/utils/dae-api.js';
 import { RecentConnections } from './recent-connections.js';
 
 function connection(id = 'one', overrides: Partial<Connection> = {}): Connection {
@@ -58,6 +59,43 @@ describe('RecentConnections', () => {
     store.observe(1, [connection()], 1_000_000);
     store.observe(1, [connection('one', { upload: 100 })], 1_060_000);
     expect(store.query(1, 1, '', 0, 1_060_001).connections[0]).toMatchObject({ firstSeen: 1_000_000, firstUploadAt: 1_060_000 });
+  });
+
+  it('ranks all 135 rows per backend, freezes pages and expires cursors', () => {
+    const store = new RecentConnections();
+    const rows = Array.from({ length: 135 }, (_, i) => connection(String(i).padStart(3, '0'), {
+      upload: i === 134 ? 2 ** 30 : 0, metadata: { sourceIP: '10.0.0.' + i } as Connection['metadata'],
+    }));
+    for (const id of [1, 2]) {
+      store.observe(id, rows, 1_000_000);
+      const first = store.page(id, { minutes: 5 }, 'owner', undefined, 1_000_000)!;
+      expect(first).toMatchObject({ matched: 135, active: 135, returned: 100, truncatedReasons: ['page_pending'] });
+      expect(first.devices[0]).toMatchObject({ sourceIP: '10.0.0.134', bytes: 2 ** 30 });
+      store.observe(id, [connection()], 1_000_001);
+      const cursor = first.nextCursor!;
+      expect(store.page(id, { minutes: 5 }, 'owner', cursor, 1_000_002)).toMatchObject({
+        matched: 135, returned: 35, nextCursor: null, rows: expect.arrayContaining([expect.objectContaining({ id: '134', active: true })]),
+      });
+      expect(store.page(id, { minutes: 5 }, 'other', cursor, 1_000_002)).toBeNull();
+      expect(store.page(id, { minutes: 4 }, 'owner', cursor, 1_000_002)).toBeNull();
+      expect(store.page(id, { minutes: 5 }, 'owner', cursor, 1_030_001)).toBeNull();
+    }
+  });
+
+  it('propagates gateway visibility and instance, detects incomplete totals without a flag', () => {
+    const snapshot = { instance_id: 'instance', visibility: 'partial', tcp: [], udp: [] };
+    expect(normalizeDaeConnections(snapshot, new Map())).toMatchObject({ instanceId: 'instance', visibility: 'partial' });
+    expect(() => normalizeDaeConnections({ ...snapshot, total_tcp: 4 }, new Map())).toThrow(TruncatedSnapshotError);
+    expect(parseHonkConnectionsSnapshot({ ...snapshot, total_udp: 1 }).truncated).toBe(true);
+  });
+
+  it('preserves active connections on upstream truncation', () => {
+    const store = new RecentConnections();
+    store.observe(1, [connection()], 1_000_000);
+    store.failure(1, 'upstream_truncated', 1_000_001);
+    expect(store.page(1, { minutes: 1 }, 'owner', undefined, 1_000_002)).toMatchObject({
+      active: 1, sampledAt: 1_000_000, truncatedReasons: ['upstream_truncated'],
+    });
   });
 
   it('bounds memory, exposes eviction and paginates after searching', () => {

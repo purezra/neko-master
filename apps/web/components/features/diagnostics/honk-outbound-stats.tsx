@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { RefreshCw } from "lucide-react";
-import type { HonkUsageRow } from "@neko-master/shared";
+import { honkTotals } from "@neko-master/shared";
+import { summarizeAirports, type AirportSummaryItem, type SummaryStateKind } from "@/lib/honk-flow";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,75 +37,6 @@ function kindLabelKey(kind: string) {
     case "builtin": return "builtin" as const;
     default: return "kindRoute" as const;
   }
-}
-
-type SummaryStateKind = "provider" | "unknown" | "ambiguous" | "builtin";
-
-interface AirportSummaryItem {
-  key: string;
-  kind: SummaryStateKind;
-  provider: string;
-  upload: number;
-  download: number;
-  totalBytes: number;
-  groups: Array<{ name: string; totalBytes: number }>;
-}
-
-function summaryBaseRows(rows: HonkUsageRow[], sourceFilter: SourceFilter): HonkUsageRow[] {
-  if (sourceFilter === "connection") return rows.filter(row => row.source === "connection");
-  if (sourceFilter === "outbound" || sourceFilter === "all") {
-    return rows.filter(row => row.source === "outbound" && row.kind !== "node");
-  }
-  return rows.filter(row => row.source === "outbound" && (row.kind === "group" || row.kind === "builtin"));
-}
-
-function summarizeAirports(rows: HonkUsageRow[], sourceFilter: SourceFilter): AirportSummaryItem[] {
-  const byKey = new Map<string, {
-    kind: SummaryStateKind;
-    provider: string;
-    upload: number;
-    download: number;
-    groups: Map<string, number>;
-  }>();
-  for (const row of summaryBaseRows(rows, sourceFilter)) {
-    if (row.totalBytes <= 0) continue;
-    let key: string;
-    let kind: SummaryStateKind;
-    let provider = "";
-    if (row.provider) {
-      key = `provider:${row.provider}`;
-      kind = "provider";
-      provider = row.provider;
-    } else if (row.attribution === "builtin") {
-      key = "builtin";
-      kind = "builtin";
-    } else if (row.attribution === "ambiguous") {
-      key = "ambiguous";
-      kind = "ambiguous";
-    } else {
-      key = "unknown";
-      kind = "unknown";
-    }
-    const entry = byKey.get(key) ?? { kind, provider, upload: 0, download: 0, groups: new Map<string, number>() };
-    entry.upload += row.upload;
-    entry.download += row.download;
-    if (row.group) entry.groups.set(row.group, (entry.groups.get(row.group) ?? 0) + row.totalBytes);
-    byKey.set(key, entry);
-  }
-  const rank: Record<SummaryStateKind, number> = { provider: 0, unknown: 1, ambiguous: 2, builtin: 3 };
-  return [...byKey.entries()]
-    .map(([key, entry]) => ({
-      key,
-      kind: entry.kind,
-      provider: entry.provider,
-      upload: entry.upload,
-      download: entry.download,
-      totalBytes: entry.upload + entry.download,
-      groups: [...entry.groups.entries()]
-        .map(([name, totalBytes]) => ({ name, totalBytes }))
-        .sort((a, b) => b.totalBytes - a.totalBytes || a.name.localeCompare(b.name)),
-    }))
-    .sort((a, b) => rank[a.kind] - rank[b.kind] || b.totalBytes - a.totalBytes || a.key.localeCompare(b.key));
 }
 
 function AttributionBadge({ value }: { value: string }) {
@@ -156,7 +88,10 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
     ...(data?.nodes.map(node => node.provider).filter(Boolean) ?? []),
   ])].sort(), [data]);
   const groupOptions = useMemo(() => [...new Set((data?.rows.map(row => row.group) ?? []).filter(Boolean))].sort(), [data]);
-  const airportSummary = useMemo(() => summarizeAirports(data?.rows ?? [], source), [data, source]);
+  const airportSummary = useMemo(() => summarizeAirports(
+    (data?.rows ?? []).map(row => ({ backend: { id: backendId, name: "" }, row })),
+    source === "connection" ? "connection" : "outbound",
+  ), [backendId, data, source]);
   const summaryTotals = useMemo(() => {
     const totals: Record<SummaryStateKind, number> = { provider: 0, unknown: 0, ambiguous: 0, builtin: 0 };
     for (const item of airportSummary) totals[item.kind] += item.totalBytes;
@@ -166,7 +101,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
     if (item.kind === "provider") return item.provider;
     if (item.kind === "unknown") return t("unknownLabel");
     if (item.kind === "ambiguous") return t("ambiguousLabel");
-    return t("builtinLabel");
+    return item.builtin && item.builtin !== "OTHER" ? item.builtin : t("builtinLabel");
   };
   const filteredHistoryRows = useMemo(() => (data?.rows ?? []).filter(row => {
     if (provider !== "all" && row.provider !== provider) return false;
@@ -176,6 +111,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
     if (source === "connection" && row.source !== "connection") return false;
     return true;
   }), [data, provider, group, source]);
+  const totals = honkTotals(filteredHistoryRows);
   const quotaProviders = data?.providers.filter(item => item.latest &&
     (item.latest.totalBytes !== null || item.latest.uploadBytes !== null || item.latest.downloadBytes !== null)) ?? [];
   const dailyBuckets = data?.daily.slice(-14) ?? [];
@@ -308,6 +244,10 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
             <div className="h-32 animate-pulse rounded-md bg-muted" aria-busy="true" aria-label={t("historyLoading")} />
           ) : (
             <>
+              <div className="flex flex-wrap gap-3 text-xs font-medium tabular-nums">
+                {source !== "connection" && <span>{t("sourceOutboundGroups")} · {formatBytes(totals.outbound)}</span>}
+                {(source === "connection" || source === "all") && <span>{t("sourceConnection")} · {formatBytes(totals.connection)}</span>}
+              </div>
               {data.refreshFailed && (
                 <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
                   <span>{t("refreshFailed")}</span>
@@ -375,7 +315,7 @@ export function HonkOutboundStats({ backendId, autoRefresh, onSelectOutbound }: 
                           ) : (
                             <span className="break-all font-semibold">{summaryLabel(item)}</span>
                           )}
-                          <span className="font-semibold tabular-nums">{formatBytes(item.totalBytes)}</span>
+                          <span className="font-semibold tabular-nums">{item.builtin === "REJECT" || item.builtin === "DROP" ? t("blockedCount", { count: item.connections }) : formatBytes(item.totalBytes)}</span>
                         </div>
                         <p className="text-xs tabular-nums text-muted-foreground">
                           ↑ {formatBytes(item.upload)} · ↓ {formatBytes(item.download)}

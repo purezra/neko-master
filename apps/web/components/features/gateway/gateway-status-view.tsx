@@ -4,6 +4,9 @@ import { useTranslations } from "next-intl";
 import { ConnectionDiagnostics } from "@/components/features/diagnostics/connection-diagnostics";
 import { MultiBackendDiagnostics } from "@/components/features/diagnostics/multi-backend-diagnostics";
 import { HealthContent } from "@/components/features/health";
+import { QualityView } from "./quality-view";
+import { EventTimeline } from "./event-timeline";
+import { SystemOverview } from "./system-overview";
 import { ErrorLogPanel } from "./error-log-panel";
 import type { Backend, TimeRange } from "@/lib/api";
 import type { GatewayView } from "@/lib/types/dashboard";
@@ -29,6 +32,10 @@ export function GatewayStatusView({
   autoRefresh,
 }: GatewayStatusViewProps) {
   const t = useTranslations("tabs.gateway");
+  const props = { backendId: activeBackendId, timeRange, autoRefresh };
+  if (view === "quality") return <QualityView key={activeBackendId} {...props} />;
+  if (view === "events") return <EventTimeline key={activeBackendId} {...props} />;
+  if (view === "system") return <SystemOverview key={activeBackendId} {...props} />;
   const multi = (selectedBackends?.length ?? 0) > 1;
 
   return (

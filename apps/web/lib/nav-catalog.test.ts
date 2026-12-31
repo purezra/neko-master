@@ -9,6 +9,7 @@ describe("nav catalog", () => {
       domains: { tab: "flow", flow: "domains" },
       ip: { tab: "flow", flow: "ip" },
       regions: { tab: "flow", flow: "regions" },
+      services: { tab: "flow", flow: "services" },
       comparison: { tab: "comparison" },
       devices: { tab: "devices" },
       rules: { tab: "routing", routing: "rules" },
@@ -16,6 +17,9 @@ describe("nav catalog", () => {
       health: { tab: "gateway", gateway: "health" },
       diagnostics: { tab: "gateway", gateway: "diagnostics" },
       errors: { tab: "gateway", gateway: "errors" },
+      quality: { tab: "gateway", gateway: "quality" },
+      events: { tab: "gateway", gateway: "events" },
+      system: { tab: "gateway", gateway: "system" },
       export: { tab: "export" },
     };
     expect(NAV_LEAVES.map((leaf) => leaf.id).sort()).toEqual(Object.keys(expected).sort());

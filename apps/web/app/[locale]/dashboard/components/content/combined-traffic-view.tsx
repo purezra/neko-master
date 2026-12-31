@@ -1,5 +1,7 @@
 "use client";
 
+import { useContext, useState } from "react";
+import { PeriodBoundaryContext } from "@/components/overview/dashboard-overview";
 import { useQueries } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { StatsCards } from "@/components/features/stats";
@@ -18,7 +20,7 @@ import type { FlowView, RoutingView, TabId, TimePreset } from "@/lib/types/dashb
 import type { TrafficTrendPoint } from "@neko-master/shared";
 
 const LIST_LIMIT = 25;
-type Dimension = "overview" | "devices" | FlowView | RoutingView;
+type Dimension = "overview" | "devices" | Exclude<FlowView, "services"> | RoutingView;
 type TrafficRow = TrafficTotals & { key: string; label: string };
 type SourceTraffic = { rows: TrafficRow[]; trend?: TrafficTrendPoint[] };
 
@@ -68,7 +70,7 @@ export function CombinedTrafficView({
 }: {
   backends: Backend[];
   tab: Extract<TabId, "overview" | "flow" | "routing" | "devices">;
-  flow: FlowView;
+  flow: Exclude<FlowView, "services">;
   routing: RoutingView;
   onSelectBackend: (id: number) => void;
   timeRange: TimeRange;
@@ -76,6 +78,9 @@ export function CombinedTrafficView({
   autoRefresh: boolean;
 }) {
   const t = useTranslations("backend");
+  const o = useTranslations("observations");
+  const periodIds = useContext(PeriodBoundaryContext);
+  const [compare, setCompare] = useState(false);
   const statsT = useTranslations("stats");
   const navT = useTranslations("nav");
   const flowT = useTranslations("tabs.flow");
@@ -93,13 +98,27 @@ export function CombinedTrafficView({
       refetchInterval: autoRefresh ? (overview ? 5000 : 15000) : false as const,
     })),
   });
-  const waiting = queries.some(query => query.isPending);
+  const waiting = queries.some(query => query.isPending) || (overview && periodIds === undefined);
   const failed = backends.filter((_, index) => queries[index].isError);
   const rows = backends.flatMap((backend, index) => (
     queries[index].isError ? [] : queries[index].data?.rows.map(row => ({ ...row, backend })) ?? []
   )).sort((a, b) => (b.totalDownload + b.totalUpload) - (a.totalDownload + a.totalUpload));
-  const totals = overview && rows.length ? sumTraffic(rows) : null;
-  const trend = overview ? mergeTrafficTrends(queries.map(query => query.isError ? [] : query.data?.trend ?? [])) : [];
+  const boundary = backends.filter(b => periodIds?.includes(b.id));
+  const included = rows.filter(row => periodIds?.includes(row.backend.id));
+  const totals = overview && included.length && included.length === boundary.length ? sumTraffic(included) : null;
+  // A rolling window changes query keys every minute. Keep only the previous
+  // chart identities while loading so an open peak or interval survives.
+  // Never reuse the previous readings or merge an unverified set of gateways.
+  const selection = backends.map(b => b.id).join();
+  const merged = compare || !totals ? null : boundary.map(b => b.id);
+  const [settled, setSettled] = useState<{ selection: string; merged: number[] | null }>();
+  if (overview && !waiting && (settled?.selection !== selection || settled.merged?.join() !== merged?.join())) {
+    setSettled({ selection, merged });
+  }
+  const chartIds = waiting ? (settled?.selection === selection ? settled.merged : undefined) : merged;
+  const separate = chartIds === null;
+  const groups = chartIds === undefined ? [] : chartIds === null
+    ? backends.map(b => [b]) : [backends.filter(b => chartIds.includes(b.id))];
   const title = tab === "flow" ? flowT(flow) : tab === "routing" ? routingT(routing) : tab === "devices" ? navT("devices") : t("backendBreakdown");
 
   return (
@@ -115,27 +134,35 @@ export function CombinedTrafficView({
       {overview && (
         <>
           {(waiting || totals) && <StatsCards data={totals} isLoading={waiting} showDimensions={false} />}
-          {(waiting || totals) && (
-            <TrafficTrendChart
-              data={trend}
-              isLoading={waiting}
-              bucketMinutes={bucket}
-              granularity={bucket === 1440 ? "day" : "minute"}
-              rangeEnd={range.end}
-              emptyHint={t("combinedNoData")}
-            />
-          )}
-          {backends.some(backend => backend.type === "honk") && (
-            <AirportUsageSummary
-              backendIds={backends.filter(backend => backend.type === "honk").map(backend => backend.id)}
-              timeRange={range}
-              autoRefresh={autoRefresh}
-            />
-          )}
-          <HourlyPolicyGroupsChart
-            backendIds={backends.map(backend => backend.id)}
-            autoRefresh={autoRefresh}
-          />
+          {!waiting && totals && <Button variant="outline" size="sm" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+            {compare ? o("combined") : o("compare")}
+          </Button>}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,25rem),1fr))] gap-4">
+            {groups.map(group => {
+              const ids = group.map(b => b.id);
+              const series = queries.flatMap((q, i) => ids.includes(backends[i].id) && !q.isError ? [q.data?.trend ?? []] : []);
+              return <div key={ids.join()} className="flex min-w-0 flex-col gap-2">
+                <h3 className="truncate text-sm font-medium">{group.map(b => b.name).join(" + ")}</h3>
+                <TrafficTrendChart
+                  data={waiting ? [] : series.length === 1 ? series[0] : mergeTrafficTrends(series)}
+                  backendIds={ids}
+                  isLoading={waiting}
+                  bucketMinutes={bucket}
+                  granularity={bucket === 1440 ? "day" : "minute"}
+                  rangeStart={range.start}
+                  rangeEnd={range.end}
+                  emptyHint={t("combinedNoData")}
+                />
+              </div>;
+            })}
+          </div>
+          {!waiting && groups.map(group => <div key={group.map(b => b.id).join()} className="space-y-2">
+            {separate && <h3 className="text-sm font-medium">{group[0].name}</h3>}
+            {group.some(b => b.type === "honk") && <AirportUsageSummary
+              backendIds={group.filter(b => b.type === "honk").map(b => b.id)} timeRange={range} autoRefresh={autoRefresh}
+            />}
+            <HourlyPolicyGroupsChart backendIds={group.map(b => b.id)} timeRange={range} autoRefresh={autoRefresh} />
+          </div>)}
         </>
       )}
       <Card>

@@ -8,6 +8,9 @@ import type { StatsService } from './stats.service.js';
 import type { TimeRange } from './stats.types.js';
 import type { DeviceProfile, TrafficEntityDimension, DeviceDomainComparisonOptions, DeviceTrafficFilters } from '@neko-master/shared';
 
+import { SERVICE_CATEGORIES, type UsageService } from '@neko-master/shared';
+import { BUCKETS, DAY, parseDashboardRange } from './dashboard-range.js';
+
 // Extend Fastify instance to include statsService
 declare module 'fastify' {
   interface FastifyInstance {
@@ -898,6 +901,73 @@ const statsController: FastifyPluginAsync = async (fastify: FastifyInstance): Pr
     return await service.getHourlyStatsWithRouting(backendId, timeRange, hoursNum);
   });
 
+  function dashboardHandler(kind: 'policy' | 'egress' | 'peak' | 'services' | 'details') {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
+      const q = request.query as Record<string, string>;
+      const invalid = () => reply.status(400).send({ error: 'Invalid dashboard query', code: 'INVALID_RANGE', retryable: false });
+      const forbidden = () => reply.status(403).send({ error: 'Showcase restriction', code: 'SHOWCASE', retryable: false });
+      const showcase = fastify.authService.isShowcaseMode();
+      if (showcase && (kind === 'peak' || kind === 'details')) return forbidden();
+      if (Object.values(q).some(value => typeof value !== 'string') || !/^[1-9]\d*$/.test(q.backendId) ||
+        !Number.isSafeInteger(Number(q.backendId))) return invalid();
+      const id = Number(q.backendId);
+      if (!service.hasBackend(id)) return reply.status(404).send({ error: 'Backend not found', code: 'NO_BACKEND', retryable: false });
+      const limit = Number(q.limit ?? (kind === 'details' ? 20 : 5));
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) return invalid();
+      let range, baseline;
+      try {
+        range = parseDashboardRange(q.start, q.end, kind === 'peak' ? 1 : 93);
+        if (q.baselineStart !== undefined || q.baselineEnd !== undefined) {
+          if (kind !== 'peak') return invalid();
+          baseline = parseDashboardRange(q.baselineStart, q.baselineEnd, 1);
+          if (baseline.end > range.start || Date.parse(baseline.end) - Date.parse(baseline.start) !==
+            Date.parse(range.end) - Date.parse(range.start)) return invalid();
+        }
+      } catch { return invalid(); }
+      if (showcase && (Date.parse(range.start) < Math.floor(Date.now() / 60_000) * 60_000 - DAY ||
+        Date.parse(range.end) - Date.parse(range.start) > DAY)) return forbidden();
+      try {
+        switch (kind) {
+          case 'policy': {
+            const seconds = Number(q.bucketSeconds ?? 3600);
+            const step = seconds * 1000;
+            if (!BUCKETS.includes(seconds) || Math.ceil(Date.parse(range.end) / step) -
+              Math.floor(Date.parse(range.start) / step) > 180) return invalid();
+            return await service.getPolicySeriesWithRouting(id, range, seconds);
+          }
+          case 'egress': {
+            const source = q.source ?? 'connection';
+            if (source !== 'connection' && source !== 'outbound') return invalid();
+            return await service.getEgressBreakdownWithRouting(id, range, source);
+          }
+          case 'peak':
+            if (q.direction !== 'upload' && q.direction !== 'download') return invalid();
+            return await service.getPeakAttributionWithRouting(id, range, q.direction, limit, baseline);
+          case 'details':
+          case 'services': {
+            if (kind === 'details' && (!Object.hasOwn(SERVICE_CATEGORIES, q.service) || (q.sourceIP && !isIP(q.sourceIP)))) return invalid();
+            const result = await service.readServiceWindow(id, range, q.wait === 'true',
+              kind === 'details' ? q.service as UsageService : undefined, limit, q.sourceIP);
+            if ('state' in result) reply.status(202).header('Retry-After', '1');
+            return result;
+          }
+        }
+      } catch (error: unknown) {
+        request.log.warn({ kind, backendId: id, errorType: error instanceof Error ? error.name : 'unknown' }, 'Dashboard read failed');
+        return reply.status(503).send({ error: 'Cannot read traffic history', code: 'STATS_UNAVAILABLE', retryable: true });
+      }
+    };
+  }
+  fastify.get('/policy-series', dashboardHandler('policy'));
+  fastify.get('/egress-breakdown', dashboardHandler('egress'));
+  fastify.get('/peak-attribution', dashboardHandler('peak'));
+  fastify.get('/services', dashboardHandler('services'));
+  fastify.get('/services/version', async (_request, reply) => {
+    try { return service.getServiceVersion(); }
+    catch { return reply.status(503).send({ error: 'Service rules unavailable', code: 'INVALID_CATALOG', retryable: false }); }
+  });
+  fastify.get('/services/details', dashboardHandler('details'));
+
   // Get hourly traffic broken down by top-level policy group (default: last 24 hours)
   fastify.get('/hourly-policy-groups', async (request, reply) => {
     const backendId = getBackendId(request, service);
@@ -906,7 +976,11 @@ const statsController: FastifyPluginAsync = async (fastify: FastifyInstance): Pr
     }
     const query = request.query as Record<string, string | undefined>;
     const hoursNum = service.parseLimit(query.hours, 24, 48);
-    return service.getHourlyPolicyGroups(backendId, hoursNum);
+    try {
+      return await service.getHourlyPolicyGroupsWithRouting(backendId, fastify.authService.isShowcaseMode() ? Math.min(24, hoursNum) : hoursNum);
+    } catch {
+      return reply.status(503).send({ error: 'Cannot read policy groups', code: 'STATS_UNAVAILABLE', retryable: true });
+    }
   });
 
   // Get traffic trend for a specific backend

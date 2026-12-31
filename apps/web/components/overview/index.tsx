@@ -304,6 +304,8 @@ export function OverviewTab({
         <StatsQueryError title={dashboardT("trafficTrend")} onRetry={() => void retryTrend()} />
       ) : <TrafficTrendChart
         data={trendData || []}
+        backendIds={activeBackendId === undefined ? [] : [activeBackendId]}
+        rangeStart={trendQuery.start}
         granularity={trendQuery.granularity}
         bucketMinutes={trendQuery.bucketMinutes}
         rangeEnd={trendQuery.end}
@@ -321,6 +323,7 @@ export function OverviewTab({
       {activeBackendId !== undefined && (
         <HourlyPolicyGroupsChart
           backendIds={[activeBackendId]}
+          timeRange={timeRange}
           autoRefresh={autoRefresh}
         />
       )}

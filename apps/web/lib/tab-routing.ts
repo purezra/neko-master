@@ -28,6 +28,7 @@ const LEGACY_TABS: Record<string, TabTarget> = {
   ips: { tab: "flow", flow: "ip" },
   countries: { tab: "flow", flow: "regions" },
   regions: { tab: "flow", flow: "regions" },
+  services: { tab: "flow", flow: "services" },
   // unchanged
   devices: { tab: "devices" },
   // merged into "routing"
@@ -39,15 +40,18 @@ const LEGACY_TABS: Record<string, TabTarget> = {
   health: { tab: "gateway", gateway: "health" },
   diagnostics: { tab: "gateway", gateway: "diagnostics" },
   errors: { tab: "gateway", gateway: "errors" },
+  quality: { tab: "gateway", gateway: "quality" },
+  events: { tab: "gateway", gateway: "events" },
+  system: { tab: "gateway", gateway: "system" },
   // removed placeholder tab
   network: { tab: "overview" },
   // unchanged
   export: { tab: "export" },
 };
 
-const FLOW_VIEWS: readonly string[] = ["domains", "ip", "regions"];
+const FLOW_VIEWS: readonly string[] = ["domains", "ip", "regions", "services"];
 const ROUTING_VIEWS: readonly string[] = ["rules", "proxies"];
-const GATEWAY_VIEWS: readonly string[] = ["health", "diagnostics", "errors"];
+const GATEWAY_VIEWS: readonly string[] = ["health", "diagnostics", "quality", "events", "system", "errors"];
 
 /**
  * Resolve any tab id (current or legacy) into a tab + sub-view target.

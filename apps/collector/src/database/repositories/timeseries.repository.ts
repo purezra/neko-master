@@ -6,11 +6,76 @@
  */
 import type Database from 'better-sqlite3';
 import type { HourlyStats, HourlyPolicyGroupRow, HourlyPolicyGroupsResponse, TrafficEntityDimension, DailyTrafficTotals, DeviceDailyTrafficTotals, EntityUsageRow, EntityChainDimension, EntityChainStatRow } from '@neko-master/shared';
-import { needsHourlyFallback, useHourlyFacts } from '../../shared/utils/fact-table-routing.js';
+import { getMinuteRetentionDays, needsHourlyFallback, useHourlyFacts } from '../../shared/utils/fact-table-routing.js';
 import { BaseRepository } from './base.repository.js';
 import { usageBreakdownSQL } from '../../modules/stats/usage-breakdown.js';
+import type { FactResult } from '../../modules/stats/dashboard-facts.js';
+import { DAY, HOUR, MINUTE, type DashboardPlan } from '../../modules/stats/dashboard-range.js';
+import { egressRows, type FactQuery } from '../../modules/stats/dashboard-facts.js';
+import { readDashboard, readDashboardAsync } from '../../modules/stats/dashboard-sqlite.js';
 
 export class TimeseriesRepository extends BaseRepository {
+  dashboardMinuteStart(backendId: number, now: number): number {
+    const cutoff = Math.ceil((now - getMinuteRetentionDays() * DAY) / MINUTE) * MINUTE;
+    // Retention may be disabled, or data imported from an older instance.
+    const first = this.db.prepare('SELECT minute FROM minute_dim_stats WHERE backend_id = ? ORDER BY minute LIMIT 1')
+      .get(backendId) as { minute: string } | undefined;
+    return first ? Math.min(cutoff, Math.floor(Date.parse(first.minute + 'Z') / HOUR) * HOUR) : cutoff;
+  }
+
+  dashboardHourStart(backendId: number, cutoff: number): number {
+    const first = this.db.prepare('SELECT hour FROM hourly_dim_stats WHERE backend_id = ? ORDER BY hour LIMIT 1')
+      .get(backendId) as { hour: string } | undefined;
+    const hour = Math.floor(cutoff / HOUR) * HOUR;
+    return first ? Math.min(hour, Date.parse(first.hour + 'Z')) : hour;
+  }
+
+  private readonly dashboardCache = new Map<string, { expires: number; result: Promise<FactResult> }>();
+
+  dashboardRevision() {
+    return [this.db.prepare('SELECT total_changes()').pluck().get(), this.db.pragma('data_version', { simple: true })];
+  }
+
+  async dashboardFacts(backendId: number, plan: DashboardPlan, query: FactQuery) {
+    const job = { filename: this.db.name, backendId, plan, query };
+    const long = plan.effective && Date.parse(plan.effective.end) - Date.parse(plan.effective.start) > HOUR;
+    const service = query.kind === 'services' || query.kind === 'details';
+    if (!plan.effective || this.db.memory || (!long && !service)) return readDashboard(this.db, job);
+    if (!service) return readDashboardAsync(job);
+
+    // Coalesce identical requests. Both own writes and commits from another
+    // connection invalidate closed windows, including late arrivals and clears.
+    const key = JSON.stringify([backendId, plan.segments, query, this.dashboardRevision()]);
+    const now = Date.now();
+    const cached = this.dashboardCache.get(key);
+    if (cached && cached.expires > now) return structuredClone(await cached.result);
+    if (this.dashboardCache.size >= 32) this.dashboardCache.delete(this.dashboardCache.keys().next().value!);
+    const result = readDashboardAsync(job);
+    this.dashboardCache.set(key, { expires: now + 60_000, result });
+    try {
+      return structuredClone(await result);
+    } catch (error: unknown) {
+      this.dashboardCache.delete(key);
+      throw error;
+    }
+  }
+
+  outboundBreakdown(backendId: number, start: string, end: string) {
+    const params = [backendId, start.slice(0, 19), end.slice(0, 19)];
+    const rows = this.db.prepare(`SELECT policy_group AS chain, outbound_kind AS kind,
+      SUM(upload) AS upload, SUM(download) AS download, SUM(connections) AS connections
+      FROM honk_usage_minutes WHERE backend_id = ? AND minute >= ? AND minute < ?
+      AND source = 'outbound' AND outbound_kind IN ('group', 'builtin')
+      GROUP BY policy_group, outbound_kind`).all(...params) as Array<{
+        chain: string; kind: string; upload: number; download: number; connections: number;
+      }>;
+    const coverage = this.db.prepare(`SELECT COUNT(*) AS observed, MAX(observed_at) AS latest,
+      MAX(reset) AS reset, MAX(partial) AS partial FROM honk_usage_coverage
+      WHERE backend_id = ? AND minute >= ? AND minute < ? AND status != 'error'`).get(...params) as {
+        observed: number; latest: string | null; reset: number; partial: number;
+      };
+    return { data: egressRows(rows), coverage };
+  }
   getEntityUsage(backendId: number, dimension: 'proxy' | 'country', value: string, start: string, end: string, metric: 'traffic' | 'connections'): EntityUsageRow[] {
     const resolved = this.resolveFactTable(backendId, start, end);
     const column = dimension === 'proxy'

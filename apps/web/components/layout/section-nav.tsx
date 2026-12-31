@@ -63,11 +63,12 @@ export function SectionNav({ active, onNavigate, onDeviceChange }: SectionNavPro
         </h2>
       </div>
       {views.length > 0 && (
-        <div className="flex w-full min-w-0 items-stretch rounded-xl border bg-card p-1 shadow-xs sm:w-auto">
+        <div className="flex w-full min-w-0 flex-wrap items-stretch rounded-xl border bg-card p-1 shadow-xs sm:w-auto">
           {views.map(view => (
             <button key={view.id} type="button" aria-current={view.selected ? "page" : undefined}
               onClick={view.choose}
               className={cn(
+                views.length > 4 && "basis-1/3 sm:basis-auto",
                 "min-h-10 flex-auto rounded-lg px-2 py-1.5 text-sm font-medium leading-snug transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-4 lg:min-h-8",
                 view.selected ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
               )}>

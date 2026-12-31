@@ -77,6 +77,38 @@ describe('gateway diagnostics API', () => {
     expect((await app.inject(`/api/gateway/diagnostics/connections?backendId=${another}&service=telegram`)).json().total).toBe(0);
   });
 
+  it('serves bounded live rankings from the existing collector without starting any gateway requests', async () => {
+    const base = '/api/observability/';
+    const now = Date.now();
+    store.live.observe(backendId, [], now);
+    const response = await app.inject(base + 'live?backendId=' + backendId);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ backendId, state: 'ok', uploadBps: 0, sampledAt: now });
+    expect((await app.inject(base + 'devices?backendId=' + backendId + '&sort=upload&limit=51')).statusCode).toBe(400);
+    expect((await app.inject(base + 'devices?backendId=' + backendId + '&sort=growth')).json().devices).toEqual([]);
+    db.setBackendListening(backendId, false);
+    expect((await app.inject(base + 'live?backendId=' + backendId)).json().state).toBe('paused');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('paginates a fixed matching set with server-side aggregates and rejects mismatched cursors', async () => {
+    const observations = Array.from({ length: 135 }, (_, i) => ({
+      id: String(i).padStart(3, '0'), metadata: { host: 'x.com', sourceIP: '192.0.2.' + i },
+      chains: ['DIRECT'], upload: i === 134 ? 2 ** 30 : 0, download: 0,
+    } as Connection));
+    store.recentConnections.observe(backendId, observations);
+    const first = (await app.inject(url('connection-page', '&activeOnly=true'))).json();
+    expect(first).toMatchObject({ matched: 135, returned: 100, active: 135 });
+    expect(first.devices[0].bytes).toBe(2 ** 30);
+    const next = url('connection-page', '&activeOnly=true&cursor=' + first.nextCursor);
+    store.recentConnections.observe(backendId, []);
+    expect((await app.inject(next)).json()).toMatchObject({ returned: 35, active: 135 });
+    expect((await app.inject(next + '&device=192.0.2.1')).statusCode).toBe(409);
+    store.clearBackend(backendId);
+    expect((await app.inject(next)).statusCode).toBe(409);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('reads the loaded configuration with server-side credentials and a timeout', async () => {
     expect((await app.inject(url('proxies'))).json()).toMatchObject({ proxies, canControl: true, nodes: [{ name: 'HK / 01' }, { name: 'JP' }] });
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:9090/proxies', expect.objectContaining({
@@ -124,6 +156,9 @@ describe('gateway diagnostics API', () => {
   it('blocks control in showcase mode, including direct API calls', async () => {
     vi.stubEnv('SHOWCASE_SITE_MODE', 'true');
     expect((await app.inject(url('proxies'))).json().canControl).toBe(false);
+    expect((await app.inject(url('connections'))).statusCode).toBe(403);
+    expect((await app.inject(url('connection-page'))).statusCode).toBe(403);
+    expect((await app.inject('/api/observability/live?backendId=' + backendId)).statusCode).toBe(403);
     fetchMock.mockClear();
     for (const [method, path, payload] of [
       ['PUT', 'selection', { group: 'Twitter / 组', name: 'JP' }],

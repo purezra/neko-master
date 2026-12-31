@@ -4,10 +4,12 @@
  * Handles database maintenance: retention configuration, data cleanup,
  * vacuum, and statistics about stored data.
  */
+import { TelemetryRepository } from './telemetry.repository.js';
 import type Database from 'better-sqlite3';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { BaseRepository } from './base.repository.js';
+import { QualityRepository } from './quality.repository.js';
 
 interface DatabaseRetentionConfig {
   connectionLogsDays: number;
@@ -235,6 +237,17 @@ export class ConfigRepository extends BaseRepository {
 
   /** Removes Honk usage facts and hourly metadata for a cleanup window. */
   private deleteHonkUsage(backendId: number | null, cutoffHour: string | null): void {
+    const cutoff = cutoffHour === null ? null : Date.parse(cutoffHour.slice(0, 13) + ':00:00Z');
+    this.db.prepare(`DELETE FROM provider_evidence WHERE (? IS NULL OR backend_id = ?)
+      AND (? IS NULL OR through_ms < ?)`).run(backendId, backendId, cutoff, cutoff);
+    if (cutoff !== null) {
+      this.db.prepare(`UPDATE provider_evidence SET since_ms = ? WHERE (? IS NULL OR backend_id = ?)
+        AND since_ms < ? AND through_ms >= ?`).run(cutoff, backendId, backendId, cutoff, cutoff);
+      // Keep the last version in force at the retention boundary and all newer edits.
+      this.db.prepare(`DELETE FROM observation_scopes AS s WHERE (? IS NULL OR backend_id = ?)
+        AND revision < (SELECT MAX(revision) FROM observation_scopes WHERE backend_id = s.backend_id
+          AND effective_from <= ?)`).run(backendId, backendId, cutoff);
+    }
     const tables = ['honk_provider_snapshots', 'honk_usage_minutes', 'honk_usage_coverage'] as const;
     for (const table of tables) {
       if (backendId === null && cutoffHour === null) this.db.prepare(`DELETE FROM ${table}`).run();
@@ -261,6 +274,7 @@ export class ConfigRepository extends BaseRepository {
     let deletedIPs = 0;
     let deletedProxies = 0;
     let deletedRules = 0;
+    new QualityRepository(this.db).prune(backendId, days === 0 ? null : Date.now() - days * 86_400_000);
 
     if (backendId !== null) {
       if (days === 0) {
@@ -294,6 +308,7 @@ export class ConfigRepository extends BaseRepository {
         // Airport snapshots are subscription metadata keyed by hour, not traffic facts,
         // so they were missed here before: clearing data must clear them too.
         this.deleteAirportSnapshots(backendId, null);
+        new TelemetryRepository(this.db).clear(backendId);
         this.deleteHonkUsage(backendId, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -311,6 +326,8 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs WHERE backend_id = ? AND minute < ?`).run(backendId, healthCutoff);
         this.db.prepare(`DELETE FROM gateway_logs WHERE backend_id = ? AND ts < ?`).run(backendId, cutoff.toISOString());
         this.deleteAirportSnapshots(backendId, hourCutoff);
+        new TelemetryRepository(this.db).expire(backendId, 60, minuteCutoff);
+        new TelemetryRepository(this.db).expire(backendId, 3600, hourCutoff);
         this.deleteHonkUsage(backendId, hourCutoff);
       }
     } else {
@@ -343,6 +360,7 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs`).run();
         this.db.prepare(`DELETE FROM gateway_logs`).run();
         this.deleteAirportSnapshots(null, null);
+        new TelemetryRepository(this.db).clear(null);
         this.deleteHonkUsage(null, null);
       } else {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -360,6 +378,8 @@ export class ConfigRepository extends BaseRepository {
         this.db.prepare(`DELETE FROM backend_health_logs WHERE minute < ?`).run(healthCutoff);
         this.db.prepare(`DELETE FROM gateway_logs WHERE ts < ?`).run(cutoff.toISOString());
         this.deleteAirportSnapshots(null, hourCutoff);
+        new TelemetryRepository(this.db).expire(null, 60, minuteCutoff);
+        new TelemetryRepository(this.db).expire(null, 3600, hourCutoff);
         this.deleteHonkUsage(null, hourCutoff);
       }
     }
@@ -397,7 +417,9 @@ export class ConfigRepository extends BaseRepository {
   }
 
   deleteOldMinuteStats(cutoff: string): number {
+    new QualityRepository(this.db).prune(null, Date.parse(cutoff), 'samples');
     const minuteCutoff = cutoff.slice(0, 16) + ':00';
+    new TelemetryRepository(this.db).expire(null, 60, minuteCutoff);
     this.db.prepare(`DELETE FROM minute_dim_stats WHERE minute < ?`).run(minuteCutoff);
     this.db.prepare(`DELETE FROM minute_country_stats WHERE minute < ?`).run(minuteCutoff);
     this.db.prepare(`DELETE FROM connection_logs WHERE timestamp < ?`).run(cutoff);
@@ -409,7 +431,9 @@ export class ConfigRepository extends BaseRepository {
   }
 
   deleteOldHourlyStats(cutoff: string): number {
+    new QualityRepository(this.db).prune(null, Date.parse(cutoff.slice(0, 13) + ':00:00Z'), 'hours');
     this.deleteAirportSnapshots(null, cutoff);
+    new TelemetryRepository(this.db).expire(null, 3600, cutoff);
     this.deleteHonkUsage(null, cutoff);
     // hourly_dim/hourly_country back all >6h range queries (resolveFactTable),
     // so they must follow the hourly retention window, not the minute one.

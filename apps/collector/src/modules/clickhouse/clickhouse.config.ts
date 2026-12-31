@@ -170,6 +170,12 @@ export async function ensureClickHouseSchema(config: ClickHouseConfig): Promise<
   }
 
   await runClickHouseQuery(config, `CREATE DATABASE IF NOT EXISTS ${config.database}`);
+  await runClickHouseQuery(config, `CREATE TABLE IF NOT EXISTS ${config.database}.quality_hourly (
+    backend_id UInt32, hour_ms UInt64, batch_id UUID, version UInt32, payload String
+  ) ENGINE = ReplacingMergeTree(version)
+    PARTITION BY toYYYYMM(toDateTime(intDiv(hour_ms, 1000), 'UTC'))
+    ORDER BY (backend_id, hour_ms, batch_id)
+    TTL toDateTime(intDiv(hour_ms, 1000), 'UTC') + INTERVAL 31 DAY DELETE`);
 
   await runClickHouseQuery(
     config,

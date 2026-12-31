@@ -8,8 +8,10 @@ import { getAllSchemaStatements } from '../../database/schema.js';
 import { migrateMatchedRuleFacts } from '../../database/matched-rule-migration.js';
 import { cleanupMisattributedRuleNames } from '../../database/rule-name-cleanup.js';
 import { AirportRepository } from '../../database/repositories/airport.repository.js';
+import { ObservationRepository } from '../../database/repositories/observation.repository.js';
 import { HonkUsageRepository } from '../../database/repositories/honk-usage.repository.js';
 import {
+  TelemetryRepository,
   AuthRepository,
   SurgeRepository,
   TimeseriesRepository,
@@ -27,6 +29,7 @@ import {
   BackendRepository,
   HealthRepository,
   GatewayLogRepository,
+  QualityRepository,
 } from '../../database/repositories/index.js';
 
 export interface TrafficUpdate {
@@ -96,7 +99,9 @@ export class StatsDatabase {
 
   public readonly repos: {
     airport: AirportRepository;
+    observation: ObservationRepository;
     honkUsage: HonkUsageRepository;
+    telemetry: TelemetryRepository;
     auth: AuthRepository;
     surge: SurgeRepository;
     timeseries: TimeseriesRepository;
@@ -112,6 +117,7 @@ export class StatsDatabase {
     backend: BackendRepository;
     health: HealthRepository;
     gatewayLog: GatewayLogRepository;
+    quality: QualityRepository;
   };
 
   constructor(dbPath = 'stats.db') {
@@ -121,7 +127,9 @@ export class StatsDatabase {
 
     this.repos = {
       airport: new AirportRepository(this.db),
+      observation: new ObservationRepository(this.db),
       honkUsage: new HonkUsageRepository(this.db),
+      telemetry: new TelemetryRepository(this.db),
       auth: new AuthRepository(this.db),
       surge: new SurgeRepository(this.db),
       timeseries: new TimeseriesRepository(this.db),
@@ -137,6 +145,7 @@ export class StatsDatabase {
       backend: new BackendRepository(this.db),
       health: new HealthRepository(this.db),
       gatewayLog: new GatewayLogRepository(this.db),
+      quality: new QualityRepository(this.db),
     };
   }
 

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type {
+  TrafficPath,
   HonkProviderSnapshot,
   HonkProviderHistory,
   HonkNodeMapping,
@@ -95,6 +96,61 @@ function toProviderSnapshot(row: Record<string, unknown>): HonkProviderSnapshot 
 
 export class HonkUsageRepository {
   constructor(private db: Database.Database) {}
+
+  commitSample<T>(persist: () => T): T {
+    return this.db.transaction(persist)();
+  }
+
+  sealInventory(backendId: number): void {
+    this.db.prepare(`UPDATE provider_evidence SET sealed = 1 WHERE backend_id = ? AND sealed = 0`).run(backendId);
+  }
+
+  /** Store one compact identity map for consecutive complete snapshots. Never extend across a pause. */
+  observeInventory(backendId: number, at: number, entries: Array<[string, string, string, string]>, maxGap: number): void {
+    const previous = this.db.prepare(`SELECT since_ms, through_ms, sealed, identities FROM provider_evidence
+      WHERE backend_id = ? ORDER BY since_ms DESC LIMIT 1`).get(backendId) as
+      { since_ms: number; through_ms: number; sealed: number; identities: string } | undefined;
+    const identities = JSON.stringify(entries);
+    if (previous) {
+      if (at <= previous.through_ms) {
+        if (at < previous.through_ms || previous.identities !== identities) this.sealInventory(backendId);
+        return;
+      }
+      if (!previous.sealed && at - previous.through_ms <= maxGap && previous.identities === identities) {
+        this.db.prepare('UPDATE provider_evidence SET through_ms = ? WHERE backend_id = ? AND since_ms = ?')
+          .run(at, backendId, previous.since_ms);
+        return;
+      }
+      if (!previous.sealed) this.sealInventory(backendId);
+    }
+    this.db.prepare('INSERT INTO provider_evidence(backend_id, since_ms, through_ms, identities) VALUES (?, ?, ?, ?)')
+      .run(backendId, at, at, identities);
+  }
+
+  attachInventory(backendId: number, range: { start: string; end: string } | null, paths: TrafficPath[]): void {
+    if (!range || !paths.length) return;
+    // A switch or sampling gap inside the aggregate leaves the whole path unresolved.
+    const row = this.db.prepare(`SELECT identities FROM provider_evidence WHERE backend_id = ?
+      AND since_ms <= ? AND through_ms >= ? ORDER BY since_ms DESC LIMIT 1`)
+      .get(backendId, Date.parse(range.start), Date.parse(range.end)) as { identities: string } | undefined;
+    if (!row) return;
+    const entries = JSON.parse(row.identities) as Array<[string, string, string, string]>;
+    const index = new Map(entries.map(([kind, key, id, name]) => [JSON.stringify([kind, key]), { id, name }]));
+    for (const path of paths) {
+      if (path.attribution === 'builtin') continue;
+      const item = index.get(JSON.stringify(path.leaf ? ['node', path.leaf] : ['group', path.group]));
+      if (!item) continue;
+      if (!item.id) { path.attribution = 'ambiguous'; continue; }
+      path.providerId = item.id;
+      path.provider = item.name;
+      path.attribution = 'mapped';
+    }
+  }
+
+  clearOutboundBaseline(backendId: number): void {
+    this.sealInventory(backendId);
+    this.db.prepare('DELETE FROM honk_outbound_state WHERE backend_id = ?').run(backendId);
+  }
 
   saveProviderSnapshots(backendId: number, rows: HonkProviderSnapshotInput[]): void {
     if (!rows.length) return;

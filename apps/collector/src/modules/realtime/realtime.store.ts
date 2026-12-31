@@ -10,6 +10,7 @@ import type {
 } from '@neko-master/shared';
 import type { StatsDatabase } from '../db/db.js';
 import { buildRuleName } from '../../shared/utils/rule-name.js';
+import { LiveObservationStore } from './live-observation.store.js';
 import { RecentConnections } from '../diagnostics/recent-connections.js';
 
 type SummaryDelta = {
@@ -231,6 +232,7 @@ export type AgentPolicyState = {
 };
 
 export class RealtimeStore {
+  readonly live = new LiveObservationStore();
   readonly recentConnections = new RecentConnections();
   private clearedListeners = new Set<(backendId: number) => void>();
   private agentConfigByBackend = new Map<number, AgentGatewayConfig>();
@@ -1470,8 +1472,21 @@ export class RealtimeStore {
     this.notifyCleared(backendId);
   }
 
-  clearBackend(backendId: number): void {
+  private readonly observationResets = new Set<(id: number) => void>();
+
+  onObservationReset(listener: (id: number) => void): () => void {
+    this.observationResets.add(listener);
+    return () => this.observationResets.delete(listener);
+  }
+
+  resetObservations(backendId: number): void {
+    this.live.clear(backendId);
     this.recentConnections.clear(backendId);
+    for (const listener of this.observationResets) listener(backendId);
+  }
+
+  clearBackend(backendId: number): void {
+    this.resetObservations(backendId);
     this.clearTraffic(backendId);
     this.clearCountries(backendId);
   }

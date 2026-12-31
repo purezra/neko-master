@@ -28,6 +28,14 @@ import type { ResolvedDeviceTrafficFilters } from './device-traffic-filter.js';
 import type { DeviceDomainComparisonOptions, DeviceDomainComparison } from '@neko-master/shared';
 import type { ComparisonRange, DeviceProfile, TrafficComparison, TrafficComparisonRow, TrafficEntityDimension, EntityDailyTrend, DeviceTrafficDetailPage } from '@neko-master/shared';
 
+import type { DashboardDirection, DashboardRange, EgressData, EgressSource, PeakData, PolicySeries, UsageService } from '@neko-master/shared';
+import { shouldReduceSqliteWrites, shouldSkipSqliteStatsWrites } from './stats-write-mode.js';
+import { DAY, HOUR, MINUTE, planDashboardRange, windowResult } from './dashboard-range.js';
+import { attributePeak } from './peak-attribution.js';
+import { configuredRules, createClassifier } from './service-classifier.js';
+import { ServiceJobs } from './service-usage.service.js';
+import type { FactQuery } from './dashboard-facts.js';
+
 interface PaginatedStatsOptions {
   offset?: number;
   limit?: number;
@@ -1847,8 +1855,136 @@ export class StatsService {
     return this.stampTrendBucket(points, bucketMinutes, effectiveBucket);
   }
 
-  getHourlyPolicyGroups(backendId: number, hours = 24): HourlyPolicyGroupsResponse {
-    return this.db.repos.timeseries.getHourlyPolicyGroups(backendId, hours);
+  private async dashboardWithRouting(backendId: number, range: DashboardRange, query: FactQuery, now: number, legacy = false) {
+    const route = legacy ? 'hourly-policy-groups' : 'dashboard.' + query.kind;
+    const fine = query.kind === 'policy' && query.bucketSeconds < 3600;
+    const writer = process.env.CH_ENABLED === '1' && process.env.CH_WRITE_ENABLED === '1';
+    const chOnly = shouldSkipSqliteStatsWrites(writer);
+    const useCH = this.clickHouseReader.shouldUseForRange(range.start, range.end) || chOnly;
+    let plan = planDashboardRange(range, now, 0, fine);
+    let result = useCH ? await this.clickHouseReader.dashboardFacts(backendId, plan, query) : null;
+    if (result === null) {
+      this.failIfStrictFallback(route);
+      if (chOnly || shouldReduceSqliteWrites(writer)) {
+        throw new Error('Full SQLite traffic facts unavailable');
+      }
+      const minuteFrom = legacy ? now : this.db.repos.timeseries.dashboardMinuteStart(backendId, now);
+      let hourFrom = 0;
+      if (!legacy && Date.parse(range.start) < minuteFrom) {
+        const retention = this.db.getRetentionConfig();
+        const cutoff = now - retention.hourlyStatsDays * DAY;
+        if (retention.autoCleanup && Date.parse(range.start) < cutoff) {
+          hourFrom = this.db.repos.timeseries.dashboardHourStart(backendId, cutoff);
+        }
+      }
+      plan = planDashboardRange(range, now, minuteFrom, fine, hourFrom);
+      this.recordRoute(route, 'sqlite');
+      result = await this.db.repos.timeseries.dashboardFacts(backendId, plan, query);
+    } else this.recordRoute(route, 'clickhouse');
+    return { result, plan };
+  }
+
+  async getPolicySeriesWithRouting(backendId: number, range: DashboardRange, bucketSeconds: number): Promise<PolicySeries> {
+    const now = Date.now();
+    let { result, plan } = await this.dashboardWithRouting(backendId, range, { kind: 'policy', bucketSeconds }, now);
+    if (bucketSeconds < 3600 && plan.reasons.includes('minutes_expired') && Date.parse(range.end) - Date.parse(range.start) >= HOUR) {
+      bucketSeconds = 3600;
+      ({ result, plan } = await this.dashboardWithRouting(backendId, range, { kind: 'policy', bucketSeconds }, now));
+      plan.reasons.push('hourly_fallback');
+    }
+    if (result.kind !== 'policy') throw new Error('Invalid policy result');
+    return windowResult(backendId, plan, plan.effective ? result.data : null, 'connection', bucketSeconds);
+  }
+
+  async getHourlyPolicyGroupsWithRouting(backendId: number, hours = 24, now = Date.now()): Promise<HourlyPolicyGroupsResponse> {
+    const end = (Math.floor(now / HOUR) + 1) * HOUR;
+    const range = { start: new Date(end - hours * HOUR).toISOString(), end: new Date(end).toISOString() };
+    const { result } = await this.dashboardWithRouting(backendId, range, { kind: 'policy', bucketSeconds: 3600 }, end, true);
+    if (result.kind !== 'policy') throw new Error('Invalid hourly result');
+    return { ...range, hours: result.data.buckets.map(b => b.bucketStart),
+      rows: result.data.rows.map(({ bucketStart: hour, group, upload, download }) => ({ hour, group, upload, download })) };
+  }
+
+  async getEgressBreakdownWithRouting(backendId: number, range: DashboardRange, source: EgressSource) {
+    const now = Date.now();
+    if (source === 'outbound') {
+      const plan = planDashboardRange(range, now);
+      if (this.db.getBackend(backendId)?.type !== 'honk') {
+        const unavailable = windowResult<EgressData>(backendId, plan, null, source);
+        unavailable.coverage[0].state = 'unsupported';
+        return unavailable;
+      }
+      if (!plan.effective) return windowResult<EgressData>(backendId, plan, null, source);
+      const { start, end } = plan.effective;
+      const { data, coverage } = this.db.repos.timeseries.outboundBreakdown(backendId, start, end);
+      const expected = (Date.parse(end) - Date.parse(start)) / MINUTE;
+      if (coverage.reset) plan.reasons.push('counter_reset');
+      if (coverage.partial) plan.reasons.push('partial_sample');
+      if (expected !== coverage.observed) plan.reasons.push('missing_minutes');
+      const result = windowResult(backendId, plan, data, source);
+      Object.assign(result.coverage[0], { unit: 'minute', expected, observed: coverage.observed,
+        observedAt: coverage.latest, lastSuccessAt: coverage.latest });
+      if (!plan.reasons.length && data) result.coverage[0].state = 'ok';
+      return result;
+    }
+    const { result, plan } = await this.dashboardWithRouting(backendId, range, { kind: 'egress' }, now);
+    if (result.kind !== 'egress') throw new Error('Invalid egress result');
+    return windowResult(backendId, plan, result.data);
+  }
+
+  async getPeakAttributionWithRouting(backendId: number, range: DashboardRange, direction: DashboardDirection,
+    limit: number, baseline?: DashboardRange) {
+    const now = Date.now();
+    const query = { kind: 'peak', direction, limit } as const;
+    const { result, plan } = await this.dashboardWithRouting(backendId, range, query, now);
+    if (result.kind !== 'peak') throw new Error('Invalid attribution result');
+    if (!result.data.devices.size) return windowResult<PeakData>(backendId, plan, null);
+    let previous;
+    if (baseline && !plan.reasons.length) {
+      const prior = await this.dashboardWithRouting(backendId, baseline, query, now);
+      if (prior.result.kind === 'peak' && !prior.plan.reasons.length && prior.result.data.devices.size) {
+        previous = { rows: prior.result.data, range: baseline };
+      }
+    }
+    if (baseline && !previous) plan.reasons.push('baseline_unavailable');
+    const names = new Map(this.db.repos.device.getProfiles(backendId).map(p => [p.sourceIP, p.displayName]));
+    const data = attributePeak(result.data, limit, names, previous);
+    this.db.repos.honkUsage.attachInventory(backendId, plan.effective, data.byPath);
+    if (data.byPath.some(row => !row.leaf)) plan.reasons.push('leaf_unresolved');
+    return windowResult(backendId, plan, data);
+  }
+
+  private readonly serviceJobs = new ServiceJobs();
+
+  getServiceVersion() {
+    return { version: createClassifier(configuredRules()).version };
+  }
+
+  readServiceWindow(backendId: number, range: DashboardRange, wait: boolean, service?: UsageService, limit = 20, sourceIP?: string) {
+    const key = JSON.stringify([backendId, range, service, limit, sourceIP, this.getServiceVersion().version,
+      this.db.repos.timeseries.dashboardRevision()]);
+    return this.serviceJobs.read(key, backendId, range, () => service
+      ? this.getServiceDetailsWithRouting(backendId, range, service, limit, sourceIP)
+      : this.getServiceUsageWithRouting(backendId, range), wait);
+  }
+
+  async getServiceUsageWithRouting(backendId: number, range: DashboardRange) {
+    const { result, plan } = await this.dashboardWithRouting(backendId, range,
+      { kind: 'services', rules: configuredRules() }, Date.now());
+    if (result.kind !== 'services') throw new Error('Invalid services result');
+    return windowResult(backendId, plan, result.data);
+  }
+
+  async getServiceDetailsWithRouting(backendId: number, range: DashboardRange, service: UsageService, limit: number, sourceIP?: string) {
+    const { result, plan } = await this.dashboardWithRouting(backendId, range,
+      { kind: 'details', rules: configuredRules(), service, limit, sourceIP }, Date.now());
+    if (result.kind !== 'details') throw new Error('Invalid service details result');
+    if (result.data) {
+      const names = new Map(this.db.repos.device.getProfiles(backendId).map(p => [p.sourceIP, p.displayName]));
+      for (const item of result.data.devices) item.displayName = names.get(item.sourceIP);
+      this.db.repos.honkUsage.attachInventory(backendId, plan.effective, result.data.byPath);
+    }
+    return windowResult(backendId, plan, result.data);
   }
 
   /**

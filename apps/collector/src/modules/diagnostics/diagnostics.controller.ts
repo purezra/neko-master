@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyError } from 'fastify';
 import { DIAGNOSTIC_SERVICE_IDS, isAgentBackendUrl, isNativeGatewayType } from '@neko-master/shared';
 import type { DiagnosticServiceId } from '@neko-master/shared';
@@ -8,7 +9,8 @@ import { HonkUsageService } from './honk-usage.service.js';
 export const diagnosticsController: FastifyPluginAsync<{ sampleInBackground?: boolean }> = async (fastify, options) => {
   const service = new DiagnosticsService();
   const honkUsage = new HonkUsageService(fastify.db);
-  fastify.addHook('onClose', async () => { service.dispose(); await honkUsage.stop(); });
+  const unsubscribe = fastify.realtimeStore.onObservationReset(id => honkUsage.invalidate(id));
+  fastify.addHook('onClose', async () => { unsubscribe(); service.dispose(); await honkUsage.stop(); });
   fastify.addHook('onReady', async () => { if (options?.sampleInBackground) honkUsage.start(); });
   const querySchema = {
     type: 'object', required: ['backendId'],
@@ -26,6 +28,12 @@ export const diagnosticsController: FastifyPluginAsync<{ sampleInBackground?: bo
     if (backend.type === 'surge' || isAgentBackendUrl(backend.url)) {
       return reply.code(409).send({ error: 'Diagnostics requires a directly connected Clash/Mihomo, sing-box, dae or Honk backend' });
     }
+    if (fastify.authService.isShowcaseMode() && request.routeOptions.url?.match(/\/(connections|connection-page|honk-usage)(\/|$)/)) {
+      return reply.code(403).send({ error: 'Diagnostics details unavailable' });
+    }
+    if ((!backend.enabled || !backend.listening) && request.routeOptions.url?.match(/\/honk-(outbounds|usage\/)/)) {
+      return reply.code(409).send({ error: 'Sampling paused', code: 'paused' });
+    }
     if (request.method !== 'GET' && (isNativeGatewayType(backend.type) || fastify.authService.isShowcaseMode())) {
       return reply.code(403).send({ error: 'Gateway control is disabled for this backend' });
     }
@@ -41,6 +49,24 @@ export const diagnosticsController: FastifyPluginAsync<{ sampleInBackground?: bo
       backendId: number; minutes: number; search?: string; offset: number; service?: DiagnosticServiceId; outbound?: string;
     };
     return fastify.realtimeStore.recentConnections.query(backendId, minutes, search, offset, Date.now(), service, outbound);
+  });
+  fastify.get('/connection-page', { schema: { querystring: {
+    ...querySchema, additionalProperties: false,
+    properties: {
+      ...querySchema.properties,
+      cursor: { type: 'string', minLength: 1, maxLength: 64 },
+      device: { type: 'string', maxLength: 128 },
+      activeOnly: { type: 'boolean', default: false },
+    },
+  } } }, async (request, reply) => {
+    const { backendId, cursor, ...filters } = request.query as {
+      backendId: number; cursor?: string; minutes: number; search?: string; device?: string;
+      service?: DiagnosticServiceId; outbound?: string; activeOnly?: boolean;
+    };
+    const owner = createHash('sha256').update(request.headers.authorization ?? request.headers.cookie ?? request.ip).digest('hex');
+    const page = fastify.realtimeStore.recentConnections.page(backendId, filters, owner, cursor);
+    if (!page) return reply.code(409).send({ error: 'snapshot_expired', code: 'snapshot_expired', retryable: true });
+    return page;
   });
   fastify.get('/proxies', { schema: { querystring: querySchema } }, async (request) => {
     const { backendId } = request.query as { backendId: number };
